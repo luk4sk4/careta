@@ -1,6 +1,7 @@
 package app.careta.core
 
 import java.io.InputStream
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -9,13 +10,35 @@ import kotlin.math.sqrt
 enum class Sight { FACE, TEXT }
 
 /** Something visible that may say who or where you are. The edges go from 0 to 1 across the picture. */
-data class Spot(val kind: Sight, val left: Float, val top: Float, val right: Float, val bottom: Float, val sure: Float = 1f) {
+data class Spot(
+    val kind: Sight, val left: Float, val top: Float, val right: Float, val bottom: Float, val sure: Float = 1f,
+    /** How far a head leans, in degrees clockwise. */
+    val tilt: Float = 0f,
+) {
     val width get() = right - left
     val height get() = bottom - top
+    fun holds(x: Float, y: Float) = x in left..right && y in top..bottom
     fun overlap(o: Spot): Float {
         val shared = max(0f, min(right, o.right) - max(left, o.left)) * max(0f, min(bottom, o.bottom) - max(top, o.top))
         return shared / (width * height + o.width * o.height - shared).coerceAtLeast(1e-9f)
     }
+}
+
+object Spots {
+    /** Adds [more] to [old] without saying the same thing twice. What was already there keeps its place, so a cover on it stays valid. */
+    fun merge(old: List<Spot>, more: List<Spot>): List<Spot> {
+        val kept = old.toMutableList()
+        for (s in more.sortedByDescending { it.sure }) if (kept.none { it.kind == s.kind && (it.overlap(s) > 0.3f || inside(s, it) > 0.7f) }) {
+            // Seen up close a sign can turn out to be larger. The larger one replaces its pieces.
+            kept.removeAll { it.kind == Sight.TEXT && s.kind == Sight.TEXT && inside(it, s) > 0.7f }
+            kept += s
+        }
+        return kept
+    }
+
+    /** How much of [a] is inside [b]. */
+    private fun inside(a: Spot, b: Spot) =
+        max(0f, min(a.right, b.right) - max(a.left, b.left)) * max(0f, min(a.bottom, b.bottom) - max(a.top, b.top)) / (a.width * a.height).coerceAtLeast(1e-9f)
 }
 
 /** A small upright picture as 0xAARRGGBB. The sides must be multiples of 32. */
@@ -45,13 +68,15 @@ class FaceFinder(model: InputStream) {
         val out = net.run(p.layers(FloatArray(3), floatArrayOf(1f, 1f, 1f)), check)
         val found = mutableListOf<Spot>()
         for (scale in 0 until 3) {
-            val step = 8 shl scale; val cls = out[scale]; val obj = out[3 + scale]; val box = out[6 + scale]; val n = cls.h * cls.w
+            val step = 8 shl scale; val cls = out[scale]; val obj = out[3 + scale]; val box = out[6 + scale]; val marks = out[9 + scale]; val n = cls.h * cls.w
             for (i in 0 until n) {
                 val sure = sqrt(cls.v[i].coerceIn(0f, 1f) * obj.v[i].coerceIn(0f, 1f))
                 if (sure < least) continue
                 val x = (i % cls.w + box.v[i]) * step; val y = (i / cls.w + box.v[n + i]) * step
                 val w = exp(box.v[2 * n + i]) * step; val h = exp(box.v[3 * n + i]) * step
-                found += Spot(Sight.FACE, (x - w / 2) / p.w, (y - h / 2) / p.h, (x + w / 2) / p.w, (y + h / 2) / p.h, sure)
+                // The first two marks are the eyes, the one on the left of the picture first.
+                val tilt = Math.toDegrees(atan2((marks.v[3 * n + i] - marks.v[n + i]).toDouble(), (marks.v[2 * n + i] - marks.v[i]).toDouble())).toFloat()
+                found += Spot(Sight.FACE, (x - w / 2) / p.w, (y - h / 2) / p.h, (x + w / 2) / p.w, (y + h / 2) / p.h, sure, tilt)
             }
         }
         // The same face is found several times. Keep the surest.

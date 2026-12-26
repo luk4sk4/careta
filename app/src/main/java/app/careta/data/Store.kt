@@ -31,6 +31,8 @@ data class Settings(
     val tell: Boolean = true,
     /** Copy new videos too. Off unless asked for, because each copy takes as much room as the video. */
     val videos: Boolean = false,
+    /** Cover faces with a mask rather than a plain shape. */
+    val masks: Boolean = true,
 )
 
 /** A photo or video in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. */
@@ -53,10 +55,16 @@ data class AppState(
     /** Newest photo or video already looked at. */
     val cursor: Long = 0,
     val toldSlot: Int = -1,
+    /** The apps last shared to, newest first, so they are the first ones offered. */
+    val lastApps: List<String> = emptyList(),
 ) {
     /** Who you are on [date]. */
     fun today(date: LocalDate = LocalDate.now()) = identity(Rotation.slot(date, seed))
     fun identity(slot: Int) = identities.first { it.slot == slot }
+    /** Remembers that something was shared to [app]. */
+    fun sharedTo(app: String) = copy(lastApps = (listOf(app) + lastApps).distinct().take(8))
+    /** Apps used lately first, then those with a rule, then the rest as they were. */
+    fun <T> byUse(apps: List<T>, name: (T) -> String) = apps.sortedBy { a -> lastApps.indexOf(name(a)).let { if (it >= 0) it else if (name(a) in rules) 100 else 101 } }
     /** What [app] sees of a photo taken on [date], or null for no metadata. */
     fun ruleFor(app: String, date: LocalDate): Identity? = when (val slot = rules[app]) {
         null -> today(date)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -33,7 +34,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import app.careta.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -138,6 +142,19 @@ fun Mask(slot: Int, width: Dp, modifier: Modifier = Modifier, grey: Boolean = fa
             drawPath(eyes[look.eyes], Ink); drawPath(nose, c(look.accent)); drawPath(mouths[look.mouth], Ink)
         }
     }
+}
+
+/** The same mask on a picture that will be saved. [width] is in pixels and the middle is at [x], [y]. */
+fun paintMask(canvas: android.graphics.Canvas, slot: Int, x: Float, y: Float, width: Float) {
+    val look = looks[slot]; val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    canvas.save(); canvas.translate(x - width / 2, y - width * 70 / 120); canvas.scale(width / 120, width / 120)
+    fun draw(p: Path, c: Color) { paint.color = c.toArgb(); canvas.drawPath(p.asAndroidPath(), paint) }
+    draw(faces[look.face], look.main)
+    if (look.detail % 2 == 0) draw(halves[look.face], look.half)
+    if (look.detail == 1 || look.detail == 2) draw(cheeks, look.accent)
+    if (look.detail == 0 || look.detail == 3) draw(gem, look.accent)
+    draw(eyes[look.eyes], Ink); draw(nose, look.accent); draw(mouths[look.mouth], Ink)
+    canvas.restore()
 }
 
 enum class Glyph(d: String) {
@@ -299,5 +316,16 @@ fun things(all: Int, videos: Int): String {
 /** Marks a picture that stands for a video. */
 @Composable
 fun VideoMark(modifier: Modifier = Modifier) = Box(modifier.size(34.dp).background(Ink.copy(alpha = 0.78f), CircleShape), Alignment.Center) { Icon(Glyph.PLAY, 20.dp, Color.White) }
+
+/** Light clock and battery while a dark screen is open. */
+@Composable
+fun LightBars() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView); val before = bars.isAppearanceLightStatusBars
+        bars.isAppearanceLightStatusBars = false
+        onDispose { bars.isAppearanceLightStatusBars = before }
+    }
+}
 
 fun Modifier.ring(on: Boolean, radius: Dp) = if (on) border(3.dp, Ink, RoundedCornerShape(radius)).padding(6.dp) else padding(6.dp)

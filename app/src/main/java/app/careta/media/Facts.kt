@@ -10,7 +10,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class LeakKind { PLACE, TIME, PHONE, THUMBNAIL, NAME, EDITS }
+enum class LeakKind { PLACE, TIME, PHONE, THUMBNAIL, NAME, EDITS, SEEN }
 data class Leak(val kind: LeakKind, val title: String, val detail: String)
 
 /** What the metadata of a photo or video says, in the form the screens show it. */

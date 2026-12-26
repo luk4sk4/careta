@@ -223,6 +223,9 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
         value = withContext(Dispatchers.IO) { loadFacts(context, uri)?.let { Result.success(it) } ?: Result.failure(Exception()) }
     }
     val leaks = result?.getOrNull()?.leaks
+    val sights = remember(uri) { if (video) null else Sights() }
+    LaunchedEffect(sights) { sights?.look(context, uri) }
+    val count = (leaks?.size ?: 0) + if (sights?.found.isNullOrEmpty()) 0 else 1
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,9 +235,9 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
                         when {
                             result == null -> "Reading…"
                             leaks == null -> "This $what can’t be read"
-                            leaks.isEmpty() -> "This $what gives nothing away"
-                            leaks.size == 1 -> "This $what gives away 1 thing"
-                            else -> "This $what gives away ${leaks.size} things"
+                            count == 0 -> if (sights?.looking == true) "Nothing hidden inside" else "This $what gives nothing away"
+                            count == 1 -> "This $what gives away 1 thing"
+                            else -> "This $what gives away $count things"
                         }, 28.sp,
                     )
                     TextButton("Choose another $what", onOther)
@@ -242,7 +245,8 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             leaks?.forEach { LeakRow(it) }
-            Text(if (video) "Careta can’t hide what’s visible or can be heard. Check for faces, street signs and voices yourself." else "Careta can’t hide what’s visible in the picture. Check for faces, street signs and screens yourself.", Modifier.padding(vertical = 16.dp), fontSize = 15.sp)
+            if (leaks != null && sights != null) sightsText(sights.faces, sights.texts)?.let { LeakRow(Leak(LeakKind.SEEN, "What can be seen", "$it. You can cover them before you share.")) }
+            Text(if (video) "Careta can’t hide what’s visible or can be heard. Check for faces, street signs and voices yourself." else if (sights?.looking == true) "Looking for faces and writing…" else "Careta looks for faces and writing, but it can miss some and it doesn’t recognise places. Have a look yourself too.", Modifier.padding(vertical = 16.dp), fontSize = 15.sp)
         }
         if (leaks != null) BigButton("Share it safely", Modifier.padding(vertical = 12.dp).navigationBarsPadding()) { context.startActivity(shareIntent(context, listOf(uri), video)) }
     }
@@ -251,7 +255,7 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
 @Composable
 private fun LeakRow(l: Leak) {
     Row(Modifier.padding(vertical = 13.dp), Arrangement.spacedBy(14.dp)) {
-        Icon(when (l.kind) { LeakKind.PLACE -> Glyph.PIN; LeakKind.TIME -> Glyph.CLOCK; LeakKind.PHONE -> Glyph.PHONE; LeakKind.THUMBNAIL -> Glyph.CROP; LeakKind.NAME, LeakKind.EDITS -> Glyph.PEN }, 26.dp, Danger)
+        Icon(when (l.kind) { LeakKind.PLACE -> Glyph.PIN; LeakKind.TIME -> Glyph.CLOCK; LeakKind.PHONE -> Glyph.PHONE; LeakKind.THUMBNAIL -> Glyph.CROP; LeakKind.NAME, LeakKind.EDITS -> Glyph.PEN; LeakKind.SEEN -> Glyph.EYE }, 26.dp, Danger)
         Column {
             Text(l.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(l.detail, fontSize = 15.sp, lineHeight = 20.sp, color = Muted)

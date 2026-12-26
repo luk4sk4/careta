@@ -65,14 +65,15 @@ class Processor(context: Context) {
     /**
      * [identity] null means remove everything. With [onlyCameraPhotos], pictures that never had camera data
      * (screenshots, downloads) are cleaned instead of disguised, because camera data on a screenshot looks fake.
+     * [covers] are painted over before anything else, so what was there never reaches the copy or its thumbnail.
      */
-    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now()): PhotoOutput = try {
+    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now(), covers: Covers = Covers.NONE): PhotoOutput = try {
         val size = bounds(uri)
         val exif = exif(uri)
         val fallback = LocalDateTime.ofInstant(originals.added(uri) ?: now, ZoneId.systemDefault())
         val source = FactsReader.source(exif, size.outWidth, size.outHeight, key, fallback)
-        if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(uri, source.orientation, size, key, seed)
-        else disguise(uri, size, Faker.plan(source, identity, dates, seed, now), identity)
+        if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(uri, source.orientation, size, key, seed, covers)
+        else disguise(uri, size, Faker.plan(source, identity, dates, seed, now), identity, source.orientation, covers)
     } catch (e: NotSafe) {
         throw e
     } catch (e: OutOfMemoryError) {
@@ -85,8 +86,11 @@ class Processor(context: Context) {
         throw NotSafe("The copy didn’t pass its check, so it was thrown away.", e)
     }
 
-    private fun disguise(uri: Uri, size: BitmapFactory.Options, fake: Fake, identity: Identity): PhotoOutput {
-        val picture = fill(decode(uri, size, max(fake.width, fake.height)), fake.width, fake.height)
+    /** The photo the right way up, with its long side between [long] and twice that. */
+    fun upright(uri: Uri, long: Int): Bitmap = turn(decode(uri, bounds(uri), long), exif(uri).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1))
+
+    private fun disguise(uri: Uri, size: BitmapFactory.Options, fake: Fake, identity: Identity, orientation: Int, covers: Covers): PhotoOutput {
+        val picture = fill(covers.paint(decode(uri, size, max(fake.width, fake.height)), orientation), fake.width, fake.height)
         val small = 512.0 / max(fake.width, fake.height)
         val thumb = if (small < 1) fill(picture, (fake.width * small).toInt(), (fake.height * small).toInt(), keep = true) else null
         val thumbnail = thumb?.let { t -> listOf(80, 55, 30).map { jpeg(t, it) }.firstOrNull { it.size < 50_000 } }?.let { Jpeg.rebuild(it, null) }
@@ -96,8 +100,8 @@ class Processor(context: Context) {
         return PhotoOutput(bytes, fake.name, "image/jpeg", identity, fake.taken)
     }
 
-    private fun remove(uri: Uri, orientation: Int, size: BitmapFactory.Options, key: Long, seed: Long): PhotoOutput {
-        val upright = turn(decode(uri, size, MAX_SIDE), orientation)
+    private fun remove(uri: Uri, orientation: Int, size: BitmapFactory.Options, key: Long, seed: Long, covers: Covers): PhotoOutput {
+        val upright = turn(covers.paint(decode(uri, size, MAX_SIDE), orientation), orientation)
         val png = size.outMimeType == "image/png"
         val bytes = if (png) ByteArrayOutputStream().also { upright.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         else Jpeg.rebuild(jpeg(upright, 95), null)
@@ -113,6 +117,7 @@ class Processor(context: Context) {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
             inSampleSize = 1
+            inMutable = true
             while (max(size.outWidth, size.outHeight) / (inSampleSize * 2) >= longSide) inSampleSize *= 2
         }
         return open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: throw NotSafe("This file isn’t a picture Careta can read.")
@@ -130,15 +135,7 @@ class Processor(context: Context) {
     }
 
     private fun turn(from: Bitmap, orientation: Int): Bitmap {
-        val m = Matrix()
-        when (orientation) {
-            2 -> m.setScale(-1f, 1f); 3 -> m.setRotate(180f); 4 -> m.setScale(1f, -1f)
-            5 -> { m.setRotate(90f); m.postScale(-1f, 1f) }
-            6 -> m.setRotate(90f)
-            7 -> { m.setRotate(-90f); m.postScale(-1f, 1f) }
-            8 -> m.setRotate(-90f)
-            else -> return from
-        }
+        val m = upright(orientation) ?: return from
         return Bitmap.createBitmap(from, 0, 0, from.width, from.height, m, true).also { if (it !== from) from.recycle() }
     }
 
@@ -148,6 +145,18 @@ class Processor(context: Context) {
 
     companion object {
         private const val MAX_SIDE = 4096
+
+        /** How a camera that was held in [orientation] has to turn its picture, or null when it is fine as it is. */
+        internal fun upright(orientation: Int): Matrix? = Matrix().apply {
+            when (orientation) {
+                2 -> setScale(-1f, 1f); 3 -> setRotate(180f); 4 -> setScale(1f, -1f)
+                5 -> { setRotate(90f); postScale(-1f, 1f) }
+                6 -> setRotate(90f)
+                7 -> { setRotate(-90f); postScale(-1f, 1f) }
+                8 -> setRotate(-90f)
+                else -> return null
+            }
+        }
 
         fun checkDisguise(bytes: ByteArray, fake: Fake, id: Identity) {
             require(Jpeg.metadataMarkers(bytes) == listOf(0xE1)) { "Unexpected metadata" }

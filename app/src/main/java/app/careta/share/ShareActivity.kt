@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -38,8 +41,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.careta.core.Identity
+import app.careta.core.Spot
 import app.careta.data.AppState
 import app.careta.data.Store
+import app.careta.media.Covers
 import app.careta.media.Library
 import app.careta.media.Originals
 import app.careta.media.Processor
@@ -73,11 +78,18 @@ class ShareActivity : ComponentActivity() {
                 // With photos and videos together, only apps that take both.
                 val apps = remember {
                     listOfNotNull("image/jpeg".takeIf { videos.size < photos.size }, "video/mp4".takeIf { videos.isNotEmpty() })
-                        .map { shareApps(this, it) }.reduce { a, b -> a.filter(b::contains) }.sortedByDescending { it.app in state.rules }
+                        .map { shareApps(this, it) }.reduce { a, b -> a.filter(b::contains) }.let { all -> state.byUse(all) { it.app } }
                 }
                 var progress by remember { mutableFloatStateOf(0f) }
                 val days by produceState<List<LocalDate>?>(null) { value = withContext(Dispatchers.IO) { photos.map { dayOf(it, it in videos) } } }
-                ShareSheet(state, photos, days, apps, onClose = ::finish, videos.size, { progress }) { app, nothing -> send(state, photos.zip(days!!), videos, app, nothing) { progress = it } }
+                val sights = remember { photos.map { if (it in videos) null else Sights() } }
+                // One at a time, in the order they are shown. Sharing doesn't wait for it.
+                LaunchedEffect(Unit) { sights.forEachIndexed { i, s -> s?.look(this@ShareActivity, photos[i]) } }
+                var masks by remember { mutableStateOf(state.settings.masks) }
+                ShareSheet(
+                    state, photos, days, apps, onClose = ::finish, videos.size, { progress }, sights, masks,
+                    { on -> masks = on; Store.get(this).update { it.copy(settings = it.settings.copy(masks = on)) } },
+                ) { app, nothing -> send(state, photos.zip(days!!), videos, sights.map { it?.covered.orEmpty() }, masks, app, nothing) { progress = it } }
             }
         }
     }
@@ -92,7 +104,7 @@ class ShareActivity : ComponentActivity() {
     private fun dayOf(uri: Uri, video: Boolean): LocalDate = runCatching { (if (video) Videos(this).facts(uri) else Processor(this).facts(uri)).taken?.toLocalDate() }.getOrNull() ?: LocalDate.now()
 
     /** Nothing leaves unless every photo and video passed its check. Returns what went wrong, or null. */
-    private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, videos: Set<Uri>, app: ShareApp, nothing: Boolean, step: (Float) -> Unit): String? {
+    private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, videos: Set<Uri>, covers: List<List<Spot>>, masks: Boolean, app: ShareApp, nothing: Boolean, step: (Float) -> Unit): String? {
         var lost = 0.0
         val uris = try {
             withContext(Dispatchers.Default) {
@@ -103,7 +115,7 @@ class ShareActivity : ComponentActivity() {
                     ensureActive(); step(i / photos.size.toFloat())
                     // Leaving the screen stops a long video halfway.
                     val o = if (uri in videos) films.make(uri, key, who, state.settings.dates, state.seed) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
-                    else processor.make(uri, key, who, state.settings.dates, state.seed)
+                    else processor.make(uri, key, who, state.settings.dates, state.seed, covers = Covers(covers[i], (who ?: state.today()).slot.takeIf { masks }))
                     library.shareable(o) to o.mime
                 }
             }
@@ -120,6 +132,7 @@ class ShareActivity : ComponentActivity() {
         intent.clipData = ClipData.newRawUri(null, list[0]).apply { list.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return try {
             startActivity(intent)
+            Store.get(this).update { it.sharedTo(app.app) }
             if (lost >= 0.1) Toast.makeText(this, "The copy starts %.1f s later, to leave out what you had trimmed off.".format(java.util.Locale.ROOT, lost), Toast.LENGTH_LONG).show()
             finish(); null
         } catch (_: ActivityNotFoundException) {
@@ -132,7 +145,9 @@ class ShareActivity : ComponentActivity() {
 
 /** [days] are when the photos were taken, null while still reading them, and [videos] how many aren't photos but videos. [onSend] gets true to share without any metadata. */
 @Composable
-fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, videos: Int = 0, progress: () -> Float = { 0f }, onSend: suspend (ShareApp, Boolean) -> String?) {
+fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, videos: Int = 0, progress: () -> Float = { 0f },
+    sights: List<Sights?> = photos.map { null }, masks: Boolean = true, onMasks: (Boolean) -> Unit = {}, onSend: suspend (ShareApp, Boolean) -> String?,
+) {
     var app by remember { mutableStateOf(apps.firstOrNull()) }
     var working by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -142,16 +157,31 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     val mixed = days.orEmpty().map { state.today(it).slot }.distinct().size > 1
     val ready = days != null && !working
     val many = when (videos) { 0 -> "photos"; photos.size -> "videos"; else -> "files" }
+    val pages = rememberPagerState { photos.size }
+    var covering by remember { mutableStateOf(false) }
+    val maskSlot = (who ?: state.today()).slot
+    if (covering) { sights[pages.currentPage]?.let { CoverScreen(it, maskSlot, masks, onMasks) { covering = false } }; return }
     fun go(nothing: Boolean) {
         val to = app ?: return
         working = true; problem = null
         scope.launch { problem = onSend(to, nothing); working = false }
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
-        Photo(photos.first(), Modifier.fillMaxWidth().fillMaxHeight(0.55f), if (photos.size == 1) "The ${things(1, videos)} to share" else "First of ${photos.size} ${things(photos.size, videos)}", 1024)
-        Box(Modifier.statusBarsPadding().padding(20.dp)) { IconButton(Glyph.CLOSE, "Close", Color.White, onClose) }
+      Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            HorizontalPager(pages, Modifier.fillMaxSize()) { i ->
+                val what = if (photos.size == 1) "The ${things(1, videos)} to share" else "${i + 1} of ${photos.size} ${things(photos.size, videos)}"
+                val seen = sights[i]?.let { covered(it, maskSlot.takeIf { masks }) }
+                if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
+            }
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                IconButton(Glyph.CLOSE, "Close", Color.White, onClose)
+                if (photos.size > 1) Text("${pages.currentPage + 1} / ${photos.size}", Modifier.clip(CircleShape).background(Ink.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(16.dp)) { covering = true } }
+        }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 620.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(Ground)
+            Modifier.fillMaxWidth().heightIn(max = 620.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(Ground)
                 .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
             Arrangement.spacedBy(18.dp),
         ) {
@@ -175,6 +205,7 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 Note("Your original stays on this phone.", Modifier.fillMaxWidth(), TextAlign.Center)
             }
         }
+      }
     }
 }
 

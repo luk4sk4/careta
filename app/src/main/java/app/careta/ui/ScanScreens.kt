@@ -265,7 +265,7 @@ private fun Option(title: String, note: String, on: Boolean, onPick: () -> Unit)
 @Composable
 private fun Send(state: AppState, kind: DocKind, owner: Identity, problem: String?, onSend: (ShareApp, Identity?) -> Unit) {
     val context = LocalContext.current
-    val apps = remember { shareApps(context, kind.mime).sortedByDescending { it.app in state.rules } }
+    val apps = remember { state.byUse(shareApps(context, kind.mime)) { it.app } }
     var app by remember { mutableStateOf(apps.firstOrNull()) }
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) { items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a } } }
