@@ -1,5 +1,6 @@
 package app.careta.docs.office
 
+import app.careta.core.tr
 import app.careta.media.NotSafe
 import java.io.File
 import java.io.IOException
@@ -34,16 +35,16 @@ class Package(val parts: Map<String, ByteArray>) {
 
         fun open(f: File): Package {
             val head = f.inputStream().use { i -> ByteArray(8).also { i.read(it) } }
-            if (head[0] == 0xD0.toByte() && head[1] == 0xCF.toByte()) throw NotSafe("This file has a password or uses the old Office format. Save it as .docx, .xlsx or .pptx first.")
+            if (head[0] == 0xD0.toByte() && head[1] == 0xCF.toByte()) throw NotSafe(tr("This file has a password or uses the old Office format. Save it as .docx, .xlsx or .pptx first."))
             val parts = LinkedHashMap<String, ByteArray>(); var total = 0L
             ZipFile(f).use { z ->
-                if (z.size() > 6000) throw NotSafe("This file has too many parts to be safe.")
+                if (z.size() > 6000) throw NotSafe(tr("This file has too many parts to be safe."))
                 for (e in z.entries()) {
                     if (e.isDirectory || e.name.startsWith("__MACOSX/")) continue
                     if (e.name in parts || e.name.contains("..") || e.name.startsWith("/")) throw IOException("Odd part name")
                     // Counted while unpacking: the size a file claims can be a lie.
                     val out = java.io.ByteArrayOutputStream(e.size.coerceIn(0, 1_000_000).toInt()); val buffer = ByteArray(65536)
-                    z.getInputStream(e).use { i -> while (true) { val n = i.read(buffer); if (n < 0) break; total += n; if (total > TOTAL) throw NotSafe("This file is too large once unpacked."); out.write(buffer, 0, n) } }
+                    z.getInputStream(e).use { i -> while (true) { val n = i.read(buffer); if (n < 0) break; total += n; if (total > TOTAL) throw NotSafe(tr("This file is too large once unpacked.")); out.write(buffer, 0, n) } }
                     parts[e.name] = out.toByteArray()
                 }
             }

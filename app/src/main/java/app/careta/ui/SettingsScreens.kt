@@ -1,5 +1,6 @@
 package app.careta.ui
 
+import app.careta.core.tr
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -75,51 +76,51 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
     val who = state.today()
     val scope = rememberCoroutineScope()
     val ask = rememberLauncherForActivityResult(RequestPermission()) { yes ->
-        if (yes) scope.launch { watchVideos(context, store) } else Toast.makeText(context, "Careta needs access to all videos to notice new ones", Toast.LENGTH_LONG).show()
+        if (yes) scope.launch { watchVideos(context, store) } else Toast.makeText(context, tr("Careta needs access to all videos to notice new ones"), Toast.LENGTH_LONG).show()
     }
     Column(Modifier.fillMaxSize()) {
-        Bar("Rules", nav::back)
+        Bar(tr("Rules"), nav::back)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
-            Section("Who each app sees")
-            for ((name, slot) in state.rules.toSortedMap()) Item(appName(context, name), if (slot == NOTHING) "Metadata removed" else "Always the same", onClick = { app = name }) {
-                if (slot == NOTHING) WhoPill(null, "Nothing") else WhoPill(slot, state.identity(slot).cityKey)
+            Section(tr("Who each app sees"))
+            for ((name, slot) in state.rules.toSortedMap()) Item(appName(context, name), if (slot == NOTHING) tr("Metadata removed") else tr("Always the same"), onClick = { app = name }) {
+                if (slot == NOTHING) WhoPill(null, tr("Nothing")) else WhoPill(slot, state.identity(slot).cityName)
             }
-            Item("Everything else", "Changes monthly") { WhoPill(who.slot, who.cityKey) }
-            SmallButton("Add an app", Modifier.padding(top = 14.dp)) { adding = true }
-            Note("These apply when you share photos, videos and documents with Careta’s share menu. The Safe album always uses the monthly identity.", Modifier.padding(top = 12.dp, bottom = 28.dp))
+            Item(tr("Everything else"), tr("Changes monthly")) { WhoPill(who.slot, who.cityName) }
+            SmallButton(tr("Add an app"), Modifier.padding(top = 14.dp)) { adding = true }
+            Note(tr("These apply when you share photos, videos and documents with Careta’s share menu. The Safe album always uses the monthly identity."), Modifier.padding(top = 12.dp, bottom = 28.dp))
 
-            Section("Folders to watch")
+            Section(tr("Folders to watch"))
             for (f in Folder.entries) Item(f.label, f.note, checked = f in state.settings.folders, onToggle = { on ->
                 store.settings { it.copy(folders = if (on) it.folders + f else it.folders - f) }
             })
-            Item("Videos too", "From the same folders. Each copy takes as much space as the video.", checked = state.settings.videos && Library(context).seesVideos(), onToggle = { on ->
+            Item(tr("Videos too"), tr("From the same folders. Each copy takes as much space as the video."), checked = state.settings.videos && Library(context).seesVideos(), onToggle = { on ->
                 if (!on) store.settings { it.copy(videos = false) } else if (Library(context).seesVideos()) scope.launch { watchVideos(context, store) } else ask.launch(Manifest.permission.READ_MEDIA_VIDEO)
             })
 
-            Section("Date and time", Modifier.padding(top = 28.dp, bottom = 12.dp))
-            Choices(listOf(DateMode.KEEP to "Keep", DateMode.SHIFT to "Shift", DateMode.REMOVE to "Remove"), state.settings.dates) { d -> store.settings { it.copy(dates = d) } }
+            Section(tr("Date and time"), Modifier.padding(top = 28.dp, bottom = 12.dp))
+            Choices(listOf(DateMode.KEEP to tr("Keep"), DateMode.SHIFT to tr("Shift"), DateMode.REMOVE to tr("Remove")), state.settings.dates) { d -> store.settings { it.copy(dates = d) } }
             Note(
                 when (state.settings.dates) {
-                    DateMode.KEEP -> "Copies show the exact moment you took the photo or video or made the document."
-                    DateMode.SHIFT -> "Copies stay on the same day but move up to 40 minutes earlier, all by the same amount."
-                    DateMode.REMOVE -> "Copies have no date. Some apps will sort them as new."
+                    DateMode.KEEP -> tr("Copies show the exact moment you took the photo or video or made the document.")
+                    DateMode.SHIFT -> tr("Copies stay on the same day but move up to 40 minutes earlier, all by the same amount.")
+                    DateMode.REMOVE -> tr("Copies have no date. Some apps will sort them as new.")
                 }, Modifier.padding(top = 12.dp, bottom = 32.dp),
             )
         }
     }
-    if (adding) Pick("Which app?", remember { (shareApps(context) + shareApps(context, "video/mp4") + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
+    if (adding) Pick(tr("Which app?"), remember { (shareApps(context) + shareApps(context, "video/mp4") + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
         Text(appName(context, it.app), fontWeight = FontWeight.SemiBold)
     }
     app?.let { name ->
         val monthly = -2
-        Pick("What should ${appName(context, name)} see?", listOf(monthly, NOTHING) + (0..11), { app = null }, { choice ->
+        Pick(tr("What should {0} see?", appName(context, name)), listOf(monthly, NOTHING) + (0..11), { app = null }, { choice ->
             store.update { s -> s.copy(rules = if (choice == monthly) s.rules - name else s.rules + (name to choice)) }
             app = null
         }) {
             when (it) {
-                monthly -> Text("This month’s identity", fontWeight = FontWeight.SemiBold)
-                NOTHING -> WhoPill(null, "Nothing")
-                else -> WhoPill(it, state.identity(it).cityKey)
+                monthly -> Text(tr("This month’s identity"), fontWeight = FontWeight.SemiBold)
+                NOTHING -> WhoPill(null, tr("Nothing"))
+                else -> WhoPill(it, state.identity(it).cityName)
             }
         }
     }
@@ -155,7 +156,7 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
         val secret = password; password = ""
         if (uri != null) scope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.write(store.now, secret)) } }.isSuccess }
-            say(if (ok) "Backup saved" else "The backup couldn’t be saved")
+            say(if (ok) tr("Backup saved") else tr("The backup couldn’t be saved"))
         }
     }
     val load = rememberLauncherForActivityResult(OpenDocument()) { uri ->
@@ -167,48 +168,48 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
                     Backup.read(bytes, secret, store.now)
                 }.onSuccess { restored -> store.update { restored.copy(copies = it.copies, problems = it.problems, cursor = it.cursor) } }.isSuccess
             }
-            say(if (ok) "Identities restored" else "Wrong password, or this isn’t a Careta backup")
+            say(if (ok) tr("Identities restored") else tr("Wrong password, or this isn’t a Careta backup"))
         }
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar("Settings", nav::back)
+        Bar(tr("Settings"), nav::back)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
             if (limited) Card(Yellow, Modifier.padding(bottom = 16.dp)) {
-                Text("Your phone may stop Careta", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Battery saving can close it, and new photos would be copied late.", fontSize = 15.sp, lineHeight = 20.sp)
-                SmallButton("Let it keep running", Modifier.padding(top = 12.dp)) { askToKeepRunning(context) }
+                Text(tr("Your phone may stop Careta"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Battery saving can close it, and new photos would be copied late."), fontSize = 15.sp, lineHeight = 20.sp)
+                SmallButton(tr("Let it keep running"), Modifier.padding(top = 12.dp)) { askToKeepRunning(context) }
             }
-            Item("Rules", "Apps, folders and dates", onClick = { nav.open(Screen.Rules) })
-            Item("Back up identities", "Saves a file locked with a password", onClick = { asking = "save" })
-            Item("Restore a backup", "Replaces your identities and rules", onClick = { asking = "load" })
-            Item("Fingerprint lock", "Ask before opening Careta", checked = s.lock, onToggle = { on ->
-                if (on && BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) != BiometricManager.BIOMETRIC_SUCCESS) say("Set up a screen lock on your phone first")
+            Item(tr("Rules"), tr("Apps, folders and dates"), onClick = { nav.open(Screen.Rules) })
+            Item(tr("Back up identities"), tr("Saves a file locked with a password"), onClick = { asking = "save" })
+            Item(tr("Restore a backup"), tr("Replaces your identities and rules"), onClick = { asking = "load" })
+            Item(tr("Fingerprint lock"), tr("Ask before opening Careta"), checked = s.lock, onToggle = { on ->
+                if (on && BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) != BiometricManager.BIOMETRIC_SUCCESS) say(tr("Set up a screen lock on your phone first"))
                 else store.settings { it.copy(lock = on) }
             })
-            Item("Tell me when my identity changes", "One notification a month", checked = s.tell, onToggle = { on -> store.settings { it.copy(tell = on) } })
-            Section("Delete copies after", Modifier.padding(top = 24.dp, bottom = 12.dp))
-            Choices(listOf(1 to "1 day", 7 to "7 days", 30 to "30 days"), s.keepDays) { d -> store.settings { it.copy(keepDays = d) } }
-            Note("Careta has no internet permission. Your photos and identities can’t leave this phone unless you share them.", Modifier.padding(vertical = 28.dp))
+            Item(tr("Tell me when my identity changes"), tr("One notification a month"), checked = s.tell, onToggle = { on -> store.settings { it.copy(tell = on) } })
+            Section(tr("Delete copies after"), Modifier.padding(top = 24.dp, bottom = 12.dp))
+            Choices(listOf(1 to tr("1 day"), 7 to tr("7 days"), 30 to tr("30 days")), s.keepDays) { d -> store.settings { it.copy(keepDays = d) } }
+            Note(tr("Careta has no internet permission. Your photos and identities can’t leave this phone unless you share them."), Modifier.padding(vertical = 28.dp))
         }
     }
     if (asking.isNotEmpty()) {
         val saving = asking == "save"
         AlertDialog(
             onDismissRequest = { asking = ""; password = "" }, containerColor = Color.White,
-            title = { Title(if (saving) "Choose a password" else "Backup password", 24.sp) },
+            title = { Title(if (saving) tr("Choose a password") else tr("Backup password"), 24.sp) },
             text = {
                 Column {
-                    Text(if (saving) "You need it to restore the file. It can’t be recovered. Use at least 8 characters." else "The one you chose when you saved the backup.")
-                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+                    Text(if (saving) tr("You need it to restore the file. It can’t be recovered. Use at least 8 characters.") else tr("The one you chose when you saved the backup."))
+                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true, label = { Text(tr("Password")) }, visualTransformation = PasswordVisualTransformation())
                 }
             },
             confirmButton = {
-                TextButton(if (saving) "Save file" else "Choose file") {
-                    if (password.length < 8) say("Use at least 8 characters") else { val a = asking; asking = ""; Away.leaving(); if (a == "save") save.launch("careta-backup.bin") else load.launch(arrayOf("*/*")) }
+                TextButton(if (saving) tr("Save file") else tr("Choose file")) {
+                    if (password.length < 8) say(tr("Use at least 8 characters")) else { val a = asking; asking = ""; Away.leaving(); if (a == "save") save.launch("careta-backup.bin") else load.launch(arrayOf("*/*")) }
                 }
             },
-            dismissButton = { TextButton("Cancel") { asking = ""; password = "" } },
+            dismissButton = { TextButton(tr("Cancel")) { asking = ""; password = "" } },
         )
     }
 }

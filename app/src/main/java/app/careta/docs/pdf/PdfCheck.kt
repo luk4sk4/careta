@@ -1,5 +1,6 @@
 package app.careta.docs.pdf
 
+import app.careta.core.tr
 import android.graphics.RectF
 import app.careta.docs.Author
 import app.careta.media.NotSafe
@@ -10,7 +11,7 @@ import java.io.File
 
 /** Opens a finished copy as if it came from a stranger. Anything unexpected means there is no copy. */
 object PdfCheck {
-    private fun fail(why: String): Nothing = throw NotSafe("The copy didn’t pass its check, so it was thrown away. $why")
+    private fun fail(why: String): Nothing = throw NotSafe(tr("The copy didn’t pass its check, so it was thrown away. {0}", why))
 
     /** The rebuilt pages look like the original ones, apart from the places where comments were. */
     fun sameLook(original: File, plain: File, doc: PDDocument, step: (Float) -> Unit) = PagePictures.open(original).use { a -> PagePictures.open(plain).use { b ->
@@ -20,7 +21,7 @@ object PdfCheck {
             val map = PageMap(page.cropBox, page.rotation, y)
             // Icons of notes and attachments keep their size however small their box is.
             val masks = page.annotations.filter { it.rectangle != null }.map { n -> val r = n.rectangle; val m = if (n.cosObject.getNameAsString(COSName.SUBTYPE) in listOf("Text", "FileAttachment")) 30 else 2; map.rect(listOf(android.graphics.PointF(r.lowerLeftX - m, r.lowerLeftY - m), android.graphics.PointF(r.upperRightX + m, r.upperRightY + m))) }
-            if (!same(x, y, masks)) fail("Page ${i + 1} would look different.")
+            if (!same(x, y, masks)) fail(tr("Page {0} would look different.", i + 1))
             step((i + 1f) / count)
         }
     } }
@@ -28,15 +29,15 @@ object PdfCheck {
     fun check(plain: File, copy: File, masks: List<List<RectF>>, words: List<String>, secrets: Set<String>, who: Author?, step: (Float) -> Unit) {
         ends(copy)
         PDDocument.load(copy, MemoryUsageSetting.setupMixed(40_000_000).setTempDir(copy.parentFile)).use { d ->
-            if (d.numberOfPages != words.size) fail("Pages are missing.")
+            if (d.numberOfPages != words.size) fail(tr("Pages are missing."))
             inside(d, secrets, who)
             for (i in words.indices) {
                 val now = PageWalk(d.getPage(i), i).run().glyphs.filter { !it.isSpace }.joinToString("") { it.text }
-                if (now != words[i]) fail("The text of page ${i + 1} would change.")
+                if (now != words[i]) fail(tr("The text of page {0} would change.", i + 1))
             }
         }
         PagePictures.open(plain).use { a -> PagePictures.open(copy).use { b ->
-            for (i in words.indices) { if (!same(a.page(i), b.page(i), masks[i])) fail("Page ${i + 1} would look different."); step((i + 1f) / words.size) }
+            for (i in words.indices) { if (!same(a.page(i), b.page(i), masks[i])) fail(tr("Page {0} would look different.", i + 1)); step((i + 1f) / words.size) }
         } }
     }
 
@@ -45,18 +46,18 @@ object PdfCheck {
         val b = f.readBytes(); val mark = "%%EOF".toByteArray()
         var n = 0; var last = 0
         for (i in 0..b.size - mark.size) if (b[i] == mark[0] && mark.indices.all { b[i + it] == mark[it] }) { n++; last = i }
-        if (n != 1 || b.size - last - mark.size > 2) fail("It holds more than one version.")
+        if (n != 1 || b.size - last - mark.size > 2) fail(tr("It holds more than one version."))
     }
 
     private fun inside(d: PDDocument, secrets: Set<String>, who: Author?) {
         val catalog = d.documentCatalog.cosObject
-        if (!CATALOG.containsAll(catalog.keySet().map { it.name })) fail("It holds something unknown.")
-        if (who == null && (catalog.getItem(COSName.METADATA) != null || d.documentInformation.cosObject.size() > 0)) fail("It still says who made it.")
-        for (p in d.pages) if (!PAGE.containsAll(p.cosObject.keySet().map { it.name })) fail("A page holds something unknown.")
+        if (!CATALOG.containsAll(catalog.keySet().map { it.name })) fail(tr("It holds something unknown."))
+        if (who == null && (catalog.getItem(COSName.METADATA) != null || d.documentInformation.cosObject.size() > 0)) fail(tr("It still says who made it."))
+        for (p in d.pages) if (!PAGE.containsAll(p.cosObject.keySet().map { it.name })) fail(tr("A page holds something unknown."))
         val info = d.documentInformation.cosObject
         val said = info.keySet().mapNotNull { info.getString(it) }
         val look = secrets.filter { s -> said.none { it == s } }
-        fun secret(s: String, where: String) { look.firstOrNull { s.contains(it) }?.let { fail("$where still names something from the original.") } }
+        fun secret(s: String, where: String) { look.firstOrNull { s.contains(it) }?.let { fail(tr("{0} still names something from the original.", where)) } }
         val seen = java.util.IdentityHashMap<COSBase, Boolean>()
         fun go(b: COSBase?, key: String, depth: Int) {
             if (b == null || depth > 60) return
@@ -65,8 +66,8 @@ object PdfCheck {
                 is COSString -> if (key !in WRITTEN) { secret(b.string, key) }
                 is COSArray -> if (seen.put(b, true) == null) for (i in 0 until b.size()) go(b.get(i), key, depth + 1)
                 is COSDictionary -> if (seen.put(b, true) == null) {
-                    for (k in b.keySet()) { if (k.name in BANNED || (k == COSName.METADATA && b !== catalog)) fail("It still has ${k.name} data."); go(b.getItem(k), k.name, depth + 1) }
-                    if (b is COSStream && b.getNameAsString(COSName.SUBTYPE) == "XML") secret(b.createInputStream().use { it.readBytes() }.toString(Charsets.UTF_8), "Its description")
+                    for (k in b.keySet()) { if (k.name in BANNED || (k == COSName.METADATA && b !== catalog)) fail(tr("It still has {0} data.", k.name)); go(b.getItem(k), k.name, depth + 1) }
+                    if (b is COSStream && b.getNameAsString(COSName.SUBTYPE) == "XML") secret(b.createInputStream().use { it.readBytes() }.toString(Charsets.UTF_8), tr("Its description"))
                 }
             }
         }

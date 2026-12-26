@@ -27,6 +27,8 @@ data class Identity(
     val name: String = "",
 ) {
     val city get() = Catalog.city(cityKey)
+    /** The city as people here call it. */
+    val cityName get() = tr(cityKey)
     val phone get() = Catalog.phone(phoneKey)
 }
 

@@ -1,5 +1,6 @@
 package app.careta.work
 
+import app.careta.core.tr
 import android.content.Context
 import android.util.Log
 import app.careta.core.Rotation
@@ -62,11 +63,11 @@ class Copier(context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("Careta", "No copy made", e)
+            Log.w("Careta", tr("No copy made"), e)
             val reason = when (e) {
                 is NotSafe -> e.message!!
-                is IOException -> "The copy couldn’t be saved. Your phone may be out of space."
-                else -> "Something unexpected went wrong with this ${if (video) "video" else "photo"}."
+                is IOException -> tr("The copy couldn’t be saved. Your phone may be out of space.")
+                else -> tr("Something unexpected went wrong with this {0}.", if (video) "video" else "photo")
             }
             store.update { it.copy(problems = listOf(Problem(id, reason, video)) + it.problems.filter { p -> p.sourceId != id }) }
             return false

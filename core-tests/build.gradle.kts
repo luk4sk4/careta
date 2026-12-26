@@ -12,7 +12,7 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 sourceSets {
     main { kotlin.srcDir("../app/src/main/java/app/careta/core") }
     test {
-        kotlin.srcDir("../app/src/test/java"); kotlin.include("**/CoreTest.kt", "**/VideoTest.kt", "**/JpegTest.kt", "**/VisionTest.kt") // the last two need a decoder only desktop Java has, so they live here
+        kotlin.srcDir("../app/src/test/java"); kotlin.include("**/CoreTest.kt", "**/VideoTest.kt", "**/WordsTest.kt", "**/JpegTest.kt", "**/VisionTest.kt") // the last two need a decoder only desktop Java has, so they live here
         resources.srcDir("../app/src/test/resources"); resources.include("videos/**", "crew.jpg", "signs.png")
     }
 }
@@ -22,4 +22,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-tasks.test { maxParallelForks = 2; testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
+tasks.test { maxParallelForks = 2; systemProperty("user.language", "en"); systemProperty("user.country", "US"); testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }

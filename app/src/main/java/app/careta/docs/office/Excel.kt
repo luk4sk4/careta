@@ -1,5 +1,7 @@
 package app.careta.docs.office
 
+import app.careta.core.listed
+import app.careta.core.tr
 import app.careta.docs.*
 
 /** Excel: hidden sheets, rows and columns, pivot data, comments, links to other files and leftover words. */
@@ -27,33 +29,33 @@ class Excel : Cleaner {
     override fun scan(doc: Tree, out: MutableList<Finding>, people: MutableSet<String>): Ask? {
         val all = sheets(doc); val table = table(doc); val found = mutableListOf<String>()
         val hidden = all.filter { it.hidden }
-        if (hidden.isNotEmpty()) { found += "hidden sheets"; out += Finding(Level.CRITICAL, if (hidden.size == 1) "1 hidden sheet" else "${hidden.size} hidden sheets", quote(hidden.map { s -> s.name + rows(s.root).flatMap { it.els }.map { value(it, table) }.filter(String::isNotBlank).take(6).joinToString(", ").let { if (it.isEmpty()) "" else ": $it" } })) }
+        if (hidden.isNotEmpty()) { found += tr("hidden sheets"); out += Finding(Level.CRITICAL, if (hidden.size == 1) tr("1 hidden sheet") else tr("{0} hidden sheets", hidden.size), quote(hidden.map { s -> s.name + rows(s.root).flatMap { it.els }.map { value(it, table) }.filter(String::isNotBlank).take(6).joinToString(", ").let { if (it.isEmpty()) "" else ": $it" } })) }
         val cells = all.filter { !it.hidden }.flatMap { hiddenCells(it.root) }.map { value(it, table) }.filter(String::isNotBlank)
-        if (cells.isNotEmpty()) { found += "hidden rows or columns"; out += Finding(Level.CRITICAL, "Hidden rows or columns", quote(cells)) }
+        if (cells.isNotEmpty()) { found += tr("hidden rows or columns"); out += Finding(Level.CRITICAL, tr("Hidden rows or columns"), quote(cells)) }
         val pivots = all.any { doc.linked(it.part, "pivotTable").isNotEmpty() } || doc.links(doc.main).any { it.kind == "pivotCacheDefinition" }
         if (pivots) {
-            found += "pivot tables"
+            found += tr("pivot tables")
             val by = doc.linked(doc.main, "pivotCacheDefinition").mapNotNull { it.second.attr("refreshedBy") }.distinct(); people += by
-            out += Finding(Level.CRITICAL, "All the data behind a pivot table", "Even the rows it doesn’t show" + if (by.isEmpty()) "" else "\nLast updated by ${by.joinToString(", ")}")
+            out += Finding(Level.CRITICAL, tr("All the data behind a pivot table"), tr("Even the rows it doesn’t show") + if (by.isEmpty()) "" else tr("\nLast updated by {0}", by.joinToString(", ")))
         }
         val comments = all.flatMap { doc.linked(it.part, "comments").map { c -> c.second } }
         val said = comments.flatMap { it.all("comment") }
         if (said.isNotEmpty()) {
             val who = (comments.flatMap { it.all("author") }.map { it.text().trim() }.filter { it.isNotEmpty() && !it.startsWith("tc=") } + doc.linked(doc.main, "person").flatMap { it.second.all("person") }.mapNotNull { it.attr("displayName") }).distinct(); people += who
-            found += "comments"; out += Finding(Level.CRITICAL, if (said.size == 1) "1 comment" else "${said.size} comments", (if (who.isEmpty()) "" else "By ${who.joinToString(", ")}\n") + quote(said.map(::words)))
+            found += tr("comments"); out += Finding(Level.CRITICAL, if (said.size == 1) tr("1 comment") else tr("{0} comments", said.size), (if (who.isEmpty()) "" else tr("By {0}\n", who.joinToString(", "))) + quote(said.map(::words)))
         }
         val used = all.flatMap { rows(it.root).flatMap { r -> r.els } }.filter { it.attr("t") == "s" }.mapNotNull { it.first("v")?.text()?.trim()?.toIntOrNull() }.toSet()
         val left = table.filterIndexed { i, s -> i !in used && s.isNotBlank() }
-        if (left.isNotEmpty()) out += Finding(Level.CRITICAL, "Deleted words still inside", quote(left))
+        if (left.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Deleted words still inside"), quote(left))
         val linked = doc.links(doc.main).count { it.kind == "externalLink" }
-        if (linked > 0) out += Finding(Level.CRITICAL, "Data copied from other files", quote(doc.linked(doc.main, "externalLink").flatMap { it.second.all("v").map { v -> v.text() } }).ifEmpty { "Links to $linked other files" })
+        if (linked > 0) out += Finding(Level.CRITICAL, tr("Data copied from other files"), quote(doc.linked(doc.main, "externalLink").flatMap { it.second.all("v").map { v -> v.text() } }).ifEmpty { tr("Links to {0} other files", linked) })
         val sources = doc.linked(doc.main, "connections").flatMap { it.second.all("connection") }.mapNotNull { it.all("dbPr").firstOrNull()?.attr("connection") ?: it.attr("sourceFile") ?: it.attr("name") }
-        if (sources.isNotEmpty()) out += Finding(Level.WHO, "Connections to databases or files", quote(sources))
+        if (sources.isNotEmpty()) out += Finding(Level.WHO, tr("Connections to databases or files"), quote(sources))
         val names = doc.tree(doc.main)!!.all("definedName").filter { yes(it, "hidden") && it.attr("name")?.startsWith("_xlnm") == false }.map { "${it.attr("name")}: ${it.text()}" }
-        if (names.isNotEmpty()) out += Finding(Level.MINOR, "Hidden names", quote(names))
+        if (names.isNotEmpty()) out += Finding(Level.MINOR, tr("Hidden names"), quote(names))
         if (found.isEmpty()) return null
         val freeze = hidden.isNotEmpty() || cells.isNotEmpty()
-        return Ask("This workbook has " + found.joinToString(", ").replace(Regex(", ([^,]*)$"), " and $1"), "Take them out", if (freeze) "Formulas become plain values, so every result stays as it looks now." else "What you see in the cells stays.", "Keep them", if (said.isEmpty()) "Anyone can find them." else "Comments get the made-up name. Anyone can find the rest.")
+        return Ask(tr("This workbook has {0}", listed(found)), tr("Take them out"), if (freeze) tr("Formulas become plain values, so every result stays as it looks now.") else tr("What you see in the cells stays."), tr("Keep them"), if (said.isEmpty()) tr("Anyone can find them.") else tr("Comments get the made-up name. Anyone can find the rest."))
     }
 
     override fun prepare(doc: Tree, wish: Wish) = Unit
@@ -91,7 +93,7 @@ class Excel : Cleaner {
                 c.kids.remove(f); c.drop("cm")
                 if (c.attr("t") == "str") { val t = c.first("v")?.text() ?: ""; c.kids.clear(); c.set("t", "inlineStr"); c.kids += c.make("is").also { i -> i.kids += c.make("t", "xml:space" to "preserve", text = t) } }
             }
-            for (c in cells) if (c.attr("vm") != null) { c.drop("vm"); if (c.attr("t") == "e") { c.kids.clear(); c.drop("t"); wish.remains += "Pictures and live data placed inside cells were left out." } }
+            for (c in cells) if (c.attr("vm") != null) { c.drop("vm"); if (c.attr("t") == "e") { c.kids.clear(); c.drop("t"); wish.remains += tr("Pictures and live data placed inside cells were left out.") } }
             root.edit { e ->
                 when {
                     e.local in listOf("protectedRanges", "scenarios", "dataConsolidate") || e.local in SLICERS -> null

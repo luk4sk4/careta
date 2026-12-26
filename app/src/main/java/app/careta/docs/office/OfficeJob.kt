@@ -1,5 +1,7 @@
 package app.careta.docs.office
 
+import app.careta.core.spoken
+import app.careta.core.tr
 import androidx.exifinterface.media.ExifInterface
 import app.careta.docs.*
 import app.careta.media.NotSafe
@@ -49,8 +51,8 @@ class Tree(val pack: Package) {
 
     val main = pack.links("").firstOrNull { it.kind == "officeDocument" }?.target ?: throw IOException("Not an Office file")
     val kind = pack.kind(main).let { k ->
-        if ("macroEnabled" in k || pack.parts.keys.any { it.endsWith("vbaProject.bin", true) }) throw NotSafe("This file has macros, small programs inside it. Careta doesn’t copy those. Save it without macros first.")
-        OfficeKind.entries.firstOrNull { it.main in k } ?: throw NotSafe("Careta can’t read this kind of Office file.")
+        if ("macroEnabled" in k || pack.parts.keys.any { it.endsWith("vbaProject.bin", true) }) throw NotSafe(tr("This file has macros, small programs inside it. Careta doesn’t copy those. Save it without macros first."))
+        OfficeKind.entries.firstOrNull { it.main in k } ?: throw NotSafe(tr("Careta can’t read this kind of Office file."))
     }
 
     fun tree(name: String): El? = trees[name] ?: pack.part(name)?.let { if (name.endsWith(".vml", true)) Xml.parse(String(it).replace(Regex("<br\\s*>"), "<br/>").toByteArray()) else Xml.parse(it) }?.also { trees[name] = it }
@@ -79,21 +81,21 @@ class OfficeJob(private val file: File, private val work: File, private val step
         val ask = cleaner(doc.kind).scan(doc, out, people); step(.6f)
         var created: LocalDateTime? = null; var modified: LocalDateTime? = null
         val props = properties(doc)
-        fun list(l: Collection<String>) = l.distinct().take(6).joinToString("\n") + if (l.distinct().size > 6) "\nand ${l.distinct().size - 6} more" else ""
+        fun list(l: Collection<String>) = l.distinct().take(6).joinToString("\n") + if (l.distinct().size > 6) tr("\nand {0} more", l.distinct().size - 6) else ""
 
         val writers = listOfNotNull(props["creator"], props["lastModifiedBy"], props["Manager"]).distinct()
         people += writers
-        if (writers.isNotEmpty()) out += Finding(Level.WHO, "Who wrote it", list(writers))
-        props["Company"]?.let { out += Finding(Level.WHO, "Your company", it); people += it }
+        if (writers.isNotEmpty()) out += Finding(Level.WHO, tr("Who wrote it"), list(writers))
+        props["Company"]?.let { out += Finding(Level.WHO, tr("Your company"), it); people += it }
         val titles = listOf("title", "subject", "keywords", "description", "category", "contentStatus").mapNotNull { props[it] }
-        if (titles.isNotEmpty()) out += Finding(Level.WHO, "Title and keywords", list(titles))
+        if (titles.isNotEmpty()) out += Finding(Level.WHO, tr("Title and keywords"), list(titles))
         fun date(k: String) = props[k]?.let { runCatching { ZonedDateTime.parse(it).withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime() }.getOrNull() }
         created = date("created"); modified = date("modified")
-        val shown = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.ENGLISH)
-        val times = listOfNotNull(created?.let { "Created ${it.format(shown)}" }, modified?.takeIf { it != created }?.let { "Changed ${it.format(shown)}" }, date("lastPrinted")?.let { "Printed ${it.format(shown)}" }, props["TotalTime"]?.toIntOrNull()?.takeIf { it > 0 }?.let { "Edited for ${if (it < 120) "$it minutes" else "${it / 60} hours"}" })
-        if (times.isNotEmpty()) out += Finding(Level.WHO, "When it was made", times.joinToString("\n"))
+        val shown = spoken("d MMMM yyyy, HH:mm")
+        val times = listOfNotNull(created?.let { tr("Created {0}", it.format(shown)) }, modified?.takeIf { it != created }?.let { tr("Changed {0}", it.format(shown)) }, date("lastPrinted")?.let { tr("Printed {0}", it.format(shown)) }, props["TotalTime"]?.toIntOrNull()?.takeIf { it > 0 }?.let { tr("Edited for {0}", if (it < 120) "$it minutes" else "${it / 60} hours") })
+        if (times.isNotEmpty()) out += Finding(Level.WHO, tr("When it was made"), times.joinToString("\n"))
         val custom = props.filterKeys { it.startsWith("custom:") }
-        if (custom.isNotEmpty()) out += Finding(Level.WHO, "Extra properties", list(custom.map { "${it.key.substring(7)}: ${it.value}" }))
+        if (custom.isNotEmpty()) out += Finding(Level.WHO, tr("Extra properties"), list(custom.map { "${it.key.substring(7)}: ${it.value}" }))
 
         val places = LinkedHashSet<String>(); val cameras = LinkedHashSet<String>()
         for ((n, b) in doc.pack.parts) if (Pictures.kind(b) == Pictures.Kind.JPEG) runCatching {
@@ -101,8 +103,8 @@ class OfficeJob(private val file: File, private val work: File, private val step
             e.latLong?.let { places += "%.4f, %.4f".format(Locale.ROOT, it[0], it[1]) }
             listOfNotNull(e.getAttribute(ExifInterface.TAG_MAKE), e.getAttribute(ExifInterface.TAG_MODEL), e.getAttribute(ExifInterface.TAG_ARTIST)).joinToString(" ").trim().takeIf { it.isNotEmpty() }?.let(cameras::add)
         }
-        if (places.isNotEmpty()) out += Finding(Level.WHO, "Where photos were taken", list(places))
-        if (cameras.isNotEmpty()) out += Finding(Level.WHO, "What took the photos", list(cameras))
+        if (places.isNotEmpty()) out += Finding(Level.WHO, tr("Where photos were taken"), list(places))
+        if (cameras.isNotEmpty()) out += Finding(Level.WHO, tr("What took the photos"), list(cameras))
         var cropped = 0; val paths = LinkedHashSet<String>()
         for ((n, _) in doc.pack.parts) if (n.endsWith(".xml") && !n.startsWith("docProps") && !n.startsWith("customXml")) doc.tree(n)?.walk { e ->
             if (e.local == "srcRect" && cuts(e) != null) cropped++
@@ -110,15 +112,15 @@ class OfficeJob(private val file: File, private val work: File, private val step
             if (e.local == "absPath") e.attr("url")?.let(paths::add)
         }
         for ((n, _) in doc.pack.parts) if (n.endsWith(".rels")) runCatching { Xml.parse(doc.pack.parts.getValue(n)).els.filter { it.attr("TargetMode") == "External" }.mapNotNull { it.attr("Target") }.filter { !WEB.containsMatchIn(it) }.forEach { paths += java.net.URLDecoder.decode(it, "UTF-8") } }
-        if (cropped > 0) out += Finding(Level.CRITICAL, "Cropped pictures", "$cropped ${if (cropped == 1) "picture is" else "pictures are"} cropped, but the whole picture is inside")
-        if (paths.isNotEmpty()) out += Finding(Level.WHO, "Folders and files on your computer", list(paths))
+        if (cropped > 0) out += Finding(Level.CRITICAL, tr("Cropped pictures"), if (cropped == 1) tr("1 picture is cropped, but the whole picture is inside") else tr("{0} pictures are cropped, but the whole picture is inside", cropped))
+        if (paths.isNotEmpty()) out += Finding(Level.WHO, tr("Folders and files on your computer"), list(paths))
         val away = doc.pack.parts.keys.filter { it.endsWith(".rels") }.flatMap { n -> runCatching { Xml.parse(doc.pack.parts.getValue(n)).els.filter { it.attr("TargetMode") == "External" && it.attr("Type")?.endsWith("/image") == true }.mapNotNull { it.attr("Target") } }.getOrDefault(emptyList()) }.filter { WEB.containsMatchIn(it) }
-        if (away.isNotEmpty()) out += Finding(Level.WHO, "Pictures loaded from the internet", "They tell their owner when someone opens the file\n" + list(away))
+        if (away.isNotEmpty()) out += Finding(Level.WHO, tr("Pictures loaded from the internet"), tr("They tell their owner when someone opens the file\n") + list(away))
         val books = doc.pack.parts.keys.count { it.contains("/embeddings/", true) }
-        if (books > 0) out += Finding(Level.CRITICAL, if (books == 1) "A whole file inside" else "$books whole files inside", "Charts and pasted objects can carry the complete original. The copy keeps only what’s shown.")
-        if (doc.pack.parts.keys.any { it.contains("/media/", true) && it.substringAfterLast('.').lowercase() in MOVIES }) out += Finding(Level.MINOR, "Video or sound", "Careta can’t clean these yet, so the copy leaves them out")
-        props["Application"]?.let { out += Finding(Level.MINOR, "Which program made it", it + (props["AppVersion"]?.let { v -> " $v" } ?: "") + (props["Template"]?.let { t -> "\nTemplate: $t" } ?: "")) }
-        if (doc.pack.parts.keys.any { it.startsWith("customXml/") }) out += Finding(Level.MINOR, "Private data of a program", "Left inside by the app or the company that made it")
+        if (books > 0) out += Finding(Level.CRITICAL, if (books == 1) tr("A whole file inside") else tr("{0} whole files inside", books), tr("Charts and pasted objects can carry the complete original. The copy keeps only what’s shown."))
+        if (doc.pack.parts.keys.any { it.contains("/media/", true) && it.substringAfterLast('.').lowercase() in MOVIES }) out += Finding(Level.MINOR, tr("Video or sound"), tr("Careta can’t clean these yet, so the copy leaves them out"))
+        props["Application"]?.let { out += Finding(Level.MINOR, tr("Which program made it"), it + (props["AppVersion"]?.let { v -> " $v" } ?: "") + (props["Template"]?.let { t -> "\nTemplate: $t" } ?: "")) }
+        if (doc.pack.parts.keys.any { it.startsWith("customXml/") }) out += Finding(Level.MINOR, tr("Private data of a program"), tr("Left inside by the app or the company that made it"))
         step(1f)
         Report(out.sortedBy { it.level }, created, modified, ask, doc.pack.parts.keys.any { it.startsWith("_xmlsignatures") }, people.filterTo(LinkedHashSet()) { it.isNotBlank() })
     }
@@ -140,12 +142,12 @@ class OfficeJob(private val file: File, private val work: File, private val step
             val kind = doc.pack.kind(n)
             if (kind.startsWith("image/")) continue
             if (isFont(n)) { out[n] = doc.pack.part(n)!!; kinds[n] = kind; continue }
-            if (!isXml(n)) throw NotSafe("This file holds something Careta doesn’t know: ${n.substringAfterLast('/')}")
+            if (!isXml(n)) throw NotSafe(tr("This file holds something Careta doesn’t know: {0}", n.substringAfterLast('/')))
             val tree = doc.tree(n)!!
             val links = doc.links(n)
             val kept = LinkedHashMap<String, Link>()
-            for (l in links) if (l.outside) { if (l.kind == "image") remains += "Pictures loaded from another place were left out."; if (l.kind == "hyperlink" && WEB.containsMatchIn(l.target)) kept[l.id] = l } else if (clean.follows(l, wish) && l.target in names) kept[l.id] = l
-            crop(doc, tree, kept) { bytes, like -> val name = like.substringBeforeLast('/') + "/image${++number}.${like.substringAfterLast('.').lowercase()}"; out[name] = bytes; kinds[name] = doc.pack.kind(like); renamed[name] = name; name }.let { if (it) remains += "A cropped picture is still whole inside, because Careta can’t cut that kind." }
+            for (l in links) if (l.outside) { if (l.kind == "image") remains += tr("Pictures loaded from another place were left out."); if (l.kind == "hyperlink" && WEB.containsMatchIn(l.target)) kept[l.id] = l } else if (clean.follows(l, wish) && l.target in names) kept[l.id] = l
+            crop(doc, tree, kept) { bytes, like -> val name = like.substringBeforeLast('/') + "/image${++number}.${like.substringAfterLast('.').lowercase()}"; out[name] = bytes; kinds[name] = doc.pack.kind(like); renamed[name] = name; name }.let { if (it) remains += tr("A cropped picture is still whole inside, because Careta can’t cut that kind.") }
             tidy(tree, kept.keys)
             out[n] = Xml.write(tree); kinds[n] = if (n == doc.main) MAIN.getValue(doc.kind) else kind
             val used = kept.values.filter { l -> l.outside || l.kind != "image" || usedIds(tree).contains(l.id) }
@@ -157,7 +159,7 @@ class OfficeJob(private val file: File, private val work: File, private val step
         val linked = out.filterKeys { it.endsWith(".rels") }.values.flatMap { Xml.parse(it).els.mapNotNull { r -> r.attr("Target") } }.toSet()
         for (n in pictures) if ("/" + renamed.getValue(n) in linked) {
             val name = renamed.getValue(n)
-            out[name] = runCatching { Pictures.clean(doc.pack.part(n)!!) }.getOrNull() ?: throw NotSafe("It holds a picture Careta can’t clean (${n.substringAfterLast('.').uppercase()}).")
+            out[name] = runCatching { Pictures.clean(doc.pack.part(n)!!) }.getOrNull() ?: throw NotSafe(tr("It holds a picture Careta can’t clean ({0}).", n.substringAfterLast('.').uppercase()))
             kinds[name] = doc.pack.kind(n)
         }
         step(.7f)
@@ -172,7 +174,7 @@ class OfficeJob(private val file: File, private val work: File, private val step
         all["[Content_Types].xml"] = types(kinds); all["_rels/.rels"] = rels(top); all += out
         val copy = File(work, "copy." + when (doc.kind) { OfficeKind.WORD -> "docx"; OfficeKind.EXCEL -> "xlsx"; OfficeKind.SLIDES -> "pptx" })
         Package.write(copy, all); step(.8f)
-        if (doc.pack.parts.keys.any { it.contains("/media/", true) && it.substringAfterLast('.').lowercase() in MOVIES }) remains += "Videos and sounds were left out."
+        if (doc.pack.parts.keys.any { it.contains("/media/", true) && it.substringAfterLast('.').lowercase() in MOVIES }) remains += tr("Videos and sounds were left out.")
         remains += OfficeCheck.check(copy, clean, wish, before, secrets(props), people(props), who); step(1f)
         Made(copy, remains.toList())
     }
@@ -258,17 +260,17 @@ class OfficeJob(private val file: File, private val work: File, private val step
         k.filterKeys { it.endsWith(".xml") }.entries.joinToString("") { "<Override PartName=\"/${esc(it.key)}\" ContentType=\"${esc(it.value)}\"/>" } + "</Types>").toByteArray()
 
     private inline fun <T> guarded(act: () -> T): T = try {
-        if (file.length() > 50_000_000) throw NotSafe("This file is over 50 MB, which is too much for Careta.")
+        if (file.length() > 50_000_000) throw NotSafe(tr("This file is over 50 MB, which is too much for Careta."))
         act()
     } catch (e: NotSafe) { throw e
-    } catch (e: OutOfMemoryError) { throw NotSafe("This file is too large for your phone’s free memory.", e)
+    } catch (e: OutOfMemoryError) { throw NotSafe(tr("This file is too large for your phone’s free memory."), e)
     } catch (e: StackOverflowError) { throw NotSafe(BROKEN, e)
     } catch (e: ZipException) { throw NotSafe(BROKEN, e)
     } catch (e: IOException) { throw NotSafe(BROKEN, e)
     } catch (e: RuntimeException) { throw NotSafe(BROKEN, e) }
 
     companion object {
-        private const val BROKEN = "This file is damaged, or isn’t really an Office file."
+        private val BROKEN get() = tr("This file is damaged, or isn’t really an Office file.")
         fun isXml(n: String) = n.endsWith(".xml", true) || n.endsWith(".vml", true)
         fun isFont(n: String) = n.endsWith(".odttf", true) || n.endsWith(".fntdata", true)
         fun isLink(e: El, key: String) = ':' in key && !key.startsWith("xmlns") && e.attrNs(key).endsWith("/relationships")

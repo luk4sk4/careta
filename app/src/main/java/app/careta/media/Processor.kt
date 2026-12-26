@@ -1,5 +1,6 @@
 package app.careta.media
 
+import app.careta.core.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -61,7 +62,7 @@ class Processor(context: Context) {
     private fun bounds(uri: Uri): BitmapFactory.Options = BitmapFactory.Options().apply {
         inJustDecodeBounds = true
         open(uri).use { BitmapFactory.decodeStream(it, null, this) }
-        if (outWidth <= 0 || outHeight <= 0) throw NotSafe("This file isn’t a picture Careta can read.")
+        if (outWidth <= 0 || outHeight <= 0) throw NotSafe(tr("This file isn’t a picture Careta can read."))
     }
 
     fun facts(uri: Uri): Facts = bounds(uri).let { FactsReader.read(exif(uri), it.outWidth, it.outHeight, originals.name(uri)) }
@@ -81,13 +82,13 @@ class Processor(context: Context) {
     } catch (e: NotSafe) {
         throw e
     } catch (e: OutOfMemoryError) {
-        throw NotSafe("This photo is too large for your phone’s free memory.", e)
+        throw NotSafe(tr("This photo is too large for your phone’s free memory."), e)
     } catch (e: SecurityException) {
-        throw NotSafe("Careta isn’t allowed to open this photo.", e)
+        throw NotSafe(tr("Careta isn’t allowed to open this photo."), e)
     } catch (e: IOException) {
-        throw NotSafe("The photo couldn’t be read. It may have been moved or deleted.", e)
+        throw NotSafe(tr("The photo couldn’t be read. It may have been moved or deleted."), e)
     } catch (e: IllegalArgumentException) {
-        throw NotSafe("The copy didn’t pass its check, so it was thrown away.", e)
+        throw NotSafe(tr("The copy didn’t pass its check, so it was thrown away."), e)
     }
 
     /** The photo the right way up, with its long side between [long] and twice that. */
@@ -127,7 +128,7 @@ class Processor(context: Context) {
             inMutable = true
             while (max(size.outWidth, size.outHeight) / (inSampleSize * 2) >= longSide) inSampleSize *= 2
         }
-        return open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: throw NotSafe("This file isn’t a picture Careta can read.")
+        return open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: throw NotSafe(tr("This file isn’t a picture Careta can read."))
     }
 
     /** Scales to cover the target and trims the sliver that doesn't fit. */

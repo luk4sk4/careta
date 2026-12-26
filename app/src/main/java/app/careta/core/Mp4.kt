@@ -9,7 +9,7 @@ import java.time.Instant
 /** Why a video has no copy, in words for the person. */
 class BadVideo(message: String) : IOException(message)
 
-internal fun damaged(): Nothing = throw BadVideo("This video is damaged or incomplete.")
+internal fun damaged(): Nothing = throw BadVideo(tr("This video is damaged or incomplete."))
 
 /** Everything in an MP4 is a box: a length, a four-letter type, and contents that are often more boxes. */
 internal class Box(private val b: ByteArray, val type: String, private val start: Int, private val end: Int) {
@@ -68,9 +68,9 @@ internal class Track(
 internal class Mp4(private val file: FileChannel) {
     val size: Long = file.size()
     val parts: List<Part> = parts()
-    val moov: Box = parts.firstOrNull { it.type == "moov" }?.let(::load) ?: throw BadVideo("This isn’t a video Careta can read, or it’s incomplete.")
+    val moov: Box = parts.firstOrNull { it.type == "moov" }?.let(::load) ?: throw BadVideo(tr("This isn’t a video Careta can read, or it’s incomplete."))
     val tracks: List<Track> by lazy {
-        if (moov.find("mvex") != null) throw BadVideo("This video is stored in pieces, as streaming apps do. Careta can’t copy that.")
+        if (moov.find("mvex") != null) throw BadVideo(tr("This video is stored in pieces, as streaming apps do. Careta can’t copy that."))
         moov.boxes().filter { it.type == "trak" }.map(::track)
     }
 
@@ -102,7 +102,7 @@ internal class Mp4(private val file: FileChannel) {
     }
 
     fun load(p: Part): Box {
-        if (p.end - p.start > INDEX_LIMIT) throw BadVideo("This video is too long for Careta.")
+        if (p.end - p.start > INDEX_LIMIT) throw BadVideo(tr("This video is too long for Careta."))
         val b = ByteArray((p.end - p.start).toInt()).also { read(p.start, it, it.size) }
         return Box(b, "", 0, b.size).boxes().first()
     }
@@ -112,9 +112,9 @@ internal class Mp4(private val file: FileChannel) {
         val media = trak.need("mdia"); val mdhd = media.need("mdhd")
         val scale = mdhd.u32(if (mdhd.u8(0) == 1) 20 else 12).also { if (it !in 1..Int.MAX_VALUE) damaged() }.toInt()
         val refs = media.find("minf", "dinf", "dref")
-        if (refs != null && refs.boxes(8).any { it.u8(3) and 1 == 0 }) throw BadVideo("Part of this video is in another file.")
+        if (refs != null && refs.boxes(8).any { it.u8(3) and 1 == 0 }) throw BadVideo(tr("Part of this video is in another file."))
         val table = media.need("minf", "stbl"); val entries = table.need("stsd").boxes(8)
-        if (entries.size != 1) throw BadVideo("This video changes format halfway, which Careta can’t copy.")
+        if (entries.size != 1) throw BadVideo(tr("This video changes format halfway, which Careta can’t copy."))
 
         val stsz = table.need("stsz"); val same = stsz.s32(4)
         val count = if (same != 0) stsz.s32(8) else stsz.rows(8, 4)

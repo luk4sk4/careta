@@ -1,5 +1,7 @@
 package app.careta.docs.office
 
+import app.careta.core.listed
+import app.careta.core.tr
 import app.careta.docs.*
 import app.careta.media.NotSafe
 import java.time.format.DateTimeFormatter
@@ -72,30 +74,30 @@ class Word : Cleaner {
         if (changes.isNotEmpty()) {
             val who = changes.mapNotNull { it.attr("author") }.distinct(); people += who
             val deleted = changes.filter { it.local == "del" || it.local == "moveFrom" }.map { it.text().trim() }.filter { it.isNotEmpty() }
-            out += Finding(Level.CRITICAL, if (changes.size == 1) "1 tracked change" else "${changes.size} tracked changes", "By ${who.joinToString(", ")}" + if (deleted.isEmpty()) "" else "\nDeleted, but still inside:\n" + quote(deleted))
+            out += Finding(Level.CRITICAL, if (changes.size == 1) tr("1 tracked change") else tr("{0} tracked changes", changes.size), tr("By {0}", who.joinToString(", ")) + if (deleted.isEmpty()) "" else tr("\nDeleted, but still inside:\n") + quote(deleted))
         }
         val comments = doc.linked(doc.main, "comments").flatMap { it.second.els.filter { c -> c.local == "comment" } }
         if (comments.isNotEmpty()) {
             val who = comments.mapNotNull { it.attr("author") }.distinct(); people += who
-            out += Finding(Level.CRITICAL, if (comments.size == 1) "1 comment" else "${comments.size} comments", "By ${who.joinToString(", ")}\n" + quote(comments.map { it.text().trim() }))
+            out += Finding(Level.CRITICAL, if (comments.size == 1) tr("1 comment") else tr("{0} comments", comments.size), tr("By {0}\n", who.joinToString(", ")) + quote(comments.map { it.text().trim() }))
         }
         val accounts = doc.linked(doc.main, "people").flatMap { it.second.all("presenceInfo") }.mapNotNull { it.attr("userId")?.split("::")?.firstOrNull { p -> '@' in p } }
-        if (accounts.isNotEmpty()) out += Finding(Level.WHO, "Accounts of the people who wrote it", accounts.distinct().joinToString("\n"))
+        if (accounts.isNotEmpty()) out += Finding(Level.WHO, tr("Accounts of the people who wrote it"), accounts.distinct().joinToString("\n"))
         val hidden = all.flatMap { r -> hiddenRuns(r, styles).map { it.text() } + r.all("tr").filter { on(it.first("trPr")?.first("hidden")) }.map { it.text() } }.filter { it.isNotBlank() }
-        if (hidden.isNotEmpty()) out += Finding(Level.CRITICAL, "Hidden text", quote(hidden))
+        if (hidden.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Hidden text"), quote(hidden))
         val auto = all.flatMap { r -> (fields(r).map { it.instr.toString() to it.shown.joinToString("") { s -> s.text() } } + r.all("fldSimple").map { (it.attr("instr") ?: "") to it.text() }) }.filter { (i, _) -> verb(i) in NAMES || verb(i) in TIMES || verb(i) == "FILENAME" }
-        if (auto.isNotEmpty()) out += Finding(Level.WHO, "The page prints it by itself", auto.map { it.second.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n"))
+        if (auto.isNotEmpty()) out += Finding(Level.WHO, tr("The page prints it by itself"), auto.map { it.second.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n"))
         val settings = doc.linked(doc.main, "settings").map { it.second }
-        if (settings.any { it.all("rsid").isNotEmpty() }) out += Finding(Level.MINOR, "Edit numbers", "They show which parts were written together, and link versions of the same file")
-        settings.flatMap { it.all("docVar") }.mapNotNull { it.attr("val") }.let { if (it.isNotEmpty()) out += Finding(Level.WHO, "Saved values", quote(it)) }
+        if (settings.any { it.all("rsid").isNotEmpty() }) out += Finding(Level.MINOR, tr("Edit numbers"), tr("They show which parts were written together, and link versions of the same file"))
+        settings.flatMap { it.all("docVar") }.mapNotNull { it.attr("val") }.let { if (it.isNotEmpty()) out += Finding(Level.WHO, tr("Saved values"), quote(it)) }
         if (changes.isEmpty() && comments.isEmpty()) return null
-        return Ask("This document has " + listOfNotNull("comments".takeIf { comments.isNotEmpty() }, "tracked changes".takeIf { changes.isNotEmpty() }).joinToString(" and "),
-            "Take them out", if (changes.isEmpty()) "The text stays as it is." else "Changes are accepted: added text stays, deleted text goes.", "Keep them", "They get the made-up name and dates. Deleted text can still be read.")
+        return Ask(tr("This document has {0}", listed(listOfNotNull(tr("comments").takeIf { comments.isNotEmpty() }, tr("tracked changes").takeIf { changes.isNotEmpty() }))),
+            tr("Take them out"), if (changes.isEmpty()) tr("The text stays as it is.") else tr("Changes are accepted: added text stays, deleted text goes."), tr("Keep them"), tr("They get the made-up name and dates. Deleted text can still be read."))
     }
 
     override fun prepare(doc: Tree, wish: Wish) {
         for (root in stories(doc)) {
-            if (root.all("altChunk").isNotEmpty() || root.all("subDoc").isNotEmpty()) throw NotSafe("This document has other whole documents inside it. Careta can’t copy that safely.")
+            if (root.all("altChunk").isNotEmpty() || root.all("subDoc").isNotEmpty()) throw NotSafe(tr("This document has other whole documents inside it. Careta can’t copy that safely."))
             val cut = Collections.newSetFromMap(IdentityHashMap<El, Boolean>())
             fun put(shown: List<El>, text: String?) { if (text == null) return; shown.forEachIndexed { i, e -> if (i == 0 && e.local == "t") { e.kids.clear(); if (text.isNotEmpty()) e.kids += text } else cut += e } }
             for (f in fields(root)) if (banned(f.instr.toString())) { cut += f.bones; put(f.shown, shows(f.instr.toString(), wish)) }
@@ -204,4 +206,4 @@ class Word : Cleaner {
     }
 }
 
-internal fun quote(all: List<String>) = all.filter { it.isNotBlank() }.distinct().let { d -> d.take(6).joinToString("\n") { "“${it.trim().take(120)}”" } + if (d.size > 6) "\nand ${d.size - 6} more" else "" }
+internal fun quote(all: List<String>) = all.filter { it.isNotBlank() }.distinct().let { d -> d.take(6).joinToString("\n") { "“${it.trim().take(120)}”" } + if (d.size > 6) tr("\nand {0} more", d.size - 6) else "" }

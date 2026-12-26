@@ -1,5 +1,7 @@
 package app.careta.docs.pdf
 
+import app.careta.core.spoken
+import app.careta.core.tr
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.exifinterface.media.ExifInterface
@@ -33,16 +35,16 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         val c = doc.documentCatalog.cosObject
         val out = mutableListOf<Finding>()
         val study = study(doc, Notes.FLATTEN, emptySet(), "scan").also { it.close() }
-        fun list(all: List<String>) = all.distinct().take(6).joinToString("\n") { "“${it.take(120)}”" } + if (all.distinct().size > 6) "\nand ${all.distinct().size - 6} more" else ""
+        fun list(all: List<String>) = all.distinct().take(6).joinToString("\n") { "“${it.take(120)}”" } + if (all.distinct().size > 6) tr("\nand {0} more", all.distinct().size - 6) else ""
         val phrases = study.pages.flatMap { it.phrases }.filter { it.text.any(Char::isLetterOrDigit) }
-        phrases.filter { it.how == Hidden.COVERED }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, "Covered text you can still copy", list(it)) }
-        phrases.filter { it.how == Hidden.INVISIBLE }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, "Invisible text", list(it)) }
-        phrases.filter { it.how == Hidden.OUTSIDE }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, "Text outside the visible page", list(it)) }
-        study.pages.flatMap { it.faint }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, "Badly covered text", "You can read this through its cover. Cover it properly before you share.\n" + list(it), stays = true) }
-        if (study.photos > 0) out += Finding(Level.CRITICAL, "Hidden parts of photos", if (study.photos == 1) "A photo is cropped or partly covered, but the whole photo is inside" else "${study.photos} photos are cropped or partly covered, but they are whole inside")
+        phrases.filter { it.how == Hidden.COVERED }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Covered text you can still copy"), list(it)) }
+        phrases.filter { it.how == Hidden.INVISIBLE }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Invisible text"), list(it)) }
+        phrases.filter { it.how == Hidden.OUTSIDE }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Text outside the visible page"), list(it)) }
+        study.pages.flatMap { it.faint }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Badly covered text"), tr("You can read this through its cover. Cover it properly before you share.\n") + list(it), stays = true) }
+        if (study.photos > 0) out += Finding(Level.CRITICAL, tr("Hidden parts of photos"), if (study.photos == 1) tr("A photo is cropped or partly covered, but the whole photo is inside") else tr("{0} photos are cropped or partly covered, but they are whole inside", study.photos))
         older(doc)?.let { out += it }
         val layers = Layers(doc)
-        if (layers.names.isNotEmpty()) out += Finding(Level.CRITICAL, "Hidden layers", list(layers.names))
+        if (layers.names.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Hidden layers"), list(layers.names))
 
         val notes = doc.pages.flatMap { it.annotations }.filter { it.cosObject.getNameAsString(COSName.SUBTYPE) !in listOf("Link", "Popup", null) }
         val widgets = notes.filter { it.cosObject.getNameAsString(COSName.SUBTYPE) == "Widget" }
@@ -50,41 +52,41 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         val comments = notes - widgets.toSet()
         val writers = comments.mapNotNull { it.cosObject.getString(COSName.T)?.trim()?.takeIf(String::isNotEmpty) }.distinct()
         val said = comments.mapNotNull { it.contents?.trim()?.takeIf(String::isNotEmpty) }
-        if (comments.isNotEmpty()) out += Finding(Level.CRITICAL, if (comments.size == 1) "1 comment or drawing" else "${comments.size} comments or drawings", (if (writers.isEmpty()) "" else "By ${writers.joinToString(", ")}\n") + list(said).ifEmpty { "Without words" })
-        if (fields.isNotEmpty()) out += Finding(Level.WHO, if (fields.size == 1) "A form with 1 box" else "A form with ${fields.size} boxes", "Its boxes have names the readers don’t see")
+        if (comments.isNotEmpty()) out += Finding(Level.CRITICAL, if (comments.size == 1) tr("1 comment or drawing") else tr("{0} comments or drawings", comments.size), (if (writers.isEmpty()) "" else tr("By {0}\n", writers.joinToString(", "))) + list(said).ifEmpty { tr("Without words") })
+        if (fields.isNotEmpty()) out += Finding(Level.WHO, if (fields.size == 1) tr("A form with 1 box") else tr("A form with {0} boxes", fields.size), tr("Its boxes have names the readers don’t see"))
         val signer = widgets.filter { it !in fields }.mapNotNull { inherited(it.cosObject, COSName.V) as? COSDictionary }
-        if (signer.isNotEmpty()) out += Finding(Level.WHO, "A digital signature", "It names who signed and when. No copy can keep it valid.")
+        if (signer.isNotEmpty()) out += Finding(Level.WHO, tr("A digital signature"), tr("It names who signed and when. No copy can keep it valid."))
 
         val info = doc.documentInformation
         val xmp = xmp(c.getDictionaryObject(COSName.METADATA))
         val authors = (listOfNotNull(info.author) + xmp.named("creator") + xmp.named("Author")).map(String::trim).filter(String::isNotEmpty).distinct()
-        if (authors.isNotEmpty()) out += Finding(Level.WHO, "Who wrote it", authors.joinToString(", "))
+        if (authors.isNotEmpty()) out += Finding(Level.WHO, tr("Who wrote it"), authors.joinToString(", "))
         val titles = (listOfNotNull(info.title, info.subject, info.keywords) + xmp.named("title")).map(String::trim).filter(String::isNotEmpty).distinct()
-        if (titles.isNotEmpty()) out += Finding(Level.WHO, "Title and keywords", titles.joinToString("\n"))
+        if (titles.isNotEmpty()) out += Finding(Level.WHO, tr("Title and keywords"), titles.joinToString("\n"))
         val made = date(info.cosObject.getString(COSName.CREATION_DATE)) ?: xmp.named("CreateDate").firstNotNullOfOrNull(::iso)
         val changed = date(info.cosObject.getString(COSName.MOD_DATE)) ?: xmp.named("ModifyDate").firstNotNullOfOrNull(::iso)
-        if (made != null || changed != null) out += Finding(Level.WHO, "When it was made", listOfNotNull(made?.let { "Created ${it.toLocalDateTime().format(SHOWN)}" }, changed?.takeIf { it != made }?.let { "Changed ${it.toLocalDateTime().format(SHOWN)}" }).joinToString("\n") + (made ?: changed)!!.offset.let { "\nTime zone UTC${if (it.totalSeconds == 0) "" else it.id}" })
+        if (made != null || changed != null) out += Finding(Level.WHO, tr("When it was made"), listOfNotNull(made?.let { tr("Created {0}", it.toLocalDateTime().format(SHOWN)) }, changed?.takeIf { it != made }?.let { tr("Changed {0}", it.toLocalDateTime().format(SHOWN)) }).joinToString("\n") + (made ?: changed)!!.offset.let { tr("\nTime zone UTC{0}", if (it.totalSeconds == 0) "" else it.id) })
         photos(doc).let { out += it }
         val files = mutableListOf<String>()
-        everything(doc) { d -> if (d.getItem(COSName.EF) != null) files += d.getString(COSName.UF) ?: d.getString(COSName.F) ?: "a file" }
-        if (files.isNotEmpty()) out += Finding(Level.CRITICAL, "Attached files", list(files))
+        everything(doc) { d -> if (d.getItem(COSName.EF) != null) files += d.getString(COSName.UF) ?: d.getString(COSName.F) ?: tr("a file") }
+        if (files.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Attached files"), list(files))
         val away = doc.pages.flatMap { it.annotations }.mapNotNull { (it.cosObject.getDictionaryObject(COSName.A) as? COSDictionary)?.let { a -> a.getString(COSName.URI) ?: a.getString(COSName.F) } }.filter { !Regex("^(https?|mailto|tel):", RegexOption.IGNORE_CASE).containsMatchIn(it) }
-        if (away.isNotEmpty()) out += Finding(Level.WHO, "Links to files on a computer", list(away))
+        if (away.isNotEmpty()) out += Finding(Level.WHO, tr("Links to files on a computer"), list(away))
 
         val tools = (listOfNotNull(info.creator, info.producer) + xmp.named("CreatorTool") + xmp.named("Producer")).map(String::trim).filter(String::isNotEmpty).distinct()
-        if (tools.isNotEmpty()) out += Finding(Level.MINOR, "Which program made it", tools.joinToString("\n"))
+        if (tools.isNotEmpty()) out += Finding(Level.MINOR, tr("Which program made it"), tools.joinToString("\n"))
         var scripts = false; var private = false
         everything(doc) { d -> if (d.getItem(COSName.JS) != null) scripts = true; if (d.getItem("PieceInfo") != null) private = true }
-        if (scripts) out += Finding(Level.MINOR, "Scripts", "Small programs that run when someone opens it")
-        if (private) out += Finding(Level.MINOR, "Private data of a program", "Left inside by the app that made it")
-        if (doc.document.trailer.getItem(COSName.ID) != null || xmp.named("DocumentID").isNotEmpty()) out += Finding(Level.MINOR, "Identifier", "A number that links copies and versions of this file")
-        if (c.getItem(COSName.STRUCT_TREE_ROOT) != null) out += Finding(Level.MINOR, "Accessibility tags", "They repeat the text, and can keep text you removed. Screen readers will work less well with the copy.")
-        if (study.scanText) out += Finding(Level.MINOR, "Searchable text behind a scan", "It stays, except where the scan is blacked out. Check that it says the same as the picture.", stays = true)
+        if (scripts) out += Finding(Level.MINOR, "Scripts", tr("Small programs that run when someone opens it"))
+        if (private) out += Finding(Level.MINOR, tr("Private data of a program"), tr("Left inside by the app that made it"))
+        if (doc.document.trailer.getItem(COSName.ID) != null || xmp.named("DocumentID").isNotEmpty()) out += Finding(Level.MINOR, "Identifier", tr("A number that links copies and versions of this file"))
+        if (c.getItem(COSName.STRUCT_TREE_ROOT) != null) out += Finding(Level.MINOR, tr("Accessibility tags"), tr("They repeat the text, and can keep text you removed. Screen readers will work less well with the copy."))
+        if (study.scanText) out += Finding(Level.MINOR, tr("Searchable text behind a scan"), tr("It stays, except where the scan is blacked out. Check that it says the same as the picture."), stays = true)
 
         val ask = if (comments.isEmpty() && fields.isEmpty()) null else Ask(
-            if (fields.isEmpty()) "This PDF has comments" else if (comments.isEmpty()) "This PDF is a form" else "This PDF has comments and a form",
-            "Take them out", if (fields.isEmpty()) "Notes go. Highlights and drawings become part of the page." else "Notes go. Answers, highlights and drawings become part of the page.",
-            "Keep them", if (comments.isEmpty()) "People can still fill it in." else "They get the made-up name and dates.",
+            if (fields.isEmpty()) tr("This PDF has comments") else if (comments.isEmpty()) tr("This PDF is a form") else tr("This PDF has comments and a form"),
+            tr("Take them out"), if (fields.isEmpty()) tr("Notes go. Highlights and drawings become part of the page.") else tr("Notes go. Answers, highlights and drawings become part of the page."),
+            tr("Keep them"), if (comments.isEmpty()) tr("People can still fill it in.") else tr("They get the made-up name and dates."),
         )
         Report(out.sortedBy { it.level }, made?.toLocalDateTime(), changed?.toLocalDateTime(), ask, signer.isNotEmpty(), (authors + writers).toSet())
     } }
@@ -111,11 +113,11 @@ class PdfJob(private val file: File, private val work: File, private val step: (
             // Some fonts can't lose letters without breaking. Then they stay whole, and the person is told.
             val tells = try { write(study.cuts) } catch (e: NotSafe) { if (study.cuts.fonts.values.all { it.gone.isEmpty() }) throw e; write(study.cuts.keepingFonts()); true }
             Made(out, buildList {
-                if (study.pages.any { it.faint.isNotEmpty() }) add("Some text can still be read through its cover.")
-                if (study.pages.any { p -> p.phrases.any { it.how == Hidden.COVERED } }) add("The size of a black box still hints at how long the text under it was.")
-                if (tells) add("A font still lists which letters the removed text used.")
-                if (doc.pages.any { p -> p.annotations.any { inherited(it.cosObject, COSName.FT) == COSName.getPDFName("Sig") && it.normalAppearanceStream != null && it.rectangle.let { r -> r.width > 1 && r.height > 1 } } }) add("The stamp of the signature is still on the page, with whatever name it shows.")
-                if (study.scanText) add("The searchable text behind the scan is still there, where the scan shows it.")
+                if (study.pages.any { it.faint.isNotEmpty() }) add(tr("Some text can still be read through its cover."))
+                if (study.pages.any { p -> p.phrases.any { it.how == Hidden.COVERED } }) add(tr("The size of a black box still hints at how long the text under it was."))
+                if (tells) add(tr("A font still lists which letters the removed text used."))
+                if (doc.pages.any { p -> p.annotations.any { inherited(it.cosObject, COSName.FT) == COSName.getPDFName("Sig") && it.normalAppearanceStream != null && it.rectangle.let { r -> r.width > 1 && r.height > 1 } } }) add(tr("The stamp of the signature is still on the page, with whatever name it shows."))
+                if (study.scanText) add(tr("The searchable text behind the scan is still there, where the scan shows it."))
             })
             }
         }
@@ -205,17 +207,17 @@ class PdfJob(private val file: File, private val work: File, private val step: (
     private fun load(f: File): PDDocument = PDDocument.load(f, MemoryUsageSetting.setupMixed(40_000_000).setTempDir(work))
 
     private inline fun <T> guarded(act: () -> T): T = try {
-        if (file.length() > 50_000_000) throw NotSafe("This PDF is over 50 MB, which is too much for Careta.")
+        if (file.length() > 50_000_000) throw NotSafe(tr("This PDF is over 50 MB, which is too much for Careta."))
         load(file).use { d ->
-            if (d.isEncrypted) throw NotSafe("This PDF is protected. Careta doesn’t open protected files.")
+            if (d.isEncrypted) throw NotSafe(tr("This PDF is protected. Careta doesn’t open protected files."))
             if (d.numberOfPages == 0) throw NotSafe(BROKEN)
-            if (d.numberOfPages > 300) throw NotSafe("This PDF has ${d.numberOfPages} pages. Careta takes up to 300.")
-            if ((d.documentCatalog.cosObject.getDictionaryObject(COSName.ACRO_FORM) as? COSDictionary)?.getItem("XFA") != null) throw NotSafe("This PDF is an Adobe form that Careta can’t copy safely.")
+            if (d.numberOfPages > 300) throw NotSafe(tr("This PDF has {0} pages. Careta takes up to 300.", d.numberOfPages))
+            if ((d.documentCatalog.cosObject.getDictionaryObject(COSName.ACRO_FORM) as? COSDictionary)?.getItem("XFA") != null) throw NotSafe(tr("This PDF is an Adobe form that Careta can’t copy safely."))
         }
         act()
     } catch (e: NotSafe) { throw e
-    } catch (e: InvalidPasswordException) { throw NotSafe("This PDF needs a password. Careta doesn’t open protected files.", e)
-    } catch (e: OutOfMemoryError) { throw NotSafe("This PDF is too large for your phone’s free memory.", e)
+    } catch (e: InvalidPasswordException) { throw NotSafe(tr("This PDF needs a password. Careta doesn’t open protected files."), e)
+    } catch (e: OutOfMemoryError) { throw NotSafe(tr("This PDF is too large for your phone’s free memory."), e)
     } catch (e: StackOverflowError) { throw NotSafe(BROKEN, e)
     } catch (e: IOException) { throw NotSafe(BROKEN, e)
     } catch (e: RuntimeException) { throw NotSafe(BROKEN, e) }
@@ -230,8 +232,8 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         fun lines(d: PDDocument) = runCatching { PDFTextStripper().getText(d).lines().map(String::trim).filter { it.length > 2 } }.getOrDefault(emptyList())
         val now = lines(doc).toSet()
         val then = ends.dropLast(1).takeLast(4).flatMap { end -> runCatching { File(work, "old.pdf").apply { writeBytes(bytes.copyOf(end)) }.let { f -> load(f).use(::lines) } }.getOrDefault(emptyList()) }.distinct().filter { it !in now }
-        if (then.isNotEmpty()) return Finding(Level.CRITICAL, "Text from an earlier version", then.take(6).joinToString("\n") { "“${it.take(120)}”" } + if (then.size > 6) "\nand ${then.size - 6} more lines" else "")
-        return Finding(Level.MINOR, "Earlier versions", "It was saved ${ends.size} times, and each version is still inside")
+        if (then.isNotEmpty()) return Finding(Level.CRITICAL, tr("Text from an earlier version"), then.take(6).joinToString("\n") { "“${it.take(120)}”" } + if (then.size > 6) tr("\nand {0} more lines", then.size - 6) else "")
+        return Finding(Level.MINOR, tr("Earlier versions"), tr("It was saved {0} times, and each version is still inside", ends.size))
     }
 
     private fun photos(doc: PDDocument): List<Finding> {
@@ -245,8 +247,8 @@ class PdfJob(private val file: File, private val work: File, private val step: (
             }
         }
         return buildList {
-            if (places.isNotEmpty()) add(Finding(Level.WHO, "Where photos were taken", places.take(5).joinToString("\n")))
-            if (phones.isNotEmpty()) add(Finding(Level.WHO, "What took the photos", phones.take(5).joinToString("\n")))
+            if (places.isNotEmpty()) add(Finding(Level.WHO, tr("Where photos were taken"), places.take(5).joinToString("\n")))
+            if (phones.isNotEmpty()) add(Finding(Level.WHO, tr("What took the photos"), phones.take(5).joinToString("\n")))
         }
     }
 
@@ -274,7 +276,7 @@ class PdfJob(private val file: File, private val work: File, private val step: (
     private fun iso(s: String): ZonedDateTime? = runCatching { ZonedDateTime.parse(s) }.recoverCatching { LocalDateTime.parse(s).atZone(ZoneId.of("UTC")) }.getOrNull()
 
     private companion object {
-        const val BROKEN = "This PDF is damaged, or isn’t really a PDF."
-        val SHOWN: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.ENGLISH)
+        val BROKEN get() = tr("This PDF is damaged, or isn’t really a PDF.")
+        val SHOWN: DateTimeFormatter get() = spoken("d MMMM yyyy, HH:mm")
     }
 }

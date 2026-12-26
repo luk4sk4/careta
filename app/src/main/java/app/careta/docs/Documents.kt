@@ -1,5 +1,6 @@
 package app.careta.docs
 
+import app.careta.core.tr
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -68,16 +69,16 @@ object Documents {
         try {
             val file = File(dir, "original")
             var size = 0L
-            val input = try { context.contentResolver.openInputStream(uri) } catch (e: SecurityException) { throw NotSafe("Careta isn’t allowed to read that file. Choose it from Careta instead.", e) } ?: throw NotSafe("That file can’t be opened.")
+            val input = try { context.contentResolver.openInputStream(uri) } catch (e: SecurityException) { throw NotSafe(tr("Careta isn’t allowed to read that file. Choose it from Careta instead."), e) } ?: throw NotSafe(tr("That file can’t be opened."))
             input.use { i -> file.outputStream().use { o ->
                 val b = ByteArray(1 shl 16)
-                while (true) { val n = i.read(b); if (n < 0) break; size += n; if (size > LIMIT) throw NotSafe("This file is over 50 MB, which is too much for Careta."); o.write(b, 0, n) }
+                while (true) { val n = i.read(b); if (n < 0) break; size += n; if (size > LIMIT) throw NotSafe(tr("This file is over 50 MB, which is too much for Careta.")); o.write(b, 0, n) }
             } }
             val name = runCatching { context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
             return Document(dir, file, name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "document", kind(file))
         } catch (e: Exception) {
             dir.deleteRecursively()
-            throw if (e is NotSafe) e else NotSafe("That file can’t be opened.", e)
+            throw if (e is NotSafe) e else NotSafe(tr("That file can’t be opened."), e)
         }
     }
 
@@ -86,19 +87,19 @@ object Documents {
         fun starts(vararg v: Int) = head.size >= v.size && v.indices.all { head[it] == v[it].toByte() }
         return when {
             String(head, Charsets.ISO_8859_1).contains("%PDF-") -> DocKind.PDF
-            starts(0xD0, 0xCF, 0x11, 0xE0) -> throw NotSafe("This is an old Office file (.doc, .xls or .ppt), or one locked with a password. Save it as .docx, .xlsx or .pptx without a password first.")
+            starts(0xD0, 0xCF, 0x11, 0xE0) -> throw NotSafe(tr("This is an old Office file (.doc, .xls or .ppt), or one locked with a password. Save it as .docx, .xlsx or .pptx without a password first."))
             starts(0x50, 0x4B, 3, 4) -> office(file)
-            else -> throw NotSafe("Careta reads PDF, Word, Excel and PowerPoint files. This is something else.")
+            else -> throw NotSafe(tr("Careta reads PDF, Word, Excel and PowerPoint files. This is something else."))
         }
     }
 
     private fun office(file: File): DocKind {
-        val names = try { java.util.zip.ZipFile(file).use { z -> z.entries().asSequence().take(20_000).map { it.name }.toList() } } catch (e: IOException) { throw NotSafe("This file is damaged.", e) }
+        val names = try { java.util.zip.ZipFile(file).use { z -> z.entries().asSequence().take(20_000).map { it.name }.toList() } } catch (e: IOException) { throw NotSafe(tr("This file is damaged."), e) }
         return when {
             names.any { it.startsWith("word/") } -> DocKind.WORD
             names.any { it.startsWith("xl/") } -> DocKind.EXCEL
             names.any { it.startsWith("ppt/") } -> DocKind.SLIDES
-            else -> throw NotSafe("Careta reads PDF, Word, Excel and PowerPoint files. This is something else.")
+            else -> throw NotSafe(tr("Careta reads PDF, Word, Excel and PowerPoint files. This is something else."))
         }
     }
 

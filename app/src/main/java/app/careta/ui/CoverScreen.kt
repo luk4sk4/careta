@@ -1,5 +1,7 @@
 package app.careta.ui
 
+import app.careta.core.listed
+import app.careta.core.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -84,9 +86,9 @@ class Sights {
 }
 
 /** "3 faces and 1 text", or null when there is nothing. */
-fun sightsText(faces: Int, texts: Int): String? = listOfNotNull(
-    if (faces > 0) "$faces ${if (faces == 1) "face" else "faces"}" else null, if (texts > 0) "$texts ${if (texts == 1) "text" else "texts"}" else null,
-).joinToString(" and ").ifEmpty { null }
+fun sightsText(faces: Int, texts: Int): String? = listed(listOfNotNull(
+    if (faces == 0) null else if (faces == 1) tr("1 face") else tr("{0} faces", faces), if (texts == 0) null else if (texts == 1) tr("1 text") else tr("{0} texts", texts),
+)).ifEmpty { null }
 
 /** A photo with its covers on, for a preview. */
 @Composable
@@ -117,12 +119,12 @@ fun CoverScreen(s: Sights, slot: Int, masks: Boolean, onMasks: (Boolean) -> Unit
     Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Title("Cover", 28.sp, weight = FontWeight.Bold, color = Color.White)
+                Title(tr("Cover"), 28.sp, weight = FontWeight.Bold, color = Color.White)
                 Text(
                     when {
-                        s.looking -> "Looking for faces and writing…"
-                        s.found.isEmpty() -> "Draw with a finger over what you want to hide"
-                        else -> "Tap to cover. Draw over anything else."
+                        s.looking -> tr("Looking for faces and writing…")
+                        s.found.isEmpty() -> tr("Draw with a finger over what you want to hide")
+                        else -> tr("Tap to cover. Draw over anything else.")
                     }, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
                 )
             }
@@ -136,9 +138,9 @@ fun CoverScreen(s: Sights, slot: Int, masks: Boolean, onMasks: (Boolean) -> Unit
             val scale by rememberUpdatedState(fit)
             Canvas(
                 Modifier.fillMaxSize().semantics {
-                    contentDescription = "The photo, with ${s.covered.size} covered and ${open.size} more found"
+                    contentDescription = tr("The photo, with {0} covered and {1} more found", s.covered.size, open.size)
                     customActions = s.found.mapIndexed { i, f ->
-                        CustomAccessibilityAction("${if (f in s.covered) "Uncover" else "Cover"} ${if (f.kind == Sight.FACE) "face" else "text"} ${i + 1}") { toggle(f); true }
+                        CustomAccessibilityAction(if (f in s.covered) { if (f.kind == Sight.FACE) tr("Uncover face {0}", i + 1) else tr("Uncover text {0}", i + 1) } else if (f.kind == Sight.FACE) tr("Cover face {0}", i + 1) else tr("Cover text {0}", i + 1)) { toggle(f); true }
                     }
                 }.pointerInput(picture) {
                     awaitEachGesture {
@@ -195,11 +197,11 @@ fun CoverScreen(s: Sights, slot: Int, masks: Boolean, onMasks: (Boolean) -> Unit
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Ground).navigationBarsPadding().padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            if (s.found.any { it.kind == Sight.FACE }) Choices(listOf(true to "Masks", false to "Plain shapes"), masks, onMasks)
+            if (s.found.any { it.kind == Sight.FACE }) Choices(listOf(true to tr("Masks"), false to tr("Plain shapes")), masks, onMasks)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (open.isNotEmpty()) BigButton("Cover all", Modifier.weight(1f), light = true) { s.covered += open }
-                else if (s.covered.isNotEmpty()) BigButton("Uncover all", Modifier.weight(1f), light = true) { s.covered = emptyList() }
-                BigButton("Done", Modifier.weight(1f), onClick = onDone)
+                if (open.isNotEmpty()) BigButton(tr("Cover all"), Modifier.weight(1f), light = true) { s.covered += open }
+                else if (s.covered.isNotEmpty()) BigButton(tr("Uncover all"), Modifier.weight(1f), light = true) { s.covered = emptyList() }
+                BigButton(tr("Done"), Modifier.weight(1f), onClick = onDone)
             }
         }
     }
@@ -210,10 +212,10 @@ fun CoverScreen(s: Sights, slot: Int, masks: Boolean, onMasks: (Boolean) -> Unit
 fun CoverPill(s: Sights, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val seen = sightsText(s.faces, s.texts)
     val text = when {
-        s.covered.isNotEmpty() -> "${s.covered.size} covered. Change"
-        seen != null -> "Cover $seen"
-        s.looking -> "Looking for faces…"
-        else -> "Cover something"
+        s.covered.isNotEmpty() -> tr("{0} covered. Change", s.covered.size)
+        seen != null -> tr("Cover {0}", seen)
+        s.looking -> tr("Looking for faces…")
+        else -> tr("Cover something")
     }
     Row(
         modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (seen != null && s.covered.isEmpty()) Yellow else Color.White)

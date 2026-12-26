@@ -31,7 +31,7 @@ internal class Video(from: Box) : Codec() {
     init {
         val more = from.boxes(78)
         fun find(type: String) = more.firstOrNull { it.type == type }
-        find("clap")?.let { if (it.s32(0) / it.s32(4).coerceAtLeast(1) != width || it.s32(8) / it.s32(12).coerceAtLeast(1) != height) throw BadVideo("The edges of this video were cropped but are still in the file. Export it again from your editor first.") }
+        find("clap")?.let { if (it.s32(0) / it.s32(4).coerceAtLeast(1) != width || it.s32(8) / it.s32(12).coerceAtLeast(1) != height) throw BadVideo(tr("The edges of this video were cropped but are still in the file. Export it again from your editor first.")) }
         val config = (find(if (hevc) "hvcC" else "avcC") ?: damaged()).let { if (hevc) hevcConfig(it) else avcConfig(it) }
         entry = Bytes.box(
             from.type,

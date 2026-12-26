@@ -45,6 +45,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Careta"
         android:largeHeap="true"
+        android:localeConfig="@xml/languages"
         android:supportsRtl="true"
         android:theme="@style/Careta">
 

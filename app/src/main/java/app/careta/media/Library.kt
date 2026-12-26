@@ -1,5 +1,6 @@
 package app.careta.media
 
+import app.careta.core.tr
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
@@ -89,9 +90,9 @@ class Library(private val context: Context) {
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, DOCUMENTS)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }) ?: throw IOException("Can’t save in Download")
+        }) ?: throw IOException(tr("Can’t save in Download"))
         try {
-            (resolver.openOutputStream(uri) ?: throw IOException("Can’t save in Download")).use { o -> made.inputStream().use { it.copyTo(o) } }
+            (resolver.openOutputStream(uri) ?: throw IOException(tr("Can’t save in Download"))).use { o -> made.inputStream().use { it.copyTo(o) } }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

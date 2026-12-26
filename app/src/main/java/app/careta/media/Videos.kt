@@ -1,5 +1,6 @@
 package app.careta.media
 
+import app.careta.core.tr
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -37,7 +38,7 @@ class Videos(private val context: Context) {
     fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCamera: Boolean = false, now: Instant = Instant.now(), step: (Float) -> Unit = {}): VideoOutput = guard {
         open(uri) { from ->
             // A copy takes as much room as the video. Leave some, because a full phone misbehaves.
-            if (context.cacheDir.usableSpace < from.size() + SPARE) throw NotSafe("There isn’t enough free space on your phone for a copy of this video.")
+            if (context.cacheDir.usableSpace < from.size() + SPARE) throw NotSafe(tr("There isn’t enough free space on your phone for a copy of this video."))
             val home = ZoneId.systemDefault()
             val clip = Clip.read(from)
             val who = identity?.takeIf { !onlyCamera || clip.fromCamera }
@@ -62,11 +63,11 @@ class Videos(private val context: Context) {
     } catch (e: BadVideo) {
         throw NotSafe(e.message!!, e)
     } catch (e: OutOfMemoryError) {
-        throw NotSafe("This video is too long for your phone’s free memory.", e)
+        throw NotSafe(tr("This video is too long for your phone’s free memory."), e)
     } catch (e: SecurityException) {
-        throw NotSafe("Careta isn’t allowed to open this video.", e)
+        throw NotSafe(tr("Careta isn’t allowed to open this video."), e)
     } catch (e: IOException) {
-        throw NotSafe("The video couldn’t be read, or your phone ran out of space.", e)
+        throw NotSafe(tr("The video couldn’t be read, or your phone ran out of space."), e)
     }
 
     /** Videos are read here and there, not from start to end. Apps that only hand over a stream get it saved first. */

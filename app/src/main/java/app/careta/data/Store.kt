@@ -1,5 +1,6 @@
 package app.careta.data
 
+import app.careta.core.tr
 import android.content.Context
 import android.os.Build
 import android.util.AtomicFile
@@ -15,10 +16,11 @@ import java.io.File
 import java.security.SecureRandom
 import java.time.LocalDate
 
-enum class Folder(val label: String, val note: String) {
-    CAMERA("Camera", "New photos you take"),
-    DOWNLOADS("Downloads", "Pictures, not documents"),
-    SCREENSHOTS("Screenshots", "They rarely hold a location"),
+enum class Folder {
+    CAMERA, DOWNLOADS, SCREENSHOTS;
+
+    val label get() = when (this) { CAMERA -> tr("Camera"); DOWNLOADS -> tr("Downloads"); SCREENSHOTS -> tr("Screenshots") }
+    val note get() = when (this) { CAMERA -> tr("New photos you take"); DOWNLOADS -> tr("Pictures, not documents"); SCREENSHOTS -> tr("They rarely hold a location") }
 }
 
 @Serializable

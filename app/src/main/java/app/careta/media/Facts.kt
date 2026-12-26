@@ -1,5 +1,7 @@
 package app.careta.media
 
+import app.careta.core.spoken
+import app.careta.core.tr
 import androidx.exifinterface.media.ExifInterface
 import app.careta.core.Clip
 import app.careta.core.Source
@@ -23,7 +25,7 @@ data class Facts(
 
 object FactsReader {
     private val stamp = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
-    private val shown = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm:ss", Locale.ENGLISH)
+    private val shown get() = spoken("d MMMM yyyy, HH:mm:ss")
 
     fun taken(e: ExifInterface): LocalDateTime? =
         (e.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: e.getAttribute(ExifInterface.TAG_DATETIME))
@@ -59,15 +61,15 @@ object FactsReader {
             .joinToString(", ").ifEmpty { null }
 
         val leaks = buildList {
-            if (at != null) add(Leak(LeakKind.PLACE, "Where you were", "%.5f, %.5f. That’s usually exact to a few metres.".format(Locale.ROOT, at.first, at.second)))
-            if (taken != null) add(Leak(LeakKind.TIME, "When you were there", taken.format(shown)))
-            if (phone != null) add(Leak(LeakKind.PHONE, "Which phone you own", phone + (text(ExifInterface.TAG_SOFTWARE)?.let { ", with software $it" } ?: "")))
+            if (at != null) add(Leak(LeakKind.PLACE, tr("Where you were"), tr("%.5f, %.5f. That’s usually exact to a few metres.").format(Locale.ROOT, at.first, at.second)))
+            if (taken != null) add(Leak(LeakKind.TIME, tr("When you were there"), taken.format(shown)))
+            if (phone != null) add(Leak(LeakKind.PHONE, tr("Which phone you own"), phone + (text(ExifInterface.TAG_SOFTWARE)?.let { tr(", with software {0}", it) } ?: "")))
             val owner = listOfNotNull(text(ExifInterface.TAG_ARTIST), text(ExifInterface.TAG_COPYRIGHT), text(ExifInterface.TAG_CAMERA_OWNER_NAME)).distinct()
-            if (owner.isNotEmpty()) add(Leak(LeakKind.NAME, "Who took it", owner.joinToString(", ")))
+            if (owner.isNotEmpty()) add(Leak(LeakKind.NAME, tr("Who took it"), owner.joinToString(", ")))
             val serial = listOfNotNull(text(ExifInterface.TAG_BODY_SERIAL_NUMBER), text(ExifInterface.TAG_LENS_SERIAL_NUMBER), text(ExifInterface.TAG_IMAGE_UNIQUE_ID))
-            if (serial.isNotEmpty()) add(Leak(LeakKind.PHONE, "A number that links your photos", serial.first()))
+            if (serial.isNotEmpty()) add(Leak(LeakKind.PHONE, tr("A number that links your photos"), serial.first()))
             if (e.hasThumbnail()) add(thumbnailLeak(e, width, height))
-            if (e.getAttributeBytes(ExifInterface.TAG_XMP)?.isNotEmpty() == true) add(Leak(LeakKind.EDITS, "How it was edited", "It holds extra notes written by your camera or an editing app"))
+            if (e.getAttributeBytes(ExifInterface.TAG_XMP)?.isNotEmpty() == true) add(Leak(LeakKind.EDITS, tr("How it was edited"), tr("It holds extra notes written by your camera or an editing app")))
         }
         return Facts(phone, at?.first, at?.second, taken, lens, width, height, name, e.hasThumbnail(), leaks)
     }
@@ -76,15 +78,15 @@ object FactsReader {
     fun read(c: Clip, name: String, home: ZoneId): Facts {
         val made = c.made?.let { LocalDateTime.ofInstant(it, home) }
         val leaks = buildList {
-            if (c.lat != null && c.lon != null) add(Leak(LeakKind.PLACE, "Where you were", "%.4f, %.4f. That’s usually exact to a few metres.".format(Locale.ROOT, c.lat, c.lon)))
-            if (made != null) add(Leak(LeakKind.TIME, "When you were there", made.format(shown) + (c.notes.entries.firstOrNull { it.key.endsWith("utc_offset") }?.let { ", time zone UTC${it.value}" } ?: "")))
-            if (c.phone != null) add(Leak(LeakKind.PHONE, "Which phone you own", c.phone + (c.software?.let { ", with $it" } ?: "")))
-            else if (c.software != null) add(Leak(LeakKind.PHONE, "What made it", c.software))
-            if (c.owner != null && c.phone?.let { c.owner.endsWith(it) } != true) add(Leak(LeakKind.NAME, "Who made it", c.owner))
-            if (c.trimmed >= 0.1) add(Leak(LeakKind.THUMBNAIL, "What you trimmed off", "%.1f seconds you cut are still in the file".format(Locale.ROOT, c.trimmed)))
-            if (c.tracks.isNotEmpty()) add(Leak(LeakKind.EDITS, "Hidden tracks", "Next to picture and sound there ${if (c.tracks.size == 1) "is 1 more track" else "are ${c.tracks.size} more tracks"}. Phones and action cameras record movement or a route there."))
+            if (c.lat != null && c.lon != null) add(Leak(LeakKind.PLACE, tr("Where you were"), tr("%.4f, %.4f. That’s usually exact to a few metres.").format(Locale.ROOT, c.lat, c.lon)))
+            if (made != null) add(Leak(LeakKind.TIME, tr("When you were there"), made.format(shown) + (c.notes.entries.firstOrNull { it.key.endsWith("utc_offset") }?.let { tr(", time zone UTC{0}", it.value) } ?: "")))
+            if (c.phone != null) add(Leak(LeakKind.PHONE, tr("Which phone you own"), c.phone + (c.software?.let { tr(", with {0}", it) } ?: "")))
+            else if (c.software != null) add(Leak(LeakKind.PHONE, tr("What made it"), c.software))
+            if (c.owner != null && c.phone?.let { c.owner.endsWith(it) } != true) add(Leak(LeakKind.NAME, tr("Who made it"), c.owner))
+            if (c.trimmed >= 0.1) add(Leak(LeakKind.THUMBNAIL, tr("What you trimmed off"), tr("%.1f seconds you cut are still in the file").format(Locale.ROOT, c.trimmed)))
+            if (c.tracks.isNotEmpty()) add(Leak(LeakKind.EDITS, tr("Hidden tracks"), if (c.tracks.size == 1) tr("Next to picture and sound there is 1 more track. Phones and action cameras record movement or a route there.") else tr("Next to picture and sound there are {0} more tracks. Phones and action cameras record movement or a route there.", c.tracks.size)))
             val rest = c.notes.keys.filter { it !in PLAIN && !it.endsWith("utc_offset") }
-            if (rest.isNotEmpty() || c.loose > 0) add(Leak(LeakKind.EDITS, "Notes left by apps", "It holds extra notes written by your camera or an editing app"))
+            if (rest.isNotEmpty() || c.loose > 0) add(Leak(LeakKind.EDITS, tr("Notes left by apps"), tr("It holds extra notes written by your camera or an editing app")))
         }
         return Facts(c.phone, c.lat, c.lon, made, null, c.width, c.height, name, false, leaks, c.seconds)
     }
@@ -96,8 +98,8 @@ object FactsReader {
         val small = runCatching { e.thumbnailBitmap }.getOrNull()
         fun ratio(w: Int, h: Int) = maxOf(w, h).toDouble() / minOf(w, h).coerceAtLeast(1)
         val differs = small != null && abs(ratio(small.width, small.height) - ratio(width, height)) > 0.08
-        return if (differs) Leak(LeakKind.THUMBNAIL, "What you cropped out", "The hidden thumbnail has a different shape, so it may show the whole photo")
-        else Leak(LeakKind.THUMBNAIL, "A hidden small copy", "Some apps leave the old picture here after you edit a photo")
+        return if (differs) Leak(LeakKind.THUMBNAIL, tr("What you cropped out"), tr("The hidden thumbnail has a different shape, so it may show the whole photo"))
+        else Leak(LeakKind.THUMBNAIL, tr("A hidden small copy"), tr("Some apps leave the old picture here after you edit a photo"))
     }
 
     fun megapixels(w: Int, h: Int) = (w.toLong() * h / 1_000_000.0).roundToInt()

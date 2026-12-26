@@ -1,8 +1,11 @@
 package app.careta.docs
 
+import app.careta.core.tr
 import java.time.LocalDateTime
 
-enum class Level(val label: String) { CRITICAL("Critical"), WHO("Who and where"), MINOR("Minor") }
+enum class Level { CRITICAL, WHO, MINOR;
+    val label get() = when (this) { CRITICAL -> tr("Critical"); WHO -> tr("Who and where"); MINOR -> tr("Minor") }
+}
 
 /** Something a file gives away that its reader wouldn't see. [stays] when no copy can take it out. */
 data class Finding(val level: Level, val title: String, val detail: String, val stays: Boolean = false)

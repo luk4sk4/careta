@@ -1,5 +1,6 @@
 package app.careta.docs.pdf
 
+import app.careta.core.tr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -133,5 +134,5 @@ class HiddenPixels {
         }
     }
 
-    private companion object { const val CANT = "Part of a photo in this PDF is hidden, and Careta can’t erase that part in this kind of photo." }
+    private companion object { val CANT get() = tr("Part of a photo in this PDF is hidden, and Careta can’t erase that part in this kind of photo.") }
 }

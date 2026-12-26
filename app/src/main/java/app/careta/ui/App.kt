@@ -1,5 +1,6 @@
 package app.careta.ui
 
+import app.careta.core.tr
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -85,7 +86,7 @@ fun App(store: Store, nav: Navigator = remember { Navigator() }) {
 private fun Tabs(nav: Navigator) = Row(
     Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp),
 ) {
-    for ((screen, glyph, label) in listOf(Triple(Screen.Home, Glyph.HOME, "Home"), Triple(Screen.Identities, Glyph.MASK, "Identities"), Triple(Screen.Scan, Glyph.SEARCH, "Scan"), Triple(Screen.Photos, Glyph.PHOTOS, "Photos"))) {
+    for ((screen, glyph, label) in listOf(Triple(Screen.Home, Glyph.HOME, tr("Home")), Triple(Screen.Identities, Glyph.MASK, tr("Identities")), Triple(Screen.Scan, Glyph.SEARCH, tr("Scan")), Triple(Screen.Photos, Glyph.PHOTOS, tr("Photos")))) {
         val on = nav.top == screen
         Column(
             Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ground else Color.White)
@@ -104,7 +105,7 @@ fun Locked(onUnlock: () -> Unit) = Column(
 ) {
     Mask(11, 160.dp)
     Spacer(Modifier.height(32.dp))
-    Title("Careta is locked", 32.sp)
+    Title(tr("Careta is locked"), 32.sp)
     Spacer(Modifier.height(24.dp))
-    BigButton("Unlock", onClick = onUnlock)
+    BigButton(tr("Unlock"), onClick = onUnlock)
 }

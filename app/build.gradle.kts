@@ -48,6 +48,8 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.graphicsMode", "NATIVE")
+    // Tests look for the English sentences, whatever the computer speaks.
+    systemProperty("user.language", "en"); systemProperty("user.country", "US")
     maxHeapSize = "3g"
     providers.environmentVariable("ROBOLECTRIC_REPO").orNull?.let { systemProperty("robolectric.dependency.repo.url", it) }
 }

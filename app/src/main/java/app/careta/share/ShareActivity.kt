@@ -1,5 +1,6 @@
 package app.careta.share
 
+import app.careta.core.tr
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
@@ -69,7 +70,7 @@ class ShareActivity : ComponentActivity() {
             return
         }
         if (photos.isEmpty()) {
-            Toast.makeText(this, "Careta can’t open that. Try sharing a photo, a video or a document.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("Careta can’t open that. Try sharing a photo, a video or a document."), Toast.LENGTH_LONG).show()
             finish(); return
         }
         val state = Store.get(this).now
@@ -122,7 +123,7 @@ class ShareActivity : ComponentActivity() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return "Nothing was shared. ${e.message ?: ""}".trim()
+            return tr("Nothing was shared. {0}", e.message ?: "").trim()
         }
         val list = ArrayList(uris.map { it.first })
         val intent = (if (list.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, list[0])
@@ -133,12 +134,12 @@ class ShareActivity : ComponentActivity() {
         return try {
             startActivity(intent)
             Store.get(this).update { it.sharedTo(app.app) }
-            if (lost >= 0.1) Toast.makeText(this, "The copy starts %.1f s later, to leave out what you had trimmed off.".format(java.util.Locale.ROOT, lost), Toast.LENGTH_LONG).show()
+            if (lost >= 0.1) Toast.makeText(this, tr("The copy starts %.1f s later, to leave out what you had trimmed off.").format(java.util.Locale.ROOT, lost), Toast.LENGTH_LONG).show()
             finish(); null
         } catch (_: ActivityNotFoundException) {
-            "${app.label} can’t take ${if (list.size == 1) "this ${things(1, videos.size)}" else "several ${things(list.size, videos.size)} at once"}."
+            tr("{0} can’t take {1}.", app.label, if (list.size == 1) tr("this {0}", things(1, videos.size)) else tr("several {0} at once", things(list.size, videos.size)))
         } catch (_: SecurityException) {
-            "${app.label} didn’t accept the ${things(list.size, videos.size)}."
+            tr("{0} didn’t accept the {1}.", app.label, things(list.size, videos.size))
         }
     }
 }
@@ -170,12 +171,12 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             HorizontalPager(pages, Modifier.fillMaxSize()) { i ->
-                val what = if (photos.size == 1) "The ${things(1, videos)} to share" else "${i + 1} of ${photos.size} ${things(photos.size, videos)}"
+                val what = if (photos.size == 1) tr("The {0} to share", things(1, videos)) else tr("{0} of {1} {2}", i + 1, photos.size, things(photos.size, videos))
                 val seen = sights[i]?.let { covered(it, maskSlot.takeIf { masks }) }
                 if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                IconButton(Glyph.CLOSE, "Close", Color.White, onClose)
+                IconButton(Glyph.CLOSE, tr("Close"), Color.White, onClose)
                 if (photos.size > 1) Text("${pages.currentPage + 1} / ${photos.size}", Modifier.clip(CircleShape).background(Ink.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
             }
             sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(16.dp)) { covering = true } }
@@ -185,24 +186,24 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
             Arrangement.spacedBy(18.dp),
         ) {
-            Title(if (photos.size == 1) "Where is it going?" else "Where are these ${photos.size} going?", 28.sp, Modifier.padding(horizontal = 20.dp), FontWeight.Bold)
+            Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are these {0} going?", photos.size), 28.sp, Modifier.padding(horizontal = 20.dp), FontWeight.Bold)
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
                 items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a; problem = null } }
             }
             Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
                 val chosen = app
-                if (chosen == null) Text("No app on this phone accepts $many.") else {
+                if (chosen == null) Text(tr("No app on this phone accepts {0}.", many)) else {
                     WhoCard(who, when {
-                        chosen.app !in state.rules && mixed -> "${many.replaceFirstChar(Char::uppercase)} from other months get that month’s identity"
-                        chosen.app !in state.rules -> if (who == state.today()) "This month’s identity" else "Your identity when this was taken"
-                        who == null -> "All metadata is removed"
-                        else -> "${appName(LocalContext.current, chosen.app)} always gets ${who.cityKey}"
+                        chosen.app !in state.rules && mixed -> tr("{0} from other months get that month’s identity", many.replaceFirstChar(Char::uppercase))
+                        chosen.app !in state.rules -> if (who == state.today()) tr("This month’s identity") else tr("Your identity when this was taken")
+                        who == null -> tr("All metadata is removed")
+                        else -> tr("{0} always gets {1}", appName(LocalContext.current, chosen.app), who.cityName)
                     })
                     problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                    BigButton(if (working) progress().let { if (videos > 0 && it > 0.01f) "Working… ${(it * 100).toInt()}%" else "Working…" } else if (who == null) "Share with nothing" else if (mixed && chosen.app !in state.rules) "Share as each month" else "Share as ${who.cityKey}", enabled = ready) { go(who == null) }
-                    if (who != null) BigButton("Share with nothing", light = true, enabled = ready) { go(true) }
+                    BigButton(if (working) progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") } else if (who == null) tr("Share with nothing") else if (mixed && chosen.app !in state.rules) tr("Share as each month") else tr("Share as {0}", who.cityName), enabled = ready) { go(who == null) }
+                    if (who != null) BigButton(tr("Share with nothing"), light = true, enabled = ready) { go(true) }
                 }
-                Note("Your original stays on this phone.", Modifier.fillMaxWidth(), TextAlign.Center)
+                Note(tr("Your original stays on this phone."), Modifier.fillMaxWidth(), TextAlign.Center)
             }
         }
       }
@@ -218,7 +219,7 @@ internal fun WhoCard(who: Identity?, why: String) {
     ) {
         if (who != null) Mask(who.slot, 78.dp)
         Column {
-            Title(who?.cityKey ?: "Nothing", 32.sp, color = look?.text ?: Ink)
+            Title(who?.cityName ?: tr("Nothing"), 32.sp, color = look?.text ?: Ink)
             Text(why, Modifier.padding(top = 4.dp), fontSize = 15.sp, color = look?.text ?: Ink)
         }
     }

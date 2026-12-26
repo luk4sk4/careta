@@ -1,5 +1,6 @@
 package app.careta.ui
 
+import app.careta.core.tr
 import android.content.Context
 import android.net.Uri
 import android.util.LruCache
@@ -199,7 +200,7 @@ fun IconButton(glyph: Glyph, label: String, back: Color = Color.Transparent, onC
 fun Bar(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) = Row(
     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    IconButton(Glyph.BACK, "Back", onClick = onBack)
+    IconButton(Glyph.BACK, tr("Back"), onClick = onBack)
     Title(title, 28.sp, Modifier.weight(1f), FontWeight.Bold)
     end()
 }
@@ -310,7 +311,7 @@ fun Card(back: Color, modifier: Modifier = Modifier, content: @Composable Column
 /** What to call [all] things when [videos] of them are videos. */
 fun things(all: Int, videos: Int): String {
     val one = when (videos) { 0 -> "photo"; all -> "video"; else -> "file" }
-    return if (all == 1) one else "${one}s"
+    return if (all == 1) one else tr("{0}s", one)
 }
 
 /** Marks a picture that stands for a video. */

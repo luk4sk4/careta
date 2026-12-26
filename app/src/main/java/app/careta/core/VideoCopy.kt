@@ -50,12 +50,12 @@ object VideoCopy {
     }
 
     private fun choose(film: Mp4): Pair<List<Take>, Double> {
-        val video = film.tracks.firstOrNull { it.kind == "vide" && it.count > 1 } ?: throw BadVideo("There is no picture in this file.")
-        val picture = Codec.of(video) ?: throw BadVideo("Careta can’t copy this kind of video yet. It reads H.264 and H.265, which is what phones record.")
+        val video = film.tracks.firstOrNull { it.kind == "vide" && it.count > 1 } ?: throw BadVideo(tr("There is no picture in this file."))
+        val picture = Codec.of(video) ?: throw BadVideo(tr("Careta can’t copy this kind of video yet. It reads H.264 and H.265, which is what phones record."))
         val sounds = film.tracks.filter { it.kind == "soun" && it.count > 0 }
         val sound = sounds.firstNotNullOfOrNull { t -> Codec.of(t)?.let { t to it } }
-        if (sounds.isNotEmpty() && sound == null) throw BadVideo("Careta can’t copy the sound of this video.")
-        for (t in listOfNotNull(video, sound?.first)) if (t.edits > 1) throw BadVideo("This video was cut and joined in a way that keeps the parts you took out. Export it again from your editor first.")
+        if (sounds.isNotEmpty() && sound == null) throw BadVideo(tr("Careta can’t copy the sound of this video."))
+        for (t in listOfNotNull(video, sound?.first)) if (t.edits > 1) throw BadVideo(tr("This video was cut and joined in a way that keeps the parts you took out. Export it again from your editor first."))
 
         val (pick, from) = trim(video)
         val lost = max(0.0, (from - video.from).toDouble() / video.scale)
@@ -70,7 +70,7 @@ object VideoCopy {
         val all = 0 until t.count
         val early = all.any { t.shown[it] + t.lasts(it) <= t.from }
         val first = if (!early) 0 else all.firstOrNull { (t.key == null || t.key[it]) && t.shown[it] >= t.from - t.lasts(it) / 2 && t.shown[it] < t.until }
-            ?: throw BadVideo("This video was trimmed, but the part you took out is still in the file and Careta can’t separate it. Export it again from your editor first.")
+            ?: throw BadVideo(tr("This video was trimmed, but the part you took out is still in the file and Careta can’t separate it. Export it again from your editor first."))
         // Later frames may need the ones before them, so everything from the first one past the end goes.
         val end = (first until t.count).firstOrNull { t.shown[it] >= t.until } ?: t.count
         val pick = (first until end).filter { !early || t.shown[it] >= t.shown[first] }.toIntArray()
@@ -181,7 +181,7 @@ object VideoCopy {
         val t = k.t; val video = k.codec is Video; val skip = k.from - k.start
         val turn = if (video) t.matrix.let { listOf(it[0], it[1], it[3], it[4]) } else listOf(1 shl 16, 0, 0, 1 shl 16)
         // Quarter turns and mirrors. Nothing a phone records is at another angle.
-        if (turn.any { it != 0 && abs(it) != 1 shl 16 }) throw BadVideo("This video is resized or tilted in a way Careta can’t copy.")
+        if (turn.any { it != 0 && abs(it) != 1 shl 16 }) throw BadVideo(tr("This video is resized or tilted in a way Careta can’t copy."))
         val head = Bytes.box("tkhd") {
             u32(7); u32(now); u32(now); u32(id); u32(0); u32(ticks(k.seconds)); zeros(12); u16(if (video) 0 else 0x100); u16(0)
             matrix(turn.map { it shr 16 }); u16(if (video) t.width else 0); u16(0); u16(if (video) t.height else 0); u16(0)
@@ -229,7 +229,7 @@ object VideoCopy {
 
     /** Opens the copy as a stranger would. It must hold the same samples, our label, and not one byte more. */
     private fun check(file: FileChannel, takes: List<Take>, label: Label, sum: Long, step: (Float) -> Unit) {
-        fun sure(ok: Boolean) { if (!ok) throw BadVideo("The copy didn’t pass its check, so it was thrown away.") }
+        fun sure(ok: Boolean) { if (!ok) throw BadVideo(tr("The copy didn’t pass its check, so it was thrown away.")) }
         val film = Mp4(file)
         sure(film.parts.map { it.type } == listOf("ftyp", "mdat", "moov"))
         sure(film.load(film.parts[0]).bytes().contentEquals(brand(label).copyOfRange(8, brand(label).size)))
