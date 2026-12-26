@@ -9,3 +9,6 @@ dist/
 /*.apk
 /*.zip
 /prueba-*
+
+# Samples from the internet: tools/fetch_samples.py
+/pruebas/
