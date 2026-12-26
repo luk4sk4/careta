@@ -47,6 +47,7 @@ import java.io.IOException
 @Composable
 fun Scan(state: AppState, nav: Navigator) {
     val pick = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Doc(uri)) }
+    val film = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Video(uri)) }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         Title("Scan a file", 34.sp)
         Note("See what it gives away about you before you share it.", Modifier.padding(top = 6.dp, bottom = 20.dp))
@@ -63,7 +64,14 @@ fun Scan(state: AppState, nav: Navigator) {
             Text("New photos already get a safe copy. Look inside any photo to see what the original says.", Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
             BigButton("Choose a photo", light = true, back = Ground) { nav.open(Screen.Inspector) }
         }
-        Note("You can also share a document to Careta from another app. Your original is never changed.", Modifier.padding(vertical = 18.dp))
+        Spacer(Modifier.height(14.dp))
+        Card(Color.White) {
+            Icon(Glyph.PLAY, 40.dp)
+            Section("Videos", Modifier.padding(top = 12.dp))
+            Text("They carry the place, the time and your phone too, and sometimes the part you trimmed off.", Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
+            BigButton("Choose a video", light = true, back = Ground) { Away.leaving(); film.launch(arrayOf("video/*")) }
+        }
+        Note("You can also share a video or a document to Careta from another app. Your original is never changed.", Modifier.padding(vertical = 18.dp))
     }
 }
 

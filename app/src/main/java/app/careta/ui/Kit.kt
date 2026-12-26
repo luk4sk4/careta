@@ -148,6 +148,7 @@ enum class Glyph(d: String) {
     PIN("M12 21 Q5 13 5 9.5 a7 7 0 0 1 14 0 Q19 13 12 21Z M12 7.5v4"), PHONE("M7 3h10v18H7z M11 18h2"),
     CLOCK("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 8v4l3 2"), CROP("M7 3v14h14 M3 7h14v14"), PEN("M4 20l1-5L16 4l4 4L9 19z"),
     FILE("M6 3h8l5 5v13H6z M14 3v5h5 M9 13h7 M9 17h5"), EYE("M2.5 12 Q12 2 21.5 12 Q12 22 2.5 12Z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5"),
+    PLAY("M8 5 L19 12 L8 19Z"),
     PERSON("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4.5 20.5 Q5 15 12 15 Q19 15 19.5 20.5"), INFO("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 11v5 M12 8v.5");
 
     val path by lazy { path(d) }
@@ -288,5 +289,15 @@ fun Photo(uri: Uri?, modifier: Modifier, description: String?, side: Int = 384) 
 @Composable
 fun Card(back: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(back).padding(18.dp), content = content)
+
+/** What to call [all] things when [videos] of them are videos. */
+fun things(all: Int, videos: Int): String {
+    val one = when (videos) { 0 -> "photo"; all -> "video"; else -> "file" }
+    return if (all == 1) one else "${one}s"
+}
+
+/** Marks a picture that stands for a video. */
+@Composable
+fun VideoMark(modifier: Modifier = Modifier) = Box(modifier.size(34.dp).background(Ink.copy(alpha = 0.78f), CircleShape), Alignment.Center) { Icon(Glyph.PLAY, 20.dp, Color.White) }
 
 fun Modifier.ring(on: Boolean, radius: Dp) = if (on) border(3.dp, Ink, RoundedCornerShape(radius)).padding(6.dp) else padding(6.dp)

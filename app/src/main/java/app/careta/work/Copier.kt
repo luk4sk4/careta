@@ -11,6 +11,11 @@ import app.careta.media.Access
 import app.careta.media.Library
 import app.careta.media.NotSafe
 import app.careta.media.Processor
+import app.careta.media.VideoOutput
+import app.careta.media.Videos
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -22,47 +27,54 @@ class Copier(context: Context) {
     private val store = Store.get(context)
     private val library = Library(context)
     private val processor = Processor(context)
+    private val videos = Videos(context)
 
-    /** Handles up to [limit] new photos. Returns true if more are waiting. */
+    /** Handles up to [limit] new photos and videos. Returns true if more are waiting. */
     suspend fun catchUp(limit: Int = 25): Boolean = lock.withLock {
         val s = store.now
         if (!s.ready || !s.settings.auto || library.access() != Access.ALL) return false
         val waiting = library.newSince(s.cursor, s.settings.folders)
-        for ((id, watched) in waiting.take(limit)) {
-            if (watched) copy(id)
-            store.update { it.copy(cursor = maxOf(it.cursor, id)) }
+        for (new in waiting.take(limit)) {
+            if (new.watched && (!new.video || s.settings.videos)) copy(new.id, new.video)
+            store.update { it.copy(cursor = maxOf(it.cursor, new.id)) }
         }
         return waiting.size > limit
     }
 
-    suspend fun redo(sourceId: Long) = lock.withLock { copy(sourceId) }
+    suspend fun redo(sourceId: Long, video: Boolean = false) = lock.withLock { copy(sourceId, video) }
 
-    private fun copy(id: Long): Boolean {
+    private suspend fun copy(id: Long, video: Boolean): Boolean {
+        val here = currentCoroutineContext()
         val s = store.now
         try {
-            val uri = library.uri(id)
-            val day = processor.facts(uri).taken?.toLocalDate() ?: LocalDate.now()
+            val uri = library.uri(id, video)
+            val day = (if (video) videos.facts(uri) else processor.facts(uri)).taken?.toLocalDate() ?: LocalDate.now()
             val identity = s.identity(Rotation.slot(day, s.seed))
-            val out = processor.make(uri, id, identity, s.settings.dates, s.seed, onlyCameraPhotos = true)
-            val made = Copy(library.save(out), id, out.identity?.slot ?: NOTHING, out.name, Instant.now().toEpochMilli())
+            // A long video can outlast the time Android gives us. Stopping leaves it for the next run.
+            val out = if (video) videos.make(uri, id, identity, s.settings.dates, s.seed, onlyCamera = true) { here.ensureActive() }
+            else processor.make(uri, id, identity, s.settings.dates, s.seed, onlyCameraPhotos = true)
+            val saved = try { library.save(out) } finally { (out as? VideoOutput)?.discard() }
+            val made = Copy(saved, id, out.identity?.slot ?: NOTHING, out.name, Instant.now().toEpochMilli(), video)
             val old = s.copies.filter { it.sourceId == id }
-            old.forEach { library.deleteCopy(it.id) }
+            old.forEach { library.deleteCopy(it.id, it.video) }
             store.update { it.copy(copies = listOf(made) + it.copies.filter { c -> c.sourceId != id }, problems = it.problems.filter { p -> p.sourceId != id }) }
             return true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("Careta", "No copy made", e)
             val reason = when (e) {
                 is NotSafe -> e.message!!
                 is IOException -> "The copy couldn’t be saved. Your phone may be out of space."
-                else -> "Something unexpected went wrong with this photo."
+                else -> "Something unexpected went wrong with this ${if (video) "video" else "photo"}."
             }
-            store.update { it.copy(problems = listOf(Problem(id, reason)) + it.problems.filter { p -> p.sourceId != id }) }
+            store.update { it.copy(problems = listOf(Problem(id, reason, video)) + it.problems.filter { p -> p.sourceId != id }) }
             return false
         }
     }
 
     fun delete(copy: Copy) {
-        library.deleteCopy(copy.id)
+        library.deleteCopy(copy.id, copy.video)
         store.update { it.copy(copies = it.copies.filter { c -> c.id != copy.id }) }
     }
 
@@ -70,9 +82,9 @@ class Copier(context: Context) {
     suspend fun tidy(now: Long = System.currentTimeMillis()) = lock.withLock {
         val limit = now - store.now.settings.keepDays * 86_400_000L
         val (old, kept) = store.now.copies.partition { it.made < limit }
-        old.forEach { library.deleteCopy(it.id) }
-        val gone = (old + kept.filter { !library.exists(it.id) }).map { it.id }.toSet()
-        store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems.filter { p -> library.exists(p.sourceId) }) }
+        old.forEach { library.deleteCopy(it.id, it.video) }
+        val gone = (old + kept.filter { !library.exists(it.id, it.video) }).map { it.id }.toSet()
+        store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems.filter { p -> library.exists(p.sourceId, p.video) }) }
         library.clearShared(now - 86_400_000L)
     }
 

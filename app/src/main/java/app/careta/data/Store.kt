@@ -17,7 +17,7 @@ import java.time.LocalDate
 
 enum class Folder(val label: String, val note: String) {
     CAMERA("Camera", "New photos you take"),
-    DOWNLOADS("Downloads", "Images only"),
+    DOWNLOADS("Downloads", "Pictures, not documents"),
     SCREENSHOTS("Screenshots", "They rarely hold a location"),
 }
 
@@ -29,14 +29,16 @@ data class Settings(
     val keepDays: Int = 7,
     val lock: Boolean = false,
     val tell: Boolean = true,
+    /** Copy new videos too. Off unless asked for, because each copy takes as much room as the video. */
+    val videos: Boolean = false,
 )
 
-/** A photo in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. */
+/** A photo or video in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. */
 @Serializable
-data class Copy(val id: Long, val sourceId: Long, val slot: Int, val name: String, val made: Long)
+data class Copy(val id: Long, val sourceId: Long, val slot: Int, val name: String, val made: Long, val video: Boolean = false)
 
 @Serializable
-data class Problem(val sourceId: Long, val reason: String)
+data class Problem(val sourceId: Long, val reason: String, val video: Boolean = false)
 
 @Serializable
 data class AppState(
@@ -48,7 +50,7 @@ data class AppState(
     val rules: Map<String, Int> = emptyMap(),
     val copies: List<Copy> = emptyList(),
     val problems: List<Problem> = emptyList(),
-    /** Newest photo already looked at. */
+    /** Newest photo or video already looked at. */
     val cursor: Long = 0,
     val toldSlot: Int = -1,
 ) {

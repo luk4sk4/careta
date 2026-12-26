@@ -53,7 +53,7 @@ fun nastyPhoto(w: Int = 4080, h: Int = 3072, orientation: Int = 6, stamp: String
     return withExif.copyOf(firstEnd) + xmp + comment + withExif.copyOfRange(firstEnd, withExif.size) + "motion-video-secret".toByteArray()
 }
 
-/** Stands in for Android's photo collection. */
+/** Stands in for Android's collection of photos and videos. Like the real one, it only finds a video under the address of videos. */
 class FakeMedia : ContentProvider() {
     class Row(val id: Long, var name: String, var path: String, val mime: String, val file: File, var pending: Boolean = false)
 
@@ -68,15 +68,17 @@ class FakeMedia : ContentProvider() {
 
     private fun id(uri: Uri) = uri.lastPathSegment?.toLongOrNull()
     override fun onCreate() = true
-    override fun getType(uri: Uri) = rows[id(uri)]?.mime
+    private fun Row.isIn(uri: Uri) = "video" !in uri.pathSegments && "images" !in uri.pathSegments || mime.startsWith("video/") == ("video" in uri.pathSegments)
+    private fun row(uri: Uri) = rows[id(uri)]?.takeIf { it.isIn(uri) }
+    override fun getType(uri: Uri) = row(uri)?.mime
 
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
         val cols = projection!!
-        val from = if (selection != null) args!![0].toLong() else Long.MIN_VALUE
-        var found = rows.values.filter { !it.pending && it.id > from && (id(uri) == null || id(uri) == it.id) }
+        val from = if (args != null) args[0].toLong() else Long.MIN_VALUE
+        var found = rows.values.filter { !it.pending && it.id > from && it.isIn(uri) && (id(uri) == null || id(uri) == it.id) }
         if (sort?.endsWith("DESC") == true) found = found.reversed()
         return MatrixCursor(cols).apply {
-            for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> 1_798_000_000L; else -> null } })
+            for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> 1_798_000_000L; "media_type" -> if (r.mime.startsWith("video/")) 3 else 1; else -> null } })
         }
     }
 
@@ -86,8 +88,8 @@ class FakeMedia : ContentProvider() {
         return ContentUris.withAppendedId(uri, id)
     }
 
-    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int { rows[id(uri)]!!.pending = false; return 1 }
-    override fun delete(uri: Uri, s: String?, a: Array<String>?): Int = if (rows.remove(id(uri)) != null) 1 else 0
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int { row(uri)!!.pending = false; return 1 }
+    override fun delete(uri: Uri, s: String?, a: Array<String>?): Int = if (row(uri) != null) { rows.remove(id(uri)); 1 } else 0
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open((rows[id(uri)] ?: throw java.io.FileNotFoundException()).file, ParcelFileDescriptor.parseMode(mode))
+        ParcelFileDescriptor.open((row(uri) ?: throw java.io.FileNotFoundException()).file, ParcelFileDescriptor.parseMode(mode))
 }

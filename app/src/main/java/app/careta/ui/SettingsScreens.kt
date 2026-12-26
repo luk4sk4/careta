@@ -1,5 +1,6 @@
 package app.careta.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -11,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -37,7 +39,10 @@ import app.careta.data.NOTHING
 import app.careta.data.Settings
 import app.careta.data.Store
 import app.careta.docs.DocKind
+import app.careta.media.Library
 import app.careta.share.ShareActivity
+import app.careta.work.Copier
+import app.careta.work.Watcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,7 +50,7 @@ import kotlinx.coroutines.withContext
 fun openAppSettings(context: Context) =
     context.startActivity(Intent(Phone.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
 
-/** An app that accepts photos or documents. One app can offer several targets, such as Instagram's feed and stories. */
+/** An app that accepts photos, videos or documents. One app can offer several targets, such as Instagram's feed and stories. */
 data class ShareApp(val app: String, val activity: String, val label: String)
 
 fun shareApps(context: Context, mime: String = "image/jpeg"): List<ShareApp> {
@@ -68,6 +73,10 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
     var adding by remember { mutableStateOf(false) }
     var app by remember { mutableStateOf<String?>(null) }
     val who = state.today()
+    val scope = rememberCoroutineScope()
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { yes ->
+        if (yes) scope.launch { watchVideos(context, store) } else Toast.makeText(context, "Careta needs access to all videos to notice new ones", Toast.LENGTH_LONG).show()
+    }
     Column(Modifier.fillMaxSize()) {
         Bar("Rules", nav::back)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
@@ -77,25 +86,28 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
             }
             Item("Everything else", "Changes monthly") { WhoPill(who.slot, who.cityKey) }
             SmallButton("Add an app", Modifier.padding(top = 14.dp)) { adding = true }
-            Note("These apply when you share photos and documents with Careta’s share menu. The Safe album always uses the monthly identity.", Modifier.padding(top = 12.dp, bottom = 28.dp))
+            Note("These apply when you share photos, videos and documents with Careta’s share menu. The Safe album always uses the monthly identity.", Modifier.padding(top = 12.dp, bottom = 28.dp))
 
             Section("Folders to watch")
             for (f in Folder.entries) Item(f.label, f.note, checked = f in state.settings.folders, onToggle = { on ->
                 store.settings { it.copy(folders = if (on) it.folders + f else it.folders - f) }
+            })
+            Item("Videos too", "From the same folders. Each copy takes as much space as the video.", checked = state.settings.videos && Library(context).seesVideos(), onToggle = { on ->
+                if (!on) store.settings { it.copy(videos = false) } else if (Library(context).seesVideos()) scope.launch { watchVideos(context, store) } else ask.launch(Manifest.permission.READ_MEDIA_VIDEO)
             })
 
             Section("Date and time", Modifier.padding(top = 28.dp, bottom = 12.dp))
             Choices(listOf(DateMode.KEEP to "Keep", DateMode.SHIFT to "Shift", DateMode.REMOVE to "Remove"), state.settings.dates) { d -> store.settings { it.copy(dates = d) } }
             Note(
                 when (state.settings.dates) {
-                    DateMode.KEEP -> "Copies show the exact moment you took the photo or made the document."
+                    DateMode.KEEP -> "Copies show the exact moment you took the photo or video or made the document."
                     DateMode.SHIFT -> "Copies stay on the same day but move up to 40 minutes earlier, all by the same amount."
                     DateMode.REMOVE -> "Copies have no date. Some apps will sort them as new."
                 }, Modifier.padding(top = 12.dp, bottom = 32.dp),
             )
         }
     }
-    if (adding) Pick("Which app?", remember { (shareApps(context) + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
+    if (adding) Pick("Which app?", remember { (shareApps(context) + shareApps(context, "video/mp4") + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
         Text(appName(context, it.app), fontWeight = FontWeight.SemiBold)
     }
     app?.let { name ->
@@ -111,6 +123,13 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
             }
         }
     }
+}
+
+/** Videos recorded until now are left alone, but photos still waiting for their copy aren't. */
+private suspend fun watchVideos(context: Context, store: Store) {
+    withContext(Dispatchers.Default) { while (Copier(context).catchUp()) Unit }
+    store.settings { it.copy(videos = true) }
+    Watcher.start(context)
 }
 
 @SuppressLint("BatteryLife") // Missing photos defeats the purpose, and the person decides.

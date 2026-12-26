@@ -38,6 +38,7 @@ sealed interface Screen {
     data object Scan : Screen
     data object Photos : Screen
     data class Doc(val uri: Uri) : Screen
+    data class Video(val uri: Uri) : Screen
     data class Edit(val slot: Int) : Screen
     data class Compare(val copy: Copy) : Screen
     data object Inspector : Screen
@@ -66,6 +67,7 @@ fun App(store: Store, nav: Navigator = remember { Navigator() }) {
                     Screen.Identities -> Identities(store, state, nav)
                     Screen.Scan -> Scan(state, nav)
                     is Screen.Doc -> DocScreen(state, s.uri, sending = false) { nav.back() }
+                    is Screen.Video -> VideoReport(s.uri, nav)
                     Screen.Photos -> Photos(store, state, nav)
                     is Screen.Edit -> EditIdentity(store, state, s.slot, nav)
                     is Screen.Compare -> Compare(store, state, s.copy, nav)

@@ -1,8 +1,10 @@
 package app.careta.media
 
 import androidx.exifinterface.media.ExifInterface
+import app.careta.core.Clip
 import app.careta.core.Source
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -11,10 +13,12 @@ import kotlin.math.roundToInt
 enum class LeakKind { PLACE, TIME, PHONE, THUMBNAIL, NAME, EDITS }
 data class Leak(val kind: LeakKind, val title: String, val detail: String)
 
-/** What a photo's metadata says, in the form the screens show it. */
+/** What the metadata of a photo or video says, in the form the screens show it. */
 data class Facts(
     val phone: String?, val lat: Double?, val lon: Double?, val taken: LocalDateTime?, val lens: String?,
     val width: Int, val height: Int, val name: String, val thumbnail: Boolean, val leaks: List<Leak>,
+    /** Only videos have a length. */
+    val seconds: Double? = null,
 )
 
 object FactsReader {
@@ -67,6 +71,26 @@ object FactsReader {
         }
         return Facts(phone, at?.first, at?.second, taken, lens, width, height, name, e.hasThumbnail(), leaks)
     }
+
+    /** For a video. [home] turns its time, which is in UTC, into the person's. */
+    fun read(c: Clip, name: String, home: ZoneId): Facts {
+        val made = c.made?.let { LocalDateTime.ofInstant(it, home) }
+        val leaks = buildList {
+            if (c.lat != null && c.lon != null) add(Leak(LeakKind.PLACE, "Where you were", "%.4f, %.4f. That’s usually exact to a few metres.".format(Locale.ROOT, c.lat, c.lon)))
+            if (made != null) add(Leak(LeakKind.TIME, "When you were there", made.format(shown) + (c.notes.entries.firstOrNull { it.key.endsWith("utc_offset") }?.let { ", time zone UTC${it.value}" } ?: "")))
+            if (c.phone != null) add(Leak(LeakKind.PHONE, "Which phone you own", c.phone + (c.software?.let { ", with $it" } ?: "")))
+            else if (c.software != null) add(Leak(LeakKind.PHONE, "What made it", c.software))
+            if (c.owner != null && c.phone?.let { c.owner.endsWith(it) } != true) add(Leak(LeakKind.NAME, "Who made it", c.owner))
+            if (c.trimmed >= 0.1) add(Leak(LeakKind.THUMBNAIL, "What you trimmed off", "%.1f seconds you cut are still in the file".format(Locale.ROOT, c.trimmed)))
+            if (c.tracks.isNotEmpty()) add(Leak(LeakKind.EDITS, "Hidden tracks", "Next to picture and sound there ${if (c.tracks.size == 1) "is 1 more track" else "are ${c.tracks.size} more tracks"}. Phones and action cameras record movement or a route there."))
+            val rest = c.notes.keys.filter { it !in PLAIN && !it.endsWith("utc_offset") }
+            if (rest.isNotEmpty() || c.loose > 0) add(Leak(LeakKind.EDITS, "Notes left by apps", "It holds extra notes written by your camera or an editing app"))
+        }
+        return Facts(c.phone, c.lat, c.lon, made, null, c.width, c.height, name, false, leaks, c.seconds)
+    }
+
+    /** Labels that are the same in every video. */
+    private val PLAIN = setOf("SDLN", "smrd", "name", "com.android.capture.fps", "major_brand", "minor_version", "compatible_brands")
 
     private fun thumbnailLeak(e: ExifInterface, width: Int, height: Int): Leak {
         val small = runCatching { e.thumbnailBitmap }.getOrNull()

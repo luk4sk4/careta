@@ -41,81 +41,98 @@ import app.careta.core.Identity
 import app.careta.data.AppState
 import app.careta.data.Store
 import app.careta.media.Library
-import app.careta.media.Output
+import app.careta.media.Originals
 import app.careta.media.Processor
+import app.careta.media.Videos
 import app.careta.ui.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** Sits between two apps: photos and documents go in as they are and come out with a new identity. */
+/** Sits between two apps: photos, videos and documents go in as they are and come out with a new identity. */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val photos = photos(intent)
-        if (photos.size == 1 && intent.type?.startsWith("image/") != true && contentResolver.getType(photos[0])?.startsWith("image/") != true) {
+        val videos = photos.filterTo(HashSet()) { Originals(this).isVideo(it) || intent.type?.startsWith("video/") == true }
+        if (photos.size == 1 && videos.isEmpty() && intent.type?.startsWith("image/") != true && contentResolver.getType(photos[0])?.startsWith("image/") != true) {
             setContent { CaretaTheme { DocScreen(Store.get(this).now, photos[0], sending = true, onClose = ::finish) } }
             return
         }
         if (photos.isEmpty()) {
-            Toast.makeText(this, "Careta can’t open that. Try sharing a photo or a document.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Careta can’t open that. Try sharing a photo, a video or a document.", Toast.LENGTH_LONG).show()
             finish(); return
         }
         val state = Store.get(this).now
         setContent {
             CaretaTheme {
-                val apps = remember { shareApps(this).sortedByDescending { it.app in state.rules } }
-                val days by produceState<List<LocalDate>?>(null) { value = withContext(Dispatchers.IO) { photos.map(::dayOf) } }
-                ShareSheet(state, photos, days, apps, onClose = ::finish) { app, nothing -> send(state, photos.zip(days!!), app, nothing) }
+                // With photos and videos together, only apps that take both.
+                val apps = remember {
+                    listOfNotNull("image/jpeg".takeIf { videos.size < photos.size }, "video/mp4".takeIf { videos.isNotEmpty() })
+                        .map { shareApps(this, it) }.reduce { a, b -> a.filter(b::contains) }.sortedByDescending { it.app in state.rules }
+                }
+                var progress by remember { mutableFloatStateOf(0f) }
+                val days by produceState<List<LocalDate>?>(null) { value = withContext(Dispatchers.IO) { photos.map { dayOf(it, it in videos) } } }
+                ShareSheet(state, photos, days, apps, onClose = ::finish, videos.size, { progress }) { app, nothing -> send(state, photos.zip(days!!), videos, app, nothing) { progress = it } }
             }
         }
     }
 
-    /** Other apps can start this screen, so only photos they could hand over are accepted, never Careta's own files. */
+    /** Other apps can start this screen, so only files they could hand over are accepted, never Careta's own files. */
     private fun photos(intent: Intent): List<Uri> {
         val many = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         val one = if (many == null) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
         return (many ?: listOfNotNull(one)).filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.substringAfterLast('@') != "$packageName.files" }.take(30)
     }
 
-    private fun dayOf(uri: Uri): LocalDate = runCatching { Processor(this).facts(uri).taken?.toLocalDate() }.getOrNull() ?: LocalDate.now()
+    private fun dayOf(uri: Uri, video: Boolean): LocalDate = runCatching { (if (video) Videos(this).facts(uri) else Processor(this).facts(uri)).taken?.toLocalDate() }.getOrNull() ?: LocalDate.now()
 
-    /** Nothing leaves unless every photo passed its check. Returns what went wrong, or null. */
-    private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, app: ShareApp, nothing: Boolean): String? {
+    /** Nothing leaves unless every photo and video passed its check. Returns what went wrong, or null. */
+    private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, videos: Set<Uri>, app: ShareApp, nothing: Boolean, step: (Float) -> Unit): String? {
+        var lost = 0.0
         val uris = try {
             withContext(Dispatchers.Default) {
-                val processor = Processor(this@ShareActivity); val library = Library(this@ShareActivity)
-                photos.map { (uri, day) ->
+                val processor = Processor(this@ShareActivity); val films = Videos(this@ShareActivity); val library = Library(this@ShareActivity)
+                photos.mapIndexed { i, (uri, day) ->
                     // The same key as the Safe album, so a photo tells the same story wherever it goes.
-                    val key = uri.lastPathSegment?.toLongOrNull() ?: uri.toString().hashCode().toLong()
-                    val o = processor.make(uri, key, if (nothing) null else state.ruleFor(app.app, day), state.settings.dates, state.seed)
+                    val key = Originals.key(uri); val who = if (nothing) null else state.ruleFor(app.app, day)
+                    ensureActive(); step(i / photos.size.toFloat())
+                    // Leaving the screen stops a long video halfway.
+                    val o = if (uri in videos) films.make(uri, key, who, state.settings.dates, state.seed) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
+                    else processor.make(uri, key, who, state.settings.dates, state.seed)
                     library.shareable(o) to o.mime
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             return "Nothing was shared. ${e.message ?: ""}".trim()
         }
         val list = ArrayList(uris.map { it.first })
         val intent = (if (list.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, list[0])
         else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, list))
-            .setType(uris.map { it.second }.distinct().singleOrNull() ?: "image/*")
+            .setType(uris.map { it.second }.distinct().singleOrNull() ?: if (videos.isEmpty()) "image/*" else "*/*")
             .setComponent(ComponentName(app.app, app.activity)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newRawUri(null, list[0]).apply { list.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return try {
-            startActivity(intent); finish(); null
+            startActivity(intent)
+            if (lost >= 0.1) Toast.makeText(this, "The copy starts %.1f s later, to leave out what you had trimmed off.".format(java.util.Locale.ROOT, lost), Toast.LENGTH_LONG).show()
+            finish(); null
         } catch (_: ActivityNotFoundException) {
-            "${app.label} can’t take ${if (list.size == 1) "this photo" else "several photos at once"}."
+            "${app.label} can’t take ${if (list.size == 1) "this ${things(1, videos.size)}" else "several ${things(list.size, videos.size)} at once"}."
         } catch (_: SecurityException) {
-            "${app.label} didn’t accept the photo."
+            "${app.label} didn’t accept the ${things(list.size, videos.size)}."
         }
     }
 }
 
-/** [days] are when the photos were taken, null while still reading them. [onSend] gets true to share without any metadata. */
+/** [days] are when the photos were taken, null while still reading them, and [videos] how many aren't photos but videos. [onSend] gets true to share without any metadata. */
 @Composable
-fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, onSend: suspend (ShareApp, Boolean) -> String?) {
+fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, videos: Int = 0, progress: () -> Float = { 0f }, onSend: suspend (ShareApp, Boolean) -> String?) {
     var app by remember { mutableStateOf(apps.firstOrNull()) }
     var working by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -124,13 +141,14 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     val who = app?.let { state.ruleFor(it.app, day) }
     val mixed = days.orEmpty().map { state.today(it).slot }.distinct().size > 1
     val ready = days != null && !working
+    val many = when (videos) { 0 -> "photos"; photos.size -> "videos"; else -> "files" }
     fun go(nothing: Boolean) {
         val to = app ?: return
         working = true; problem = null
         scope.launch { problem = onSend(to, nothing); working = false }
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
-        Photo(photos.first(), Modifier.fillMaxWidth().fillMaxHeight(0.55f), if (photos.size == 1) "The photo to share" else "First of ${photos.size} photos", 1024)
+        Photo(photos.first(), Modifier.fillMaxWidth().fillMaxHeight(0.55f), if (photos.size == 1) "The ${things(1, videos)} to share" else "First of ${photos.size} ${things(photos.size, videos)}", 1024)
         Box(Modifier.statusBarsPadding().padding(20.dp)) { IconButton(Glyph.CLOSE, "Close", Color.White, onClose) }
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 620.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(Ground)
@@ -143,15 +161,15 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
             }
             Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
                 val chosen = app
-                if (chosen == null) Text("No app on this phone accepts photos.") else {
+                if (chosen == null) Text("No app on this phone accepts $many.") else {
                     WhoCard(who, when {
-                        chosen.app !in state.rules && mixed -> "Photos from other months get that month’s identity"
+                        chosen.app !in state.rules && mixed -> "${many.replaceFirstChar(Char::uppercase)} from other months get that month’s identity"
                         chosen.app !in state.rules -> if (who == state.today()) "This month’s identity" else "Your identity when this was taken"
                         who == null -> "All metadata is removed"
                         else -> "${appName(LocalContext.current, chosen.app)} always gets ${who.cityKey}"
                     })
                     problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                    BigButton(if (working) "Working…" else if (who == null) "Share with nothing" else if (mixed && chosen.app !in state.rules) "Share as each month" else "Share as ${who.cityKey}", enabled = ready) { go(who == null) }
+                    BigButton(if (working) progress().let { if (videos > 0 && it > 0.01f) "Working… ${(it * 100).toInt()}%" else "Working…" } else if (who == null) "Share with nothing" else if (mixed && chosen.app !in state.rules) "Share as each month" else "Share as ${who.cityKey}", enabled = ready) { go(who == null) }
                     if (who != null) BigButton("Share with nothing", light = true, enabled = ready) { go(true) }
                 }
                 Note("Your original stays on this phone.", Modifier.fillMaxWidth(), TextAlign.Center)

@@ -88,7 +88,7 @@ fun Home(store: Store, state: AppState, nav: Navigator) {
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
             Item(
-                "Change new photos", if (!on) "Turn on to make copies again" else if (made.size == 1) "1 copy made today" else "${made.size} copies made today",
+                if (state.settings.videos && Library(context).seesVideos()) "Change new photos and videos" else "Change new photos", if (!on) "Turn on to make copies again" else if (made.size == 1) "1 copy made today" else "${made.size} copies made today",
                 checked = on, line = false,
                 onToggle = { turnOn ->
                     if (turnOn) Copier(context).startFromNow()
@@ -100,13 +100,13 @@ fun Home(store: Store, state: AppState, nav: Navigator) {
                 Modifier.fillMaxWidth().padding(bottom = 6.dp).clickable(onClickLabel = "See all copies") { nav.tab(Screen.Photos) }, Arrangement.spacedBy(8.dp),
             ) {
                 val shown = if (made.size > 4) 3 else made.size
-                for (c in made.take(shown)) Photo(Library(context).uri(c.id), Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(14.dp)), null)
+                for (c in made.take(shown)) Photo(Library(context).uri(c.id, c.video), Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(14.dp)), null)
                 if (made.size > 4) Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color.White), Alignment.Center) { Title("+${made.size - 3}", 22.sp) }
                 repeat(4 - minOf(4, made.size)) { Spacer(Modifier.weight(1f)) }
             }
             when {
                 access != Access.ALL && on -> Alert("Careta can’t see new photos") { openAppSettings(context) }
-                state.problems.isNotEmpty() -> Alert(if (state.problems.size == 1) "1 photo couldn’t be changed" else "${state.problems.size} photos couldn’t be changed") { nav.tab(Screen.Photos) }
+                state.problems.isNotEmpty() -> Alert("${state.problems.size} ${things(state.problems.size, state.problems.count { it.video })} couldn’t be changed") { nav.tab(Screen.Photos) }
             }
         }
     }

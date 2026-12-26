@@ -1,0 +1,46 @@
+package app.careta.media
+
+import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import app.careta.core.mix
+import java.io.IOException
+import java.time.Instant
+
+/** What Careta asks Android about a file someone chose, whether it is a photo or a video. */
+class Originals(context: Context) {
+    private val resolver = context.contentResolver
+
+    /** Opens the unredacted original where Android allows it, otherwise whatever we may read. */
+    fun <T : Any> first(uri: Uri, open: (Uri) -> T?): T? {
+        if (uri.authority == MediaStore.AUTHORITY) {
+            try {
+                open(MediaStore.setRequireOriginal(uri))?.let { return it }
+            } catch (_: SecurityException) {
+            } catch (_: UnsupportedOperationException) {
+            } catch (_: IOException) {
+            }
+        }
+        return open(uri)
+    }
+
+    fun isVideo(uri: Uri) = resolver.getType(uri)?.startsWith("video/") == true
+
+    fun name(uri: Uri): String =
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: ""
+
+    fun added(uri: Uri): Instant? = runCatching {
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_ADDED), null, null, null)?.use {
+            if (it.moveToFirst()) it.getLong(0).takeIf { s -> s > 0 }?.let(Instant::ofEpochSecond) else null
+        }
+    }.getOrNull()
+
+    /** For names that say nothing. */
+    fun number(seed: Long, key: Long) = 1 + Math.floorMod(mix(seed, key, 99), 999_999)
+
+    companion object {
+        /** The number the photo collection gives a file, so it tells the same story wherever it goes and however it was chosen. */
+        fun key(uri: Uri): Long = uri.lastPathSegment?.substringAfterLast(':')?.toLongOrNull() ?: uri.toString().hashCode().toLong()
+    }
+}

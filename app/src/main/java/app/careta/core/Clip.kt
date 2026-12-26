@@ -17,6 +17,9 @@ data class Clip(
     /** Bytes that belong to no track and no label. */
     val loose: Long,
 ) {
+    /** Recorded by a phone's camera, not a screen recording or a download. */
+    val fromCamera get() = phone != null || "com.android.capture.fps" in notes
+
     companion object {
         fun read(file: FileChannel): Clip = Mp4(file).let(::read)
 

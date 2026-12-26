@@ -80,6 +80,7 @@ object Watcher {
         if (!now) request.setConstraints(
             Constraints.Builder()
                 .addContentUriTrigger(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
+                .apply { if (Store.get(context).now.settings.videos) addContentUriTrigger(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true) }
                 .setTriggerContentUpdateDelay(3, TimeUnit.SECONDS)
                 .setTriggerContentMaxDelay(20, TimeUnit.SECONDS)
                 .build(),

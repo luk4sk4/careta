@@ -78,8 +78,8 @@ class ScreensTest {
         val media = FakeMedia()
         org.robolectric.android.controller.ContentProviderController.of(media).create("media")
         org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
-        repeat(20) { media.add("a.jpg", Library.ALBUM, ByteArray(1)) }
-        store.update { s -> s.copy(copies = s.copies.map { it.copy(id = it.id + 100) }) }
+        repeat(20) { media.add("a.jpg", Library.ALBUM, ByteArray(1), if (it == 2) "video/mp4" else "image/jpeg") }
+        store.update { s -> s.copy(copies = s.copies.map { it.copy(id = it.id + 100, video = it.id == 2L) }) }
         shot("photos") { App(store, Navigator(Screen.Photos)) }
     }
     @Test fun compare() { app(Screen.Compare(store.now.copies[0])); save("compare") }
@@ -103,6 +103,37 @@ class ScreensTest {
         ui.onNodeWithText("Share as ${store.now.today(taken).cityKey}").assertExists(); assertNotEquals(store.now.today(taken).slot, store.now.today().slot)
         assertEquals(listOf("Instagram:false", "Wallapop:true", "Email:false"), sent)
     }
+    @Test fun shareVideo() {
+        var go: ((Float) -> Unit)? = null
+        ui.setContent { CaretaTheme {
+            val at = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }; go = { at.floatValue = it }
+            ShareSheet(store.now, listOf(Uri.parse("content://media/external/video/media/100")), listOf(java.time.LocalDate.now()), listOf(ShareApp("mail", "b", "Email")), {}, 1, { at.floatValue }) { _, _ -> kotlinx.coroutines.awaitCancellation() }
+        } }
+        ui.onNodeWithContentDescription("The video to share").assertExists()
+        ui.onNode(hasText("Share as", substring = true)).performClick(); go!!(0.42f); ui.onNodeWithText("Working… 42%").assertExists(); save("share-video")
+    }
+    private val filmFacts = Facts("Samsung SM-S921B", REAL_LAT, REAL_LON, LocalDateTime.of(2026, 12, 24, 14, 32), null, 1920, 1080, "20261224_143207.mp4", false, listOf(
+        Leak(LeakKind.PLACE, "Where you were", "39.4621, -0.3744. That’s usually exact to a few metres."), Leak(LeakKind.TIME, "When you were there", "24 December 2026, 14:32:07, time zone UTC+0100"),
+        Leak(LeakKind.PHONE, "Which phone you own", "Samsung SM-S921B, with Android 15"), Leak(LeakKind.THUMBNAIL, "What you trimmed off", "4.2 seconds you cut are still in the file")), 72.4)
+    @Test fun videoReport() {
+        loadFacts = { _, _ -> filmFacts }
+        app(Screen.Video(Uri.parse("content://media/external/video/media/100"))); ui.onNodeWithText("This video gives away 4 things").assertExists(); save("video-report")
+        ui.onNodeWithText("Share it safely").performClick()
+        assertEquals("video/*", org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.type)
+    }
+    @Test fun videoUnreadable() { loadFacts = { _, _ -> null }; app(Screen.Video(Uri.parse("content://x/1"))); save("video-unreadable"); ui.onNodeWithText("Share it safely").assertDoesNotExist() }
+    @Test fun compareVideo() {
+        val old = loadFacts; loadFacts = { c, u -> if ((u.lastPathSegment ?: "0").toLong() >= 100) filmFacts else old(c, u)!!.copy(seconds = 72.4, name = "20261224_142011.mp4") }
+        store.update { s -> s.copy(copies = s.copies.map { it.copy(video = true) }) }; app(Screen.Compare(store.now.copies[0])); save("compare-video")
+        ui.onAllNodesWithText("1:12.4").assertCountEquals(2); ui.onNodeWithText("Hidden thumbnail").assertDoesNotExist()
+    }
+    @Test fun videosSwitch() {
+        app(Screen.Rules); ui.onNodeWithText("Videos too").performScrollTo().performClick(); ui.waitForIdle(); assertFalse("It needs permission first", store.now.settings.videos)
+        org.robolectric.Shadows.shadowOf(ui.activity.application).grantPermissions(android.Manifest.permission.READ_MEDIA_VIDEO)
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity)
+        ui.onNodeWithText("Videos too").performClick(); ui.waitUntil(10_000) { store.now.settings.videos }; save("rules-videos")
+        ui.onNodeWithText("Videos too").performClick(); ui.waitForIdle(); assertFalse(store.now.settings.videos)
+    }
     @Test fun locked() { shot("locked") { Locked {} } }
 
     private fun doc(findings: List<Finding>, ask: Ask?, signed: Boolean = false, people: Set<String> = setOf("Ana López"), fail: String? = null, makes: MutableList<String> = mutableListOf()) {
@@ -118,7 +149,7 @@ class ScreensTest {
         Finding(Level.WHO, "Who wrote it", "Ana López"), Finding(Level.WHO, "When it was made", "Created 3 September 2026, 18:22\nTime zone UTC+02:00"), Finding(Level.MINOR, "Which program made it", "Microsoft® Word para Microsoft 365"))
     private val comments = Ask("This PDF has comments", "Take them out", "Notes go. Highlights and drawings become part of the page.", "Keep them", "They get the made-up name and dates.")
 
-    @Test fun scan() { app(Screen.Home); ui.onNodeWithText("Scan").performClick(); save("scan"); ui.onNodeWithText("Choose a photo").performScrollTo().performClick(); ui.onNodeWithText("Scan a photo").assertExists() }
+    @Test fun scan() { app(Screen.Home); ui.onNodeWithText("Scan").performClick(); save("scan"); ui.onNodeWithText("Choose a video").performScrollTo(); save("scan-end"); ui.onNodeWithText("Choose a photo").performScrollTo().performClick(); ui.onNodeWithText("Scan a photo").assertExists() }
     @Test fun documentCopy() {
         val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
         val makes = mutableListOf<String>(); doc(found, comments, signed = true, makes = makes)

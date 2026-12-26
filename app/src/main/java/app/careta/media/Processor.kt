@@ -9,8 +9,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
-import android.provider.MediaStore
-import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import app.careta.core.DateMode
 import app.careta.core.Fake
@@ -23,6 +21,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -31,30 +30,26 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A finished file that passed its check. [identity] is null when metadata was only removed. */
-class Output(val bytes: ByteArray, val name: String, val mime: String, val identity: Identity?, val taken: Instant?)
+sealed class Output(val name: String, val mime: String, val identity: Identity?, val taken: Instant?) {
+    abstract fun write(to: OutputStream)
+}
 
-/** Why a photo has no copy, in words for the person. */
+class PhotoOutput(val bytes: ByteArray, name: String, mime: String, identity: Identity?, taken: Instant?) : Output(name, mime, identity, taken) {
+    override fun write(to: OutputStream) = to.write(bytes)
+}
+
+/** Why a photo or video has no copy, in words for the person. */
 class NotSafe(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
  * Turns a photo into a copy. The picture is always drawn again from its pixels, so nothing hidden in the original
  * file can come along, and the result is read back and checked before anyone gets it.
  */
-class Processor(private val context: Context) {
+class Processor(context: Context) {
     private val resolver = context.contentResolver
+    private val originals = Originals(context)
 
-    /** The unredacted original where Android allows it, otherwise whatever we may read. */
-    private fun open(uri: Uri): InputStream {
-        if (uri.authority == MediaStore.AUTHORITY) {
-            try {
-                resolver.openInputStream(MediaStore.setRequireOriginal(uri))?.let { return it }
-            } catch (_: SecurityException) {
-            } catch (_: UnsupportedOperationException) {
-            } catch (_: IOException) {
-            }
-        }
-        return resolver.openInputStream(uri) ?: throw IOException("Can't open the photo")
-    }
+    private fun open(uri: Uri): InputStream = originals.first(uri, resolver::openInputStream) ?: throw IOException("Can't open the photo")
 
     // Buffered on purpose: given a plain file stream, ExifInterface reads the thumbnail later, after the file is closed.
     private fun exif(uri: Uri) = open(uri).use { ExifInterface(it.buffered()) }
@@ -65,19 +60,16 @@ class Processor(private val context: Context) {
         if (outWidth <= 0 || outHeight <= 0) throw NotSafe("This file isn’t a picture Careta can read.")
     }
 
-    fun facts(uri: Uri): Facts = bounds(uri).let { FactsReader.read(exif(uri), it.outWidth, it.outHeight, displayName(uri)) }
-
-    private fun displayName(uri: Uri) =
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: ""
+    fun facts(uri: Uri): Facts = bounds(uri).let { FactsReader.read(exif(uri), it.outWidth, it.outHeight, originals.name(uri)) }
 
     /**
      * [identity] null means remove everything. With [onlyCameraPhotos], pictures that never had camera data
      * (screenshots, downloads) are cleaned instead of disguised, because camera data on a screenshot looks fake.
      */
-    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now()): Output = try {
+    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now()): PhotoOutput = try {
         val size = bounds(uri)
         val exif = exif(uri)
-        val fallback = LocalDateTime.ofInstant(added(uri) ?: now, ZoneId.systemDefault())
+        val fallback = LocalDateTime.ofInstant(originals.added(uri) ?: now, ZoneId.systemDefault())
         val source = FactsReader.source(exif, size.outWidth, size.outHeight, key, fallback)
         if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(uri, source.orientation, size, key, seed)
         else disguise(uri, size, Faker.plan(source, identity, dates, seed, now), identity)
@@ -93,13 +85,7 @@ class Processor(private val context: Context) {
         throw NotSafe("The copy didn’t pass its check, so it was thrown away.", e)
     }
 
-    private fun added(uri: Uri): Instant? = runCatching {
-        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_ADDED), null, null, null)?.use {
-            if (it.moveToFirst()) it.getLong(0).takeIf { s -> s > 0 }?.let(Instant::ofEpochSecond) else null
-        }
-    }.getOrNull()
-
-    private fun disguise(uri: Uri, size: BitmapFactory.Options, fake: Fake, identity: Identity): Output {
+    private fun disguise(uri: Uri, size: BitmapFactory.Options, fake: Fake, identity: Identity): PhotoOutput {
         val picture = fill(decode(uri, size, max(fake.width, fake.height)), fake.width, fake.height)
         val small = 512.0 / max(fake.width, fake.height)
         val thumb = if (small < 1) fill(picture, (fake.width * small).toInt(), (fake.height * small).toInt(), keep = true) else null
@@ -107,18 +93,18 @@ class Processor(private val context: Context) {
         val bytes = Jpeg.rebuild(jpeg(picture, 95), fake.exif(thumbnail))
         picture.recycle(); thumb?.recycle()
         checkDisguise(bytes, fake, identity)
-        return Output(bytes, fake.name, "image/jpeg", identity, fake.taken)
+        return PhotoOutput(bytes, fake.name, "image/jpeg", identity, fake.taken)
     }
 
-    private fun remove(uri: Uri, orientation: Int, size: BitmapFactory.Options, key: Long, seed: Long): Output {
+    private fun remove(uri: Uri, orientation: Int, size: BitmapFactory.Options, key: Long, seed: Long): PhotoOutput {
         val upright = turn(decode(uri, size, MAX_SIDE), orientation)
         val png = size.outMimeType == "image/png"
         val bytes = if (png) ByteArrayOutputStream().also { upright.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         else Jpeg.rebuild(jpeg(upright, 95), null)
         upright.recycle()
         checkClean(bytes, png)
-        val number = 1 + Math.floorMod(app.careta.core.mix(seed, key, 99), 999_999)
-        return Output(bytes, "image_%06d.%s".format(Locale.ROOT, number, if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg", null, null)
+        val number = originals.number(seed, key)
+        return PhotoOutput(bytes, "image_%06d.%s".format(Locale.ROOT, number, if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg", null, null)
     }
 
     /** Decodes to plain sRGB, already close to the wanted size, so large photos don't exhaust memory. */
