@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.bat eol=crlf
+*.pdf binary
+*.ttf binary
+*.mp4 binary
+*.mov binary
