@@ -257,7 +257,7 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
 @Composable
 private fun LeakRow(l: Leak) {
     Row(Modifier.padding(vertical = 13.dp), Arrangement.spacedBy(14.dp)) {
-        Icon(when (l.kind) { LeakKind.PLACE -> Glyph.PIN; LeakKind.TIME -> Glyph.CLOCK; LeakKind.PHONE -> Glyph.PHONE; LeakKind.THUMBNAIL -> Glyph.CROP; LeakKind.NAME, LeakKind.EDITS -> Glyph.PEN; LeakKind.SEEN -> Glyph.EYE }, 26.dp, Danger)
+        Icon(when (l.kind) { LeakKind.PLACE -> Glyph.PIN; LeakKind.TIME -> Glyph.CLOCK; LeakKind.PHONE -> Glyph.PHONE; LeakKind.THUMBNAIL -> Glyph.CROP; LeakKind.FILM -> Glyph.PLAY; LeakKind.NAME, LeakKind.EDITS -> Glyph.PEN; LeakKind.SEEN -> Glyph.EYE }, 26.dp, Danger)
         Column {
             Text(l.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(l.detail, fontSize = 15.sp, lineHeight = 20.sp, color = Muted)

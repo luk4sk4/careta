@@ -6,12 +6,12 @@ import java.io.ByteArrayOutputStream
 object Jpeg {
     class Segment(val marker: Int, val start: Int, val end: Int)
 
-    /** Every segment up to the end-of-image marker. Compressed picture data is part of the scan segment before it. */
-    fun segments(b: ByteArray): List<Segment> {
+    /** Every segment of the picture that starts at [from], up to the end-of-image marker. Compressed picture data is part of the scan segment before it. */
+    fun segments(b: ByteArray, from: Int = 0): List<Segment> {
         fun at(i: Int) = if (i < b.size) b[i].toInt() and 0xFF else throw IllegalArgumentException("The JPEG ends too early")
-        require(at(0) == 0xFF && at(1) == 0xD8) { "Not a JPEG" }
+        require(at(from) == 0xFF && at(from + 1) == 0xD8) { "Not a JPEG" }
         val found = mutableListOf<Segment>()
-        var i = 2
+        var i = from + 2
         while (true) {
             require(at(i) == 0xFF) { "Broken JPEG" }
             val marker = at(i + 1)

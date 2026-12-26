@@ -23,6 +23,7 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "1.3"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
@@ -41,6 +42,8 @@ android {
     }
     buildFeatures { compose = true }
     packaging { resources.excludes += listOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "org/bouncycastle/pqc/**", "org/bouncycastle/x509/**.properties") }
+    // Photos only a real Android can open, such as HEIC. See tools/fetch_special.py.
+    sourceSets["androidTest"].assets.srcDirs("src/test/resources/heic", "../pruebas/especiales")
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
@@ -76,4 +79,6 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.52.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.52.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

@@ -17,6 +17,7 @@ import app.careta.core.Fake
 import app.careta.core.Faker
 import app.careta.core.Generator
 import app.careta.core.Geo
+import app.careta.core.Hidden
 import app.careta.core.Identity
 import app.careta.core.Jpeg
 import app.careta.core.JpegStyle
@@ -54,18 +55,24 @@ class Processor(context: Context) {
     private val resolver = context.contentResolver
     private val originals = Originals(context)
 
-    private fun open(uri: Uri): InputStream = originals.first(uri, resolver::openInputStream) ?: throw IOException("Can't open the photo")
+    /** A photo read into memory once, so everything after that looks at the same bytes. */
+    private class Photo(val bytes: ByteArray) {
+        val hidden = Hidden.read(bytes)
+        // Android's reader misses the metadata and the turn of some HEIC photos, so there it only gets the block Careta found.
+        val exif = hidden.exif?.let { ExifInterface(ByteArrayInputStream("Exif\u0000\u0000".toByteArray() + it.ifEmpty()), ExifInterface.STREAM_TYPE_EXIF_DATA_ONLY) } ?: ExifInterface(ByteArrayInputStream(bytes))
+        val orientation = hidden.orientation ?: exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1).takeIf { it in 1..8 } ?: 1
+        val size = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, this)
+            if (outWidth <= 0 || outHeight <= 0) throw NotSafe(tr("This file isn’t a picture Careta can read."))
+        }
 
-    // Buffered on purpose: given a plain file stream, ExifInterface reads the thumbnail later, after the file is closed.
-    private fun exif(uri: Uri) = open(uri).use { ExifInterface(it.buffered()) }
-
-    private fun bounds(uri: Uri): BitmapFactory.Options = BitmapFactory.Options().apply {
-        inJustDecodeBounds = true
-        open(uri).use { BitmapFactory.decodeStream(it, null, this) }
-        if (outWidth <= 0 || outHeight <= 0) throw NotSafe(tr("This file isn’t a picture Careta can read."))
+        private fun ByteArray.ifEmpty() = if (isEmpty()) byteArrayOf(0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0) else this
     }
 
-    fun facts(uri: Uri): Facts = bounds(uri).let { FactsReader.read(exif(uri), it.outWidth, it.outHeight, originals.name(uri)) }
+    private fun open(uri: Uri) = Photo((originals.first(uri, resolver::openInputStream) ?: throw IOException("Can't open the photo")).use(InputStream::readBytes))
+
+    fun facts(uri: Uri): Facts = open(uri).let { FactsReader.read(it.exif, it.hidden, it.size.outWidth, it.size.outHeight, originals.name(uri), ZoneId.systemDefault()) }
 
     /**
      * [identity] null means remove everything. With [onlyCameraPhotos], pictures that never had camera data
@@ -73,12 +80,11 @@ class Processor(context: Context) {
      * [covers] are painted over before anything else, so what was there never reaches the copy or its thumbnail.
      */
     fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now(), covers: Covers = Covers.NONE): PhotoOutput = try {
-        val size = bounds(uri)
-        val exif = exif(uri)
+        val photo = open(uri)
         val fallback = LocalDateTime.ofInstant(originals.added(uri) ?: now, ZoneId.systemDefault())
-        val source = FactsReader.source(exif, size.outWidth, size.outHeight, key, fallback)
-        if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(uri, source.orientation, size, key, seed, covers)
-        else disguise(uri, size, Faker.plan(source, identity, dates, seed, now), identity, source.orientation, covers)
+        val source = FactsReader.source(photo.exif, photo.orientation, photo.size.outWidth, photo.size.outHeight, key, fallback)
+        if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(photo, key, seed, covers)
+        else disguise(photo, Faker.plan(source, identity, dates, seed, now), identity, covers)
     } catch (e: NotSafe) {
         throw e
     } catch (e: OutOfMemoryError) {
@@ -92,11 +98,11 @@ class Processor(context: Context) {
     }
 
     /** The photo the right way up, with its long side between [long] and twice that. */
-    fun upright(uri: Uri, long: Int): Bitmap = turn(decode(uri, bounds(uri), long), exif(uri).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1))
+    fun upright(uri: Uri, long: Int): Bitmap = open(uri).let { turn(decode(it, long), it.orientation) }
 
-    private fun disguise(uri: Uri, size: BitmapFactory.Options, fake: Fake, identity: Identity, orientation: Int, covers: Covers): PhotoOutput {
-        val decoded = covers.paint(decode(uri, size, max(fake.width, fake.height)), orientation)
-        val picture = fill(if (fake.upright) turn(decoded, orientation) else decoded, fake.width, fake.height)
+    private fun disguise(photo: Photo, fake: Fake, identity: Identity, covers: Covers): PhotoOutput {
+        val decoded = covers.paint(decode(photo, max(fake.width, fake.height)), photo.orientation)
+        val picture = fill(if (fake.upright) turn(decoded, photo.orientation) else decoded, fake.width, fake.height)
         val (tw, th) = Camera.small(fake.phone, fake.width, fake.height)
         val thumb = if (tw < fake.width) fill(picture, tw, th, keep = true) else null
         val google = fake.phone.names == NameStyle.PIXEL
@@ -108,9 +114,9 @@ class Processor(context: Context) {
         return PhotoOutput(bytes, fake.name, "image/jpeg", identity, fake.taken)
     }
 
-    private fun remove(uri: Uri, orientation: Int, size: BitmapFactory.Options, key: Long, seed: Long, covers: Covers): PhotoOutput {
-        val upright = turn(covers.paint(decode(uri, size, MAX_SIDE), orientation), orientation)
-        val png = size.outMimeType == "image/png"
+    private fun remove(photo: Photo, key: Long, seed: Long, covers: Covers): PhotoOutput {
+        val upright = turn(covers.paint(decode(photo, MAX_SIDE), photo.orientation), photo.orientation)
+        val png = photo.size.outMimeType == "image/png"
         val bytes = if (png) ByteArrayOutputStream().also { upright.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         else Jpeg.rebuild(jpeg(upright, 95), null)
         upright.recycle()
@@ -120,15 +126,15 @@ class Processor(context: Context) {
     }
 
     /** Decodes to plain sRGB, already close to the wanted size, so large photos don't exhaust memory. */
-    private fun decode(uri: Uri, size: BitmapFactory.Options, longSide: Int): Bitmap {
+    private fun decode(photo: Photo, longSide: Int): Bitmap {
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
             inSampleSize = 1
             inMutable = true
-            while (max(size.outWidth, size.outHeight) / (inSampleSize * 2) >= longSide) inSampleSize *= 2
+            while (max(photo.size.outWidth, photo.size.outHeight) / (inSampleSize * 2) >= longSide) inSampleSize *= 2
         }
-        return open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: throw NotSafe(tr("This file isn’t a picture Careta can read."))
+        return BitmapFactory.decodeByteArray(photo.bytes, 0, photo.bytes.size, options) ?: throw NotSafe(tr("This file isn’t a picture Careta can read."))
     }
 
     /** Scales to cover the target and trims the sliver that doesn't fit. */

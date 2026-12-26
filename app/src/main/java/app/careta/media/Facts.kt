@@ -1,9 +1,11 @@
 package app.careta.media
 
+import app.careta.core.language
 import app.careta.core.spoken
 import app.careta.core.tr
 import androidx.exifinterface.media.ExifInterface
 import app.careta.core.Clip
+import app.careta.core.Hidden
 import app.careta.core.Source
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -12,7 +14,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class LeakKind { PLACE, TIME, PHONE, THUMBNAIL, NAME, EDITS, SEEN }
+enum class LeakKind { PLACE, TIME, PHONE, THUMBNAIL, FILM, NAME, EDITS, SEEN }
 data class Leak(val kind: LeakKind, val title: String, val detail: String)
 
 /** What the metadata of a photo or video says, in the form the screens show it. */
@@ -34,11 +36,11 @@ object FactsReader {
     fun coordinates(e: ExifInterface): Pair<Double, Double>? =
         e.latLong?.takeIf { it[0] != 0.0 || it[1] != 0.0 }?.let { it[0] to it[1] }
 
-    fun source(e: ExifInterface, width: Int, height: Int, key: Long, fallback: LocalDateTime): Source {
+    fun source(e: ExifInterface, orientation: Int, width: Int, height: Int, key: Long, fallback: LocalDateTime): Source {
         val at = coordinates(e)
         return Source(
             width, height,
-            e.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1).takeIf { it in 1..8 } ?: 1,
+            orientation,
             taken(e) ?: fallback,
             !e.getAttribute(ExifInterface.TAG_MAKE).isNullOrBlank() || !e.getAttribute(ExifInterface.TAG_MODEL).isNullOrBlank(),
             at?.first, at?.second,
@@ -48,13 +50,14 @@ object FactsReader {
         )
     }
 
-    fun read(e: ExifInterface, width: Int, height: Int, name: String): Facts {
+    /** [home] turns times in UTC into the person's. */
+    fun read(e: ExifInterface, hidden: Hidden, width: Int, height: Int, name: String, home: ZoneId): Facts {
         fun text(tag: String) = e.getAttribute(tag)?.trim()?.takeIf { it.isNotEmpty() }
         val model = text(ExifInterface.TAG_MODEL)
         val phone = listOfNotNull(text(ExifInterface.TAG_MAKE)?.replaceFirstChar(Char::uppercase)?.takeIf { model?.startsWith(it, true) != true }, model)
             .joinToString(" ").ifEmpty { null }
         val at = coordinates(e)
-        val taken = taken(e)
+        val taken = taken(e) ?: hidden.made?.let { LocalDateTime.ofInstant(it, home) }
         val f = e.getAttributeDouble(ExifInterface.TAG_F_NUMBER, 0.0)
         val mm = e.getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
         val lens = listOfNotNull(if (mm > 0) "$mm mm" else null, if (f > 0) "f/${"%.2f".format(Locale.ROOT, f).trimEnd('0').trimEnd('.')}" else null)
@@ -62,14 +65,20 @@ object FactsReader {
 
         val leaks = buildList {
             if (at != null) add(Leak(LeakKind.PLACE, tr("Where you were"), tr("%.5f, %.5f. That’s usually exact to a few metres.").format(Locale.ROOT, at.first, at.second)))
+            else if (hidden.country != null) add(Leak(LeakKind.PLACE, tr("Which country you were in"), tr("The phone noted the country of your mobile network: {0}. It does that even with location turned off.", Locale("", hidden.country).getDisplayCountry(language))))
             if (taken != null) add(Leak(LeakKind.TIME, tr("When you were there"), taken.format(shown)))
+            hidden.film?.let { v ->
+                val long = "%.1f".format(Locale.ROOT, v.seconds)
+                add(Leak(LeakKind.FILM, tr("A hidden video"), if (v.sound) tr("{0} seconds of video with sound are inside, from around the moment you took it. What people said may be in there.", long) else tr("{0} seconds of video are inside, from around the moment you took it.", long)))
+            }
+            if (hidden.other) add(Leak(LeakKind.THUMBNAIL, tr("Another whole photo"), tr("There’s a second picture inside, usually the one from before the background was blurred or the photo was edited")))
             if (phone != null) add(Leak(LeakKind.PHONE, tr("Which phone you own"), phone + (text(ExifInterface.TAG_SOFTWARE)?.let { tr(", with software {0}", it) } ?: "")))
             val owner = listOfNotNull(text(ExifInterface.TAG_ARTIST), text(ExifInterface.TAG_COPYRIGHT), text(ExifInterface.TAG_CAMERA_OWNER_NAME)).distinct()
             if (owner.isNotEmpty()) add(Leak(LeakKind.NAME, tr("Who took it"), owner.joinToString(", ")))
             val serial = listOfNotNull(text(ExifInterface.TAG_BODY_SERIAL_NUMBER), text(ExifInterface.TAG_LENS_SERIAL_NUMBER), text(ExifInterface.TAG_IMAGE_UNIQUE_ID))
             if (serial.isNotEmpty()) add(Leak(LeakKind.PHONE, tr("A number that links your photos"), serial.first()))
             if (e.hasThumbnail()) add(thumbnailLeak(e, width, height))
-            if (e.getAttributeBytes(ExifInterface.TAG_XMP)?.isNotEmpty() == true) add(Leak(LeakKind.EDITS, tr("How it was edited"), tr("It holds extra notes written by your camera or an editing app")))
+            if (hidden.notes || e.getAttributeBytes(ExifInterface.TAG_XMP)?.isNotEmpty() == true) add(Leak(LeakKind.EDITS, tr("How it was edited"), tr("It holds extra notes written by your camera or an editing app")))
         }
         return Facts(phone, at?.first, at?.second, taken, lens, width, height, name, e.hasThumbnail(), leaks)
     }
