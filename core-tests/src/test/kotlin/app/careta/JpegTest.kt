@@ -28,8 +28,9 @@ class JpegTest {
     }
 
     @Test fun `every size and layout reads back as the same picture`() {
-        for ((w, h) in listOf(640 to 480, 641 to 479, 16 to 16, 17 to 9, 1 to 1, 333 to 1000)) for (tall in listOf(true, false)) for (order in listOf("QQFHHHH", "hqF", "qFh")) {
-            val px = scene(w, h); val bytes = write(JpegStyle.quality(95, tall, order), w, h, px)
+        for ((w, h) in listOf(640 to 480, 641 to 479, 16 to 16, 17 to 9, 1 to 1, 333 to 1000)) for (tall in listOf(true, false)) for (order in listOf("QQFHHHH", "hqF", "qFh", "FqhR", "QQFHHHHR")) {
+            val restart = if ('R' !in order) 0 else if (order.length > 5) 7 else JpegStyle.QUARTER
+            val px = scene(w, h); val bytes = write(JpegStyle.quality(95, tall, order.replace("R", "")).copy(order = order, restart = restart), w, h, px)
             val back = ImageIO.read(ByteArrayInputStream(bytes))
             assertEquals(w to h, back.width to back.height)
             // Colour is kept at a quarter of the size, so the checkerboard's edges are what's lost.

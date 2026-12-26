@@ -26,8 +26,13 @@ object Jpeg {
 
     private fun isMetadata(marker: Int) = marker in 0xE0..0xEF || marker == 0xFE
 
-    /** The picture alone, plus [exif] when given. */
-    fun rebuild(jpeg: ByteArray, exif: ByteArray?): ByteArray {
+    /** The short mark Google's phones put after the metadata. It only says that this is a JPEG, 1 by 1. */
+    private val JFIF = byteArrayOf(0xFF.toByte(), 0xE0.toByte(), 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 2, 0, 0, 1, 0, 1, 0, 0)
+    /** Whether every metadata block but the first one is that mark, byte for byte. */
+    fun onlyMarksAfterFirst(jpeg: ByteArray) = segments(jpeg).filter { isMetadata(it.marker) }.drop(1).all { jpeg.copyOfRange(it.start, it.end).contentEquals(JFIF) }
+
+    /** The picture alone, plus [exif] when given, and the usual mark with [jfif]. */
+    fun rebuild(jpeg: ByteArray, exif: ByteArray?, jfif: Boolean = false): ByteArray {
         val out = ByteArrayOutputStream(jpeg.size + (exif?.size ?: 0) + 32)
         out.write(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
         if (exif != null) {
@@ -37,6 +42,7 @@ object Jpeg {
             out.write(byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (length shr 8).toByte(), length.toByte()))
             out.write(body)
         }
+        if (jfif) out.write(JFIF)
         for (s in segments(jpeg)) if (!isMetadata(s.marker)) out.write(jpeg, s.start, s.end - s.start)
         return out.toByteArray()
     }

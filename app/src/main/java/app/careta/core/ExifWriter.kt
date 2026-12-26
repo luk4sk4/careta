@@ -17,10 +17,11 @@ class Tag(val id: Int, val type: Int, val count: Int, val data: ByteArray) {
         fun signed(id: Int, n: Long, d: Long) = Tag(id, 10, 1, le(n, 4) + le(d, 4))
         fun decimal(id: Int, v: Double, scale: Long = 100) = rational(id, (v * scale).roundToLong() to scale)
 
-        fun degrees(id: Int, value: Double): Tag {
-            val total = (abs(value) * 3600 * 10_000).roundToLong()
-            val perMinute = 60L * 10_000
-            return rational(id, total / (perMinute * 60) to 1L, total / perMinute % 60 to 1L, total % perMinute to 10_000L)
+        /** Whole degrees and minutes, and seconds in parts of [scale]. */
+        fun degrees(id: Int, value: Double, scale: Long): Tag {
+            val total = (abs(value) * 3600 * scale).roundToLong()
+            val perMinute = 60L * scale
+            return rational(id, total / (perMinute * 60) to 1L, total / perMinute % 60 to 1L, total % perMinute to scale)
         }
 
         internal fun le(v: Long, size: Int) = ByteArray(size) { (v ushr (8 * it)).toByte() }
@@ -31,25 +32,30 @@ class Tag(val id: Int, val type: Int, val count: Int, val data: ByteArray) {
 object ExifWriter {
     private const val EXIF_POINTER = 0x8769
     private const val GPS_POINTER = 0x8825
+    private const val INTEROP_POINTER = 0xA005
 
-    fun tiff(main: List<Tag>, exif: List<Tag>, gps: List<Tag>, thumbnail: ByteArray?): ByteArray {
+    /** [interop] says which rules the file follows, for phones that write it, and [about] adds to what is said of the [thumbnail]. */
+    fun tiff(main: List<Tag>, exif: List<Tag>, gps: List<Tag>, thumbnail: ByteArray?, interop: List<Tag> = emptyList(), about: List<Tag> = emptyList()): ByteArray {
         fun size(tags: List<Tag>) = 2 + tags.size * 12 + 4 + tags.sumOf { if (it.data.size > 4) even(it.data.size) else 0 }
         val pointers = listOf(Tag.long(EXIF_POINTER, 0)) + if (gps.isEmpty()) emptyList() else listOf(Tag.long(GPS_POINTER, 0))
         val exifAt = 8 + size(main + pointers)
-        val gpsAt = exifAt + size(exif)
+        val interopAt = exifAt + size(exif) + if (interop.isEmpty()) 0 else 12
+        val inner = if (interop.isEmpty()) exif else exif + Tag.long(INTEROP_POINTER, interopAt)
+        val gpsAt = interopAt + if (interop.isEmpty()) 0 else size(interop)
         val thumbIfdAt = gpsAt + if (gps.isEmpty()) 0 else size(gps)
         val first = main + pointers.map { Tag.long(it.id, if (it.id == EXIF_POINTER) exifAt else gpsAt) }
 
         val out = ByteArrayOutputStream()
         out.write(byteArrayOf(0x49, 0x49, 0x2A, 0, 8, 0, 0, 0))
         ifd(out, first, 8, if (thumbnail == null) 0 else thumbIfdAt)
-        ifd(out, exif, exifAt, 0)
+        ifd(out, inner, exifAt, 0)
+        if (interop.isNotEmpty()) ifd(out, interop, interopAt, 0)
         if (gps.isNotEmpty()) ifd(out, gps, gpsAt, 0)
         if (thumbnail != null) {
             fun tags(at: Int) = listOf(
                 Tag.short(0x0103, 6), Tag.rational(0x011A, 72L to 1L), Tag.rational(0x011B, 72L to 1L),
                 Tag.short(0x0128, 2), Tag.long(0x0201, at), Tag.long(0x0202, thumbnail.size),
-            )
+            ) + about
             ifd(out, tags(thumbIfdAt + size(tags(0))), thumbIfdAt, 0)
             out.write(thumbnail)
         }

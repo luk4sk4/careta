@@ -43,7 +43,7 @@ fun nastyPhoto(w: Int = 4080, h: Int = 3072, orientation: Int = 6, stamp: String
             Tag.rational(0x829A, 1L to 250L), Tag.short(0x8827, 64), Tag.ascii(0x9003, stamp), Tag.undefined(0x927C, "MAKERNOTE-SECRET".toByteArray()),
             Tag.ascii(0xA431, "SERIAL-9931"), Tag.decimal(0x829D, 1.85), Tag.short(0xA405, 25),
         ),
-        listOf(Tag.ascii(1, "N"), Tag.degrees(2, REAL_LAT), Tag.ascii(3, "W"), Tag.degrees(4, -REAL_LON)), thumb,
+        listOf(Tag.ascii(1, "N"), Tag.degrees(2, REAL_LAT, 10_000), Tag.ascii(3, "W"), Tag.degrees(4, -REAL_LON, 10_000)), thumb,
     )
     fun segment(marker: Int, body: ByteArray) = byteArrayOf(-1, marker.toByte(), ((body.size + 2) shr 8).toByte(), (body.size + 2).toByte()) + body
     val withExif = Jpeg.rebuild(scene(w, h).jpeg(), tiff)

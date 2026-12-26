@@ -42,7 +42,7 @@ object FactsReader {
             at?.first, at?.second,
             e.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 },
             e.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 },
-            key,
+            key, e.getAttribute(ExifInterface.TAG_MODEL)?.trim(),
         )
     }
 

@@ -63,15 +63,17 @@ class PhotoTest {
             File(out, "${who.slot}-${who.phoneKey}.jpg").writeBytes(o.bytes)
             assertNoSecrets(o.bytes, who); assertFalse(o.name.contains("133207"))
             val e = ExifInterface(ByteArrayInputStream(o.bytes))
-            assertEquals(who.phone.model, e.getAttribute("Model"))
-            assertEquals(6, e.getAttributeInt("Orientation", 0))
-            assertEquals(who.phone.width, e.getAttributeInt("PixelXDimension", 0))
+            assertEquals(who.phone.written, e.getAttribute("Model"))
+            // The photo was taken upright. Samsung notes the turn; the others turn the picture.
+            val (w, h) = if (who.phone.turns) who.phone.height to who.phone.width else who.phone.width to who.phone.height
+            assertEquals(if (who.phone.turns) 1 else 6, e.getAttributeInt("Orientation", 0))
+            assertEquals(w, e.getAttributeInt("PixelXDimension", 0))
             assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
             assertTrue(e.hasThumbnail()); assertNotNull(e.thumbnailBitmap)
             val taken = FactsReader.taken(e)!!
             assertTrue(taken.isBefore(LocalDateTime.of(2026, 12, 24, 14, 32)) && taken.isAfter(LocalDateTime.of(2026, 12, 24, 13, 50)))
             val b = android.graphics.BitmapFactory.decodeByteArray(o.bytes, 0, o.bytes.size)
-            assertEquals(who.phone.width to who.phone.height, b.width to b.height)
+            assertEquals(w to h, b.width to b.height)
         }
     }
 
@@ -217,6 +219,6 @@ class PhotoTest {
         val bytes = File(app.cacheDir, "share").walk().single { it.isFile }.readBytes()
         assertNoSecrets(bytes, who)
         val e = ExifInterface(ByteArrayInputStream(bytes))
-        assertEquals(who.phone.model, e.getAttribute("Model")); assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
+        assertEquals(who.phone.written, e.getAttribute("Model")); assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
     }
 }

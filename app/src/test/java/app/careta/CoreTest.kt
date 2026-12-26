@@ -78,7 +78,8 @@ class CoreTest {
         assertEquals(4000 to 2250, Faker.size(4080, 2296, s23))
         assertEquals(4000 to 3000, Faker.size(8160, 6120, s23))
         assertEquals(1600 to 1200, Faker.size(1600, 1200, s23))
-        assertEquals(4000 to 4000, Faker.size(5000, 5000, s23))
+        assertEquals("No phone saves a square larger than its own photos", 3000 to 3000, Faker.size(5000, 5000, s23))
+        assertEquals(4032 to 2268, Faker.size(4080, 2296, Catalog.phone("p8")))
         assertEquals(1000 to 200, Faker.size(1000, 200, s23))
     }
 

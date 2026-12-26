@@ -10,7 +10,6 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -25,10 +24,17 @@ data class Source(
     val width: Int, val height: Int, val orientation: Int, val taken: LocalDateTime,
     val fromCamera: Boolean, val lat: Double?, val lon: Double?,
     val exposure: Double?, val iso: Int?, val key: Long,
+    /** Only so the phone of an older photo isn't by chance the real one. */
+    val model: String? = null,
 )
 
 data class Fake(
-    val width: Int, val height: Int, val name: String, val lat: Double, val lon: Double,
+    val phone: Phone, val width: Int, val height: Int,
+    /** Turn the picture the right way up before saving it. */
+    val upright: Boolean,
+    /** Save it as the camera does, not as an app would. */
+    val whole: Boolean,
+    val name: String, val lat: Double, val lon: Double,
     val taken: Instant?, val exif: (thumbnail: ByteArray?) -> ByteArray,
 )
 
@@ -58,10 +64,12 @@ object Faker {
         val full = when {
             long * 1.25 < phone.width -> null // a small picture; enlarging it would look odd
             abs(ratio - 4 / 3.0) < 0.03 -> phone.width to phone.height
-            abs(ratio - 16 / 9.0) < 0.03 -> phone.width to phone.width * 9 / 16 / 2 * 2
+            abs(ratio - 16 / 9.0) < 0.03 -> phone.wide
             else -> null
         }
-        val (l, s) = full ?: min(long, phone.width).let { it to max(1, (it / ratio).roundToInt()) }
+        // Any other shape was cut from a whole photo, so it has to fit inside one.
+        val scale = min(1.0, min(phone.width / long.toDouble(), phone.height / short.toDouble()))
+        val (l, s) = full ?: (max(1, (long * scale).roundToInt()) to max(1, (short * scale).roundToInt()))
         return if (width >= height) l to s else s to l
     }
 
@@ -94,71 +102,36 @@ object Faker {
         val length = Duration.ofMillis((clip.seconds * 1000).roundToLong()).plusSeconds(2)
         val ended = clip.made?.let { LocalDateTime.ofInstant(it, home) } ?: fallback
         val (wall, moment, lat, lon, random) = story(key, ended.minus(length), clip.lat, clip.lon, id, dates, seed, now.minus(length))
-        val dated = dates != DateMode.REMOVE
+        val (phone, dated) = tellable(id, wall, dates, null)
         val made = if (dated) moment.toInstant().plus(length) else null
         val offset = if (dated) moment.offset.id.let { if (it == "Z") "+0000" else it.replace(":", "") } else null
-        return FakeFilm(name(id.phone.names, wall, moment.toInstant(), dated, random, video = true), made, Label(made, lat, lon, id.phone, offset))
+        return FakeFilm(name(phone.names, wall, moment.toInstant(), dated, random, video = true), made, Label(made, lat, lon, phone, offset))
+    }
+
+    /** The phone that took this and whether its date can be told. Nobody has a photo that is older than the camera. */
+    private fun tellable(id: Identity, wall: LocalDateTime, dates: DateMode, real: String?): Pair<Phone, Boolean> {
+        val day = wall.toLocalDate().toString()
+        if (dates == DateMode.REMOVE || day >= id.phone.since) return id.phone to (dates != DateMode.REMOVE)
+        return if (day >= Catalog.before.since && real != Catalog.before.model) Catalog.before to true else id.phone to false
     }
 
     fun plan(source: Source, id: Identity, dates: DateMode, seed: Long, now: Instant): Fake {
-        val phone = id.phone
-        val (w, h) = size(source.width, source.height, phone)
         val (wall, moment, lat, lon, random) = story(source.key, source.taken, source.lat, source.lon, id, dates, seed, now)
-        val dated = dates != DateMode.REMOVE
-
-        return Fake(w, h, name(phone.names, wall, moment.toInstant(), dated, random, video = false), lat, lon, if (dated) moment.toInstant() else null) { thumbnail ->
-            val stamp = wall.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT))
-            val offset = moment.offset.id.let { if (it == "Z") "+00:00" else it }
-            val milli = "%03d".format(Locale.ROOT, wall.nano / 1_000_000)
-            val exposure = (source.exposure ?: if (wall.hour in 8..18) 1 / 120.0 else 1 / 30.0).coerceIn(1 / 16000.0, 30.0)
-            val iso = source.iso ?: if (wall.hour in 8..18) 50 else 800
-            val apex = 2 * ln(phone.fNumber) / ln(2.0)
-
-            val samsung = phone.names == NameStyle.SAMSUNG
-
-            val main = buildList {
-                if (samsung) { add(Tag.long(0x0100, w)); add(Tag.long(0x0101, h)) } // Samsung repeats the size here; others don't
-                add(Tag.ascii(0x010F, phone.make)); add(Tag.ascii(0x0110, phone.model))
-                add(Tag.short(0x0112, source.orientation))
-                add(Tag.rational(0x011A, 72L to 1L)); add(Tag.rational(0x011B, 72L to 1L)); add(Tag.short(0x0128, 2))
-                id.editor.software?.let { add(Tag.ascii(0x0131, it)) }
-                if (dated) add(Tag.ascii(0x0132, stamp))
-                if (id.author.isNotBlank()) add(Tag.ascii(0x013B, plain(id.author)))
-                add(Tag.short(0x0213, 1))
-            }
-            val exif = buildList {
-                add(if (exposure < 1) Tag.rational(0x829A, 1L to (1 / exposure).roundToLong()) else Tag.decimal(0x829A, exposure, 10))
-                add(Tag.decimal(0x829D, phone.fNumber))
-                add(Tag.short(0x8822, 2)); add(Tag.short(0x8827, iso.coerceIn(1, 65535)))
-                add(Tag.undefined(0x9000, (if (samsung) "0220" else "0232").toByteArray()))
-                if (dated) {
-                    add(Tag.ascii(0x9003, stamp)); add(Tag.ascii(0x9004, stamp))
-                    add(Tag.ascii(0x9010, offset)); add(Tag.ascii(0x9011, offset)); add(Tag.ascii(0x9012, offset))
-                    add(Tag.ascii(0x9290, milli)); add(Tag.ascii(0x9291, milli)); add(Tag.ascii(0x9292, milli))
-                }
-                add(Tag.undefined(0x9101, byteArrayOf(1, 2, 3, 0)))
-                add(Tag.signed(0x9201, (-ln(exposure) / ln(2.0) * 100).roundToLong(), 100))
-                add(Tag.decimal(0x9202, apex)); add(Tag.decimal(0x9205, apex))
-                add(Tag.short(0x9207, 2)); add(Tag.short(0x9209, 0))
-                add(Tag.decimal(0x920A, phone.focal))
-                add(Tag.undefined(0xA000, "0100".toByteArray())); add(Tag.short(0xA001, 1))
-                add(Tag.long(0xA002, w)); add(Tag.long(0xA003, h))
-                add(Tag.short(0xA402, 0)); add(Tag.short(0xA403, 0))
-                add(Tag.short(0xA405, phone.focal35)); add(Tag.short(0xA406, 0))
-            }
-            val utc = moment.withZoneSameInstant(ZoneOffset.UTC)
-            val gps = buildList {
-                add(Tag.bytes(0, 2, 2, 0, 0))
-                add(Tag.ascii(1, if (lat >= 0) "N" else "S")); add(Tag.degrees(2, lat))
-                add(Tag.ascii(3, if (lon >= 0) "E" else "W")); add(Tag.degrees(4, lon))
-                add(Tag.bytes(5, 0)); add(Tag.decimal(6, id.city.altitude + Random(source.key).nextDouble() * 12))
-                if (dated) {
-                    add(Tag.rational(7, utc.hour.toLong() to 1L, utc.minute.toLong() to 1L, utc.second.toLong() to 1L))
-                    add(Tag.ascii(0x1D, utc.format(DateTimeFormatter.ofPattern("yyyy:MM:dd", Locale.ROOT))))
-                }
-            }
-            ExifWriter.tiff(main, exif, gps, thumbnail)
-        }
+        val (phone, dated) = tellable(id, wall, dates, source.model)
+        // No phone saves mirrored photos, and most turn the picture themselves instead of noting it.
+        val upright = phone.turns || source.orientation in listOf(2, 4, 5, 7)
+        val swap = upright && source.orientation >= 5
+        val (w, h) = size(if (swap) source.height else source.width, if (swap) source.width else source.height, phone)
+        val shot = Shot(
+            w, h, if (upright) 1 else source.orientation, wall, moment, dated, lat, lon, id.city.altitude + Random(source.key).nextDouble() * 12,
+            (source.exposure ?: if (wall.hour in 8..18) 1 / 120.0 else 1 / 30.0).coerceIn(1 / 16000.0, 30.0),
+            (source.iso ?: if (wall.hour in 8..18) 50 else 800).coerceIn(1, 65535), id.editor.software, plain(id.author), random,
+        )
+        val name = name(phone.names, wall, moment.toInstant(), dated, random, video = false)
+        // Only a whole photo straight from the camera has the camera's own layout. A smaller one was saved again by some app.
+        val long = max(w, h) to min(w, h)
+        val whole = id.editor.software == null && (long == phone.width to phone.height || long == phone.wide)
+        return Fake(phone, w, h, upright, whole, name, lat, lon, if (dated) moment.toInstant() else null) { Camera.exif(phone, shot, it) }
     }
 
     /** Old software reads this field as plain ASCII, so accents are dropped rather than garbled. */

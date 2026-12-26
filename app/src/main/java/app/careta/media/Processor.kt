@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import app.careta.core.Camera
 import app.careta.core.DateMode
 import app.careta.core.Fake
 import app.careta.core.Faker
@@ -17,6 +18,9 @@ import app.careta.core.Generator
 import app.careta.core.Geo
 import app.careta.core.Identity
 import app.careta.core.Jpeg
+import app.careta.core.JpegStyle
+import app.careta.core.JpegWriter
+import app.careta.core.NameStyle
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -90,11 +94,14 @@ class Processor(context: Context) {
     fun upright(uri: Uri, long: Int): Bitmap = turn(decode(uri, bounds(uri), long), exif(uri).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1))
 
     private fun disguise(uri: Uri, size: BitmapFactory.Options, fake: Fake, identity: Identity, orientation: Int, covers: Covers): PhotoOutput {
-        val picture = fill(covers.paint(decode(uri, size, max(fake.width, fake.height)), orientation), fake.width, fake.height)
-        val small = 512.0 / max(fake.width, fake.height)
-        val thumb = if (small < 1) fill(picture, (fake.width * small).toInt(), (fake.height * small).toInt(), keep = true) else null
-        val thumbnail = thumb?.let { t -> listOf(80, 55, 30).map { jpeg(t, it) }.firstOrNull { it.size < 50_000 } }?.let { Jpeg.rebuild(it, null) }
-        val bytes = Jpeg.rebuild(jpeg(picture, 95), fake.exif(thumbnail))
+        val decoded = covers.paint(decode(uri, size, max(fake.width, fake.height)), orientation)
+        val picture = fill(if (fake.upright) turn(decoded, orientation) else decoded, fake.width, fake.height)
+        val (tw, th) = Camera.small(fake.phone, fake.width, fake.height)
+        val thumb = if (tw < fake.width) fill(picture, tw, th, keep = true) else null
+        val google = fake.phone.names == NameStyle.PIXEL
+        // The metadata block can't hold more than 64 KB. Few small pictures come near.
+        val thumbnail = thumb?.let { t -> sequenceOf(Camera.Layout.small(fake.phone), JpegStyle.quality(70), JpegStyle.quality(30)).map { Jpeg.rebuild(jpeg(t, it), null, google) }.firstOrNull { it.size < 64_000 } }
+        val bytes = Jpeg.rebuild(if (fake.whole) jpeg(picture, Camera.Layout.camera(fake.phone)) else jpeg(picture, 95), fake.exif(thumbnail), google)
         picture.recycle(); thumb?.recycle()
         checkDisguise(bytes, fake, identity)
         return PhotoOutput(bytes, fake.name, "image/jpeg", identity, fake.taken)
@@ -139,6 +146,8 @@ class Processor(context: Context) {
         return Bitmap.createBitmap(from, 0, 0, from.width, from.height, m, true).also { if (it !== from) from.recycle() }
     }
 
+    private fun jpeg(b: Bitmap, style: JpegStyle) = JpegWriter.write(style, b.width, b.height) { y, count, into -> b.getPixels(into, 0, b.width, 0, y, b.width, count) }
+
     private fun jpeg(b: Bitmap, quality: Int) = ByteArrayOutputStream().also {
         if (!b.compress(Bitmap.CompressFormat.JPEG, quality, it)) throw IOException("Can't write the copy")
     }.toByteArray()
@@ -159,10 +168,10 @@ class Processor(context: Context) {
         }
 
         fun checkDisguise(bytes: ByteArray, fake: Fake, id: Identity) {
-            require(Jpeg.metadataMarkers(bytes) == listOf(0xE1)) { "Unexpected metadata" }
+            require(Jpeg.metadataMarkers(bytes).firstOrNull() == 0xE1 && Jpeg.onlyMarksAfterFirst(bytes)) { "Unexpected metadata" }
             require(!Jpeg.hasTrailingData(bytes)) { "Data after the picture" }
             val e = ExifInterface(ByteArrayInputStream(bytes))
-            require(e.getAttribute(ExifInterface.TAG_MAKE) == id.phone.make && e.getAttribute(ExifInterface.TAG_MODEL) == id.phone.model) { "Wrong phone" }
+            require(e.getAttribute(ExifInterface.TAG_MAKE) == fake.phone.make && e.getAttribute(ExifInterface.TAG_MODEL) == fake.phone.written) { "Wrong phone" }
             val at = requireNotNull(e.latLong) { "No place" }
             require(Geo.metres(at[0], at[1], id.city.lat, id.city.lon) < Generator.AREA_METRES + 100) { "Wrong place" }
             require((FactsReader.taken(e) != null) == (fake.taken != null)) { "Wrong date" }

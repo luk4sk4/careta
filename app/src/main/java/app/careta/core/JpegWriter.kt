@@ -12,10 +12,15 @@ data class JpegStyle(
     val halfHeight: Boolean = true,
     /** Such as "QQFHHHH", with a capital letter per block. "qFh" puts all tables of a kind in one block. */
     val order: String = "QQFHHHH",
+    /** With an R in [order]: how many squares of the picture go between marks from which a decoder can pick up again, or [QUARTER]. */
+    val restart: Int = 0,
 ) {
-    init { require(luma.size == 64 && chroma.size == 64 && (luma + chroma).all { it in 1..255 }) }
+    init { require(restart > 0 == ('R' in order) || restart == QUARTER); require(luma.size == 64 && chroma.size == 64 && (luma + chroma).all { it in 1..255 }) }
 
     companion object {
+        /** Marks that split the picture in four, for phones that compress it with four cores. */
+        const val QUARTER = -4
+
         // The example tables of the JPEG standard (Annex K), which most encoders scale. Zigzag order.
         private val LUMA = listOf(
             16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40, 26, 24, 22, 22, 24, 49, 35, 37, 29, 40, 58, 51, 61, 60, 57, 51,
@@ -45,20 +50,23 @@ object JpegWriter {
         val perUnit = if (style.halfHeight) 6 else 4
         val q = arrayOf(natural(style.luma), natural(style.chroma))
 
+        val every = if (style.restart == JpegStyle.QUARTER) across * down / 4 + 1 else style.restart
+
         val out = Bits(max(1 shl 16, w * h / 3))
-        head(out, style, w, h)
+        head(out, style, w, h, every)
         // Several strips at a time: the arithmetic runs on every core and only the last step has to go in order.
         val batch = min(down, 16)
         val pixels = IntArray(w * unit * batch)
         val coefficients = ShortArray(across * perUnit * 64 * batch)
         val last = IntArray(3)
-        var strip = 0
+        var strip = 0; var done = 0
         while (strip < down) {
             val n = min(batch, down - strip)
             val y = strip * unit; val count = min(h - y, n * unit)
             rows(y, count, pixels)
             IntStream.range(0, n).parallel().forEach { i -> transform(pixels, i * unit, count, w, across, style.halfHeight, q, coefficients, i * across * perUnit * 64) }
             for (block in 0 until n * across * perUnit) {
+                if (every > 0 && block % perUnit == 0) { if (done > 0 && done % every == 0) { out.mark(done / every - 1); last.fill(0) }; done++ }
                 val part = (block % perUnit - (perUnit - 3)).coerceAtLeast(0)
                 last[part] = code(out, coefficients, block * 64, last[part], part > 0)
             }
@@ -68,7 +76,7 @@ object JpegWriter {
         return out.toByteArray()
     }
 
-    private fun head(out: Bits, s: JpegStyle, w: Int, h: Int) {
+    private fun head(out: Bits, s: JpegStyle, w: Int, h: Int, every: Int) {
         out.raw(0xFF, 0xD8)
         var quant = 0; var huff = 0
         fun block(marker: Int, body: ByteArray) { out.raw(0xFF, marker, body.size + 2 shr 8, body.size + 2 and 0xFF); body.forEach { out.raw(it.toInt()) } }
@@ -80,6 +88,7 @@ object JpegWriter {
             'H' -> block(0xC4, codes(huff++))
             'h' -> { block(0xC4, (0..3).map(::codes).reduce(ByteArray::plus)); huff = 4 }
             'F' -> block(0xC0, byteArrayOf(8, (h shr 8).toByte(), h.toByte(), (w shr 8).toByte(), w.toByte(), 3, 1, if (s.halfHeight) 0x22 else 0x21, 0, 2, 0x11, 1, 3, 0x11, 1))
+            'R' -> block(0xDD, byteArrayOf((every shr 8).toByte(), every.toByte()))
             else -> throw IllegalArgumentException("Unknown block $c")
         }
         check(quant == 2 && huff == 4) { "Missing tables" }
@@ -187,7 +196,9 @@ object JpegWriter {
             bits(c.code[symbol], c.size[symbol])
             if (size > 0) bits(if (v < 0) v + (1 shl size) - 1 else v, size)
         }
-        fun finish() { if (many > 0) bits((1 shl 8 - many) - 1, 8 - many); raw(0xFF, 0xD9) }
+        private fun fill() { if (many > 0) bits((1 shl 8 - many) - 1, 8 - many) }
+        fun mark(n: Int) { fill(); raw(0xFF, 0xD0 + n % 8) }
+        fun finish() { fill(); raw(0xFF, 0xD9) }
         fun toByteArray(): ByteArray = b.copyOf(n)
     }
 
