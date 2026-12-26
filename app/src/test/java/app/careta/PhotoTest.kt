@@ -58,7 +58,10 @@ class PhotoTest {
 
     @Test fun `every identity turns a nasty photo into a consistent fake`() {
         val id = media.add("PXL_20261224_133207.jpg", "DCIM/Camera/", nastyPhoto())
-        for (who in Generator.year(77, "Pixel 7")) {
+        // New identities don't get every phone, but older ones may have any.
+        val people = Generator.year(77, "Pixel 7").let { all -> all + Catalog.phones.map { all[0].copy(phoneKey = it.key) } }
+        out.listFiles { f -> f.name[0].isDigit() }!!.forEach(File::delete)
+        for (who in people) {
             val o = Processor(app).make(uri(id), id, who, DateMode.SHIFT, 77, now = now)
             File(out, "${who.slot}-${who.phoneKey}.jpg").writeBytes(o.bytes)
             assertNoSecrets(o.bytes, who); assertFalse(o.name.contains("133207"))
@@ -69,12 +72,21 @@ class PhotoTest {
             assertEquals(if (who.phone.turns) 1 else 6, e.getAttributeInt("Orientation", 0))
             assertEquals(w, e.getAttributeInt("PixelXDimension", 0))
             assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
-            assertTrue(e.hasThumbnail()); assertNotNull(e.thumbnailBitmap)
+            val small = who.phone.names != NameStyle.ONEPLUS
+            assertEquals(small, e.hasThumbnail()); assertEquals(small, e.thumbnailBitmap != null)
             val taken = FactsReader.taken(e)!!
             assertTrue(taken.isBefore(LocalDateTime.of(2026, 12, 24, 14, 32)) && taken.isAfter(LocalDateTime.of(2026, 12, 24, 13, 50)))
             val b = android.graphics.BitmapFactory.decodeByteArray(o.bytes, 0, o.bytes.size)
             assertEquals(w to h, b.width to b.height)
         }
+    }
+
+    @Test fun `an old photo is written the way Pixels did then`() {
+        val old = String(nastyPhoto(), Charsets.ISO_8859_1).replace("2026:12:24", "2023:05:20").toByteArray(Charsets.ISO_8859_1)
+        val id = media.add("PXL_20230520_133207.jpg", "DCIM/Camera/", old)
+        fun size(key: String) = Processor(app).make(uri(id), id, Generator.year(77)[0].copy(phoneKey = key), DateMode.SHIFT, 77, now = now)
+            .also { File(out, "2023-$key.jpg").writeBytes(it.bytes) }.let { ExifInterface(ByteArrayInputStream(it.bytes)).getAttributeInt("ImageWidth", 0) }
+        assertEquals(3072, size("p7"))
     }
 
     @Test fun `removing leaves nothing and turns the picture upright`() {

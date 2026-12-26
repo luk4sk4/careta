@@ -25,18 +25,34 @@ class Shot(
  * copy away as surely as a wrong one.
  */
 object Camera {
+    /** From October 2023 Google's camera leaves the size out and says which version the place is written in. */
+    private val PIXEL_CHANGE = LocalDate.of(2023, 10, 20)
+    private val qualcomm = listOf(
+        0x9000, 0x9202, 0xA301, 0x9204, 0x8822, 0xA001, 0x9205, 0xA003, 0x9203, 0x9003, 0xA000, 0x9291, 0xA403, 0xA005, 0xA402, 0x829A, 0x9010,
+        0x9209, 0x9290, 0x829D, 0xA002, 0x8827, 0x9101, 0xA405, 0x9292, 0x9004, 0x9201, 0x9207, 0x920A, 0x9011, 0xA406, 0x9208, 0xA217,
+    )
+    private val places = listOf(2, 6, 1, 13, 5, 27, 12, 3, 7, 4, 29, 17, 16)
+    private val onePlus = Frame(listOf(0x11B, 0x11A, 0x100, 0x110, 0x101, 0x10F, 0x213, 0x8769, 0x112, 0x128, 0x132, 0x8825), qualcomm, places, emptyList())
+    private val xiaomi = Frame(
+        listOf(0x101, 0x10F, 0x112, 0x132, 0x8825, 0x11B, 0x11A, 0x100, 0x110, 0x213, 0x8769, 0x128), qualcomm, places,
+        listOf(0x11B, 0x103, 0x201, 0x202, 0x11A, 0x110, 0x10F, 0x128, 0x132),
+    )
+
     private fun log2(v: Double) = ln(v) / ln(2.0)
     private fun hundredths(v: Double) = (v * 100).roundToLong()
 
     fun exif(phone: Phone, s: Shot, thumbnail: ByteArray?): ByteArray {
         val samsung = phone.names == NameStyle.SAMSUNG; val pixel = phone.names == NameStyle.PIXEL
+        val mi = phone.names == NameStyle.XIAOMI; val other = !samsung && !pixel
+        val old = pixel && phone.lens && s.dated && s.wall.toLocalDate() < PIXEL_CHANGE
+        val (tw, th) = small(phone, s.width, s.height)
         val stamp = s.wall.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT))
         val milli = "%03d".format(Locale.ROOT, s.wall.nano / 1_000_000)
         val offset = s.moment.offset.id.let { if (it == "Z") "+00:00" else it }
         val software = s.editor ?: phone.software(if (s.dated) s.wall.toLocalDate() else null)
 
         val main = buildList {
-            if (!pixel) { add(Tag.long(0x0100, s.width)); add(Tag.long(0x0101, s.height)) }
+            if (old) { add(Tag.short(0x0100, s.width)); add(Tag.short(0x0101, s.height)) } else if (!pixel) { add(Tag.long(0x0100, s.width)); add(Tag.long(0x0101, s.height)) }
             add(Tag.ascii(0x010F, phone.make)); add(Tag.ascii(0x0110, phone.written))
             add(Tag.short(0x0112, s.orientation))
             add(Tag.rational(0x011A, 72L to 1L)); add(Tag.rational(0x011B, 72L to 1L)); add(Tag.short(0x0128, 2))
@@ -52,6 +68,7 @@ object Camera {
         val one = 1L to (1 / s.exposure).roundToLong().coerceAtLeast(1)
         val time = when {
             pixel -> (s.exposure * 1_000_000).roundToLong() to 1_000_000L
+            other -> (s.exposure * 1e9).roundToLong().let { n -> var a = n; var b = 1_000_000_000L; while (b != 0L) { val r = a % b; a = b; b = r }; n / a to 1_000_000_000L / a }
             s.exposure <= 0.3 -> one
             else -> (s.exposure * 10).roundToLong() to 10L
         }
@@ -62,11 +79,11 @@ object Camera {
             add(Tag.rational(0x829A, time))
             add(Tag.decimal(0x829D, phone.fNumber))
             add(Tag.short(0x8822, 2)); add(Tag.short(0x8827, s.iso))
-            add(Tag.undefined(0x9000, (if (pixel && phone.lens) "0232" else "0220").toByteArray()))
+            add(if (other) Tag(0x9000, 2, 4, "0220".toByteArray()) else Tag.undefined(0x9000, (if (pixel && phone.lens) "0232" else "0220").toByteArray()))
             if (s.dated) {
                 add(Tag.ascii(0x9003, stamp)); add(Tag.ascii(0x9004, stamp))
-                if (phone.lens || !pixel) { add(Tag.ascii(0x9010, offset)); add(Tag.ascii(0x9011, offset)); if (!samsung) add(Tag.ascii(0x9012, offset)) }
-                val part = if (pixel && !phone.lens) milli + "%03d".format(Locale.ROOT, s.random.nextInt(1000)) else milli
+                if (phone.lens || !pixel) { add(Tag.ascii(0x9010, offset)); add(Tag.ascii(0x9011, offset)); if (pixel) add(Tag.ascii(0x9012, offset)) }
+                val part = if (pixel && !phone.lens || other && !mi) milli + "%03d".format(Locale.ROOT, s.random.nextInt(1000)) else milli
                 add(Tag.ascii(0x9290, part)); add(Tag.ascii(0x9291, part)); add(Tag.ascii(0x9292, part))
             }
             add(when {
@@ -76,7 +93,7 @@ object Camera {
             })
             add(Tag.rational(0x9202, apex)); add(Tag.signed(0x9203, hundredths(bright), 100))
             add(Tag.signed(0x9204, 0, if (samsung) 100 else 6)); add(Tag.rational(0x9205, apex))
-            add(Tag.short(0x9207, 2)); add(Tag.short(0x9209, if (samsung) 0 else 16))
+            add(Tag.short(0x9207, if (other && !mi) 1 else 2)); add(Tag.short(0x9209, if (samsung) 0 else 16))
             add(Tag.decimal(0x920A, phone.focal, if (samsung) 100 else 1000))
             add(Tag.short(0xA001, 1))
             if (pixel) { add(Tag.short(0xA002, s.width)); add(Tag.short(0xA003, s.height)) } else { add(Tag.long(0xA002, s.width)); add(Tag.long(0xA003, s.height)) }
@@ -87,7 +104,7 @@ object Camera {
                 add(phone.unique?.let { Tag.ascii(0xA420, it) } ?: Tag.undefined(0xA420, ByteArray(0)))
             } else {
                 add(Tag.undefined(0x9101, byteArrayOf(1, 2, 3, 0))); add(Tag.undefined(0xA000, "0100".toByteArray()))
-                add(Tag.short(0xA217, if (pixel) 2 else 1)); add(Tag.undefined(0xA301, byteArrayOf(1)))
+                add(Tag.short(0xA217, if (pixel) 2 else 1)); add(if (other) Tag.bytes(0xA301, 1) else Tag.undefined(0xA301, byteArrayOf(1)))
             }
             if (pixel) {
                 add(Tag.rational(0x9206, far)); add(Tag.short(0xA40C, if (far.first > 3000) 3 else 2))
@@ -104,10 +121,13 @@ object Camera {
         val utc = s.moment.withZoneSameInstant(ZoneOffset.UTC)
         val gps = buildList {
             add(Tag.ascii(1, if (s.lat >= 0) "N" else "S")); add(Tag.ascii(3, if (s.lon >= 0) "E" else "W"))
-            val scale = when { samsung -> 1_000_000L; pixel -> 100L; else -> 10_000L }
+            val scale = when { samsung -> 1_000_000L; pixel -> 100L; mi -> 10_000_000L; else -> 10_000L }
             add(Tag.degrees(2, s.lat, scale)); add(Tag.degrees(4, s.lon, scale))
             if (samsung) { add(Tag.short(5, 0)); add(Tag.rational(6, floor(s.altitude).toLong() to 1L)) } else {
-                add(Tag.bytes(0, 2, 2, 0, 0)); add(Tag.bytes(5, 0)); add(Tag.decimal(6, s.altitude))
+                if (pixel && !old) add(Tag.bytes(0, 2, 2, 0, 0))
+                add(Tag.bytes(5, 0)); add(Tag.decimal(6, s.altitude, if (mi) 10_000 else if (other) 1000 else 100))
+                if (mi) { add(Tag.ascii(12, "K")); add(Tag.rational(13, 0L to 10_000L)); add(Tag.ascii(27, "network")) }
+                else if (other) { add(Tag.undefined(27, "ASCII\u0000\u0000\u0000GPS\u0000".toByteArray())); add(Tag.ascii(16, "M")); add(Tag.rational(17, s.random.nextLong(36000) to 100L)) }
                 if (pixel && phone.lens) { add(Tag.ascii(16, "M")); add(Tag.rational(17, s.random.nextLong(360) to 1L)) }
                 if (s.dated) {
                     add(Tag.rational(7, utc.hour.toLong() to 1L, utc.minute.toLong() to 1L, utc.second.toLong() to 1L))
@@ -115,12 +135,17 @@ object Camera {
                 }
             }
         }
-        val interop = if (samsung) emptyList() else listOf(Tag.ascii(1, "R98"), Tag.undefined(2, "0100".toByteArray()))
-        val (tw, th) = small(phone, s.width, s.height)
+        val interop = if (samsung) emptyList() else if (other && !mi) listOf(Tag.ascii(1, "R98")) else listOf(Tag.ascii(1, "R98"), Tag.undefined(2, "0100".toByteArray()))
         val about = buildList {
-            if (phone.key == "s23") { add(Tag.short(0x0100, tw)); add(Tag.short(0x0101, th)) } else if (samsung) { add(Tag.long(0x0100, tw)); add(Tag.long(0x0101, th)) } else add(Tag.short(0x0112, s.orientation))
+            if (phone.key == "s23") { add(Tag.short(0x0100, tw)); add(Tag.short(0x0101, th)) } else if (samsung) { add(Tag.long(0x0100, tw)); add(Tag.long(0x0101, th)) } else if (mi) {
+                add(Tag.ascii(0x010F, phone.make)); add(Tag.ascii(0x0110, phone.written)); if (s.dated) add(Tag.ascii(0x0132, stamp))
+            } else {
+                if (old) { add(Tag.short(0x0100, tw)); add(Tag.short(0x0101, th)) }
+                add(Tag.short(0x0112, s.orientation))
+            }
         }
-        return ExifWriter.tiff(main, exif, gps, thumbnail, interop, about)
+        // OnePlus puts no small picture inside.
+        return ExifWriter.tiff(main, exif, gps, thumbnail.takeIf { !other || mi }, interop, about, if (mi) xiaomi else if (other) onePlus else null)
     }
 
     /** The size of the small picture inside the metadata. */
@@ -167,7 +192,8 @@ object Camera {
         fun camera(p: Phone): JpegStyle = when (p.names) {
             NameStyle.SAMSUNG -> when (p.key) { "a54" -> a54; "s22" -> s22; "s21" -> s21; else -> s23 }
             NameStyle.PIXEL -> if (p.lens) google else JpegStyle.quality(95)
-            NameStyle.XIAOMI, NameStyle.ONEPLUS -> JpegStyle.quality(95, order = "qFh")
+            NameStyle.XIAOMI -> JpegStyle.quality(96, order = "qFh")
+            NameStyle.ONEPLUS -> JpegStyle.quality(90, order = "qFh")
         }
         fun small(p: Phone): JpegStyle = when (p.names) {
             NameStyle.SAMSUNG -> samsungSmall

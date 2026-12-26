@@ -99,7 +99,7 @@ object Generator {
     }
 
     // Never hand out the phone the person really owns.
-    private fun usable(avoidModel: String?) = Catalog.phones.filter { it.model != avoidModel }
+    private fun usable(avoidModel: String?) = Catalog.phones.filter { it.exact && it.model != avoidModel }
 
     private fun build(slot: Int, city: String, phone: String, random: Random) =
         Identity(slot, city, phone, places(city, random))

@@ -99,12 +99,15 @@ EDITORS = ("photoshop", "lightroom", "gimp", "paint", "photo editor", "heic", "s
 def straight(d):
     """Whether a real photo comes straight from the camera: apps that save it again use the standard tables."""
     soft = str(value(d, "0", "Software") or "").lower()
-    return d.get("tags") and d["quality"] == [None, None] and d["standard_huffman"] and not (any(e in soft for e in EDITORS) and "hdr+" not in soft)
+    if not d.get("tags") or not d["standard_huffman"] or any(e in soft for e in EDITORS) and "hdr+" not in soft: return False
+    # Xiaomi and OnePlus use the standard tables too, but they sign with no program and leave their own notes.
+    own = str(value(d, "0", "Make")).lower() in ("xiaomi", "oneplus") and not soft and d["quality"][0] in (90, 95, 96)
+    return own or d["quality"] == [None, None]
 
 def value(d, ifd, name): return next((t[3] for t in d.get("tags", {}).get(ifd, []) if t[0] == name), None)
 def unit(v): return v[1] if isinstance(v, list) and len(v) == 2 and not isinstance(v[0], list) else v[-1][1] if isinstance(v, list) and v and isinstance(v[0], list) else None
 # Fields whose unit is part of the value, such as 1/120 of a second.
-CHANGE = {"Orientation", "Artist", "ISO", "Software", "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension", "OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized"}
+CHANGE = {"Exif", "GPS", "Interop", "0x201", "0x202", "Orientation", "Artist", "ISO", "Software", "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension", "OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized"}
 FREE = {"ExposureTime", "ShutterSpeed", "SubjectDistance"}
 
 def judge(d, real):
@@ -141,9 +144,14 @@ def samples():
         if straight(d): found[value(d, "0", "Model")].append(d)
     return found
 
-def alike(model, known):
+def alike(model, known, late=True):
     """Real photos of this phone, or of the versions Samsung sells elsewhere (SM-S901B is SM-S901U in America)."""
-    if known.get(model) or not str(model).startswith("SM-"): return known.get(model, [])
+    if str(model).startswith("Pixel"):
+        # Google's camera changed its layout in October 2023, for every Pixel at once.
+        new = lambda d: str(value(d, "exif", "DateTimeOriginal")) >= "2023:10:20"
+        same = [d for d in known.get(model, []) if new(d) == late]
+        return same or [d for m, some in known.items() if m.startswith("Pixel") for d in some if new(d) == late]
+    if known.get(model) or not str(model).startswith("SM-"): return known.get({"CPH2449": "CPH2447"}.get(model, model), [])
     return [d for m, some in known.items() if m[:7] == model[:7] for d in some]
 
 if __name__ == "__main__":
@@ -161,7 +169,7 @@ if __name__ == "__main__":
         known = samples(); print("real photos straight from the camera:", {k: len(v) for k, v in known.items()})
         for p in sys.argv[2:]:
             d = describe(p); model = value(d, "0", "Model"); print(f"\n# {os.path.basename(p)}: {model}")
-            real = alike(model, known)
+            real = alike(model, known, str(value(d, "exif", "DateTimeOriginal")) >= "2023:10:20")
             if not real: print("  no real photo to compare with"); continue
             out, private = judge(d, real)
             for x in out: print("  -", x)

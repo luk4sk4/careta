@@ -19,6 +19,8 @@ data class Phone(
     val android: Int = 13,
     /** How photos call it, when that isn't [model]. */
     val written: String = model,
+    /** Whether everything this phone writes can be written honestly. New identities only get those that are. */
+    val exact: Boolean = true,
     /** The size of a wide (16:9) photo. */
     val wide: Pair<Int, Int> = width to width * 9 / 16 / 2 * 2,
     /** The code of the camera part, which Samsung writes. */
@@ -59,7 +61,7 @@ object Catalog {
         Phone("p7", "Pixel 7", "Google", "Pixel 7", 6.81, 24, 1.85, 4080, 3072, NameStyle.PIXEL, "2022-10-13", 178, wide = 4032 to 2268),
         Phone("p7a", "Pixel 7a", "Google", "Pixel 7a", 5.43, 25, 1.89, 4624, 3472, NameStyle.PIXEL, "2023-05-11", 184, wide = 4032 to 2268),
         Phone("p6a", "Pixel 6a", "Google", "Pixel 6a", 4.38, 27, 1.73, 4032, 3024, NameStyle.PIXEL, "2022-07-28", 158),
-        Phone("x13", "Xiaomi 13", "Xiaomi", "2211133G", 5.43, 23, 1.8, 4096, 3072, NameStyle.XIAOMI, "2023-03-08"),
+        Phone("x13", "Xiaomi 13", "Xiaomi", "2211133G", 5.43, 23, 1.8, 4096, 3072, NameStyle.XIAOMI, "2023-03-08", exact = false),
         Phone("op11", "OnePlus 11", "OnePlus", "CPH2449", 5.59, 24, 1.8, 4096, 3072, NameStyle.ONEPLUS, "2023-02-16"),
     )
 
