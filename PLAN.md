@@ -2,10 +2,12 @@
 
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
+**Hecho en la 1.4:** fotos HEIC, con movimiento y HDR; de 10 a 15 móviles y de 16 a 44 ciudades, comprobadas en el mapa; y
+cada copia escrita como lo hacía ese móvil el día de la foto, no solo como lo hace un modelo. **Falta de esas etapas:** una semana de uso en
+tu móvil y medir cuántas caras se escapan.
+
 **Hecho en la 1.3:** tapar caras y textos en las fotos, primera versión de `delator`, archivo y compresión propios de cada
-móvil (comparados con fotos reales de los 10, o de su versión para otra región), app en español y tests del motor en GitHub. **Falta de esas mismas
-etapas:** una semana de uso en tu móvil, la lista ampliada de móviles y ciudades, HEIC, fotos con movimiento y HDR, y medir
-cuántas caras se escapan. El análisis de abajo describe la 1.2.
+móvil (comparados con fotos reales de los 10, o de su versión para otra región), app en español y tests del motor en GitHub. El análisis de abajo describe la 1.2.
 
 ## La meta
 
@@ -42,7 +44,7 @@ Competir en número de formatos sería una carrera que no compensa. Nuestra vent
    que he podido mirar, un Samsung usa tablas propias y un Pixel 8 usa calidad 90. Con
    [ese dato y la estructura del archivo](https://farid.berkeley.edu/downloads/publications/tifs11a.pdf) se distinguen
    cámaras desde hace años, así que un experto puede ver que la copia no sale del móvil que dice.
-4. **Nuestra lista de identidades.** Son 10 móviles y 16 ciudades, todas de Francia e Italia. Si se publica
+4. **Nuestra lista de identidades.** Eran 10 móviles y 16 ciudades (15 y 44 en la 1.4), todas de Francia e Italia. Si se publica
    en F-Droid, el código estará a la vista y esa lista corta será su firma.
 5. **Las fotos firmadas.** El [Pixel 10 firma las fotos de su cámara](https://blog.google/security/pixel-android-trusted-images-c2pa-content-credentials/).
    Una copia que diga ser de un Pixel 10 sin firma sería sospechosa. No falsificaremos firmas: la lista solo tendrá móviles que no firman.

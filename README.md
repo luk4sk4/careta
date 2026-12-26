@@ -12,6 +12,23 @@ another city, another time. You get a new identity each month. Originals are nev
 4. The copy is read back and checked. If anything is off, it is thrown away and the photo is listed as a problem.
 5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app.
 
+Copies are always JPEG files. Three kinds of photo need more care:
+
+- **HEIC and AVIF.** `core/Hidden.kt` reads the turn, the metadata and the notes from the file's own container, because Android's
+  reader misses some of them, such as those of recent Samsungs.
+- **Photos with motion.** The seconds of video inside, and Samsung's own notes after the picture, never reach the copy. The scan
+  names them. A Samsung may even note the country of the mobile network with location turned off.
+- **HDR.** A photo may carry a second, grey picture that says how much brighter a screen may show each part. Copies keep it, drawn
+  again and black under covers, when the fake phone writes it: Pixels since October 2023 and the Galaxy S24 (`core/BrightMap.kt`).
+  This needs Android 14. Without it, and in HEIC photos from iPhones, the copy looks as it does on an ordinary screen.
+
+### Phones and time
+
+Makers change how their cameras write files. Samsung did with One UI 6.1 in the spring of 2024 and Google did several times, so a
+copy follows the version its phone had on the day of the photo. `core/Updates.kt` holds what Samsung has released, and
+`tools/fetch_updates.py` brings it up to date. Run it now and then: otherwise copies of new photos come from a phone that stopped
+updating.
+
 ### Covering what can be seen
 
 Before you share a photo, Careta looks for faces and writing and offers to cover them. You can tap each one or draw over
@@ -56,9 +73,11 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
 - It can cover faces and writing in photos, but it may miss some, and it can't tell which landmarks give a place away. In
   videos it covers nothing.
 - It can't hide the sensor noise pattern experts can use to match photos to a camera.
-- Makers add private blocks, colour profiles and extra pictures to their photos. Careta doesn't invent those, so an expert
-  can tell a copy from a photo straight from the camera. The Xiaomi 13 puts such blocks inside its metadata, so new
+- Makers add private blocks and notes to their photos. Careta doesn't invent those, so an expert
+  can tell a copy from a photo straight from the camera. For the newer format of the Galaxy S21, S22 and A54 there was no real photo
+  of the same phone to compare with, only other Galaxys. The Xiaomi 13 puts such blocks inside its metadata, so new
   identities no longer get that phone, though you can still choose it.
+- Android can't open some HEIC photos, such as the 10-bit ones of Sony cameras. Careta says so and makes no copy.
 - Apps that can read your whole gallery still see the originals.
 - Many apps get no location at all when they read the Safe album, because Android blanks it. The share menu avoids that.
 - It doesn't change what you wrote. Your name in the text, your language and your style stay.
@@ -89,7 +108,15 @@ The part in `core/` doesn't need the Android SDK. This compiles it and runs its 
 code are its keys, and a test fails if one has no translation.
 
 `tools/delator.py` attacks the copies: `judge FILE…` compares them with real photos of the same phone and lists every
-difference in the format. `tools/fetch_samples.py` downloads those from Wikimedia Commons into `pruebas/`, which isn't in git.
+difference in the format. It only compares photos of the same period. `tools/fetch_samples.py` downloads the real ones from Wikimedia
+Commons into `pruebas/`, which isn't in git. `tools/check_cities.py` checks the neighbourhoods of the catalogue against
+OpenStreetMap: no rivers, no sea, no wrong heights.
+
+Opening HEIC, wide colours and HDR only work on a real Android, so those tests need a phone or an emulator:
+
+    ./gradlew :app:connectedDebugAndroidTest
+
+`tools/fetch_special.py` gets real photos for them, and `tools/make_heic.py` made the small ones in the repository.
 
 The tests also run on Windows. The PDF ones draw pages with `tools/render_pdf.py`, which needs Python 3 with `pypdfium2`, `numpy` and `pillow`. Set
 `RENDER=android` to imitate the viewer on a phone. `tools/make_pdf_samples.py` and `tools/make_office_samples.py` make the
