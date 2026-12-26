@@ -57,8 +57,8 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
   videos it covers nothing.
 - It can't hide the sensor noise pattern experts can use to match photos to a camera.
 - Makers add private blocks, colour profiles and extra pictures to their photos. Careta doesn't invent those, so an expert
-  can tell a copy from a photo straight from the camera. The layout for the Xiaomi 13 and the OnePlus 11 is a guess, because no original
-  photos of them were at hand.
+  can tell a copy from a photo straight from the camera. The Xiaomi 13 puts such blocks inside its metadata, so new
+  identities no longer get that phone, though you can still choose it.
 - Apps that can read your whole gallery still see the originals.
 - Many apps get no location at all when they read the Safe album, because Android blanks it. The share menu avoids that.
 - It doesn't change what you wrote. Your name in the text, your language and your style stay.

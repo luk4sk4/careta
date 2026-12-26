@@ -3,7 +3,7 @@
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
 **Hecho en la 1.3:** tapar caras y textos en las fotos, primera versión de `delator`, archivo y compresión propios de cada
-móvil (comprobados con fotos reales de 8 de los 10), app en español y tests del motor en GitHub. **Falta de esas mismas
+móvil (comparados con fotos reales de los 10, o de su versión para otra región), app en español y tests del motor en GitHub. **Falta de esas mismas
 etapas:** una semana de uso en tu móvil, la lista ampliada de móviles y ciudades, HEIC, fotos con movimiento y HDR, y medir
 cuántas caras se escapan. El análisis de abajo describe la 1.2.
 
