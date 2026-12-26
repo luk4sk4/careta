@@ -1,5 +1,6 @@
 package app.careta.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.careta.core.spoken
 import app.careta.core.tr
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -126,7 +127,7 @@ private fun Alert(text: String, onClick: () -> Unit) = Row(
 @Composable
 fun Setup(store: Store, state: AppState, first: Int = 1) {
     val context = LocalContext.current
-    var step by remember { mutableIntStateOf(first) }
+    var step by rememberSaveable { mutableIntStateOf(first) }
     var partial by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         if (Library(context).access() == Access.ALL) step = 2 else partial = true
@@ -143,9 +144,9 @@ fun Setup(store: Store, state: AppState, first: Int = 1) {
             when (step) {
                 1 -> Mask(0, 240.dp)
                 2 -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (row in 0 until 3) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 4) (row * 4 + i).let { Box(Modifier.size(78.dp, 92.dp).background(looks[it].back, RoundedCornerShape(18.dp)), Alignment.Center) { Mask(it, 56.dp) } } }
+                    for (row in 0 until 3) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 4) (row * 4 + i).let { Box(Modifier.size(78.dp, 92.dp).background(looks[it].back.takeIf { c -> c != Sky } ?: Color.White.copy(alpha = 0.55f), RoundedCornerShape(18.dp)), Alignment.Center) { Mask(it, 56.dp) } } }
                 }
-                else -> TestPhoto(test?.first, state.today().slot)
+                else -> state.today().slot.let { slot -> if (test != null && test?.first == null) Mask(slot, 240.dp) else TestPhoto(test?.first, slot) }
             }
         }
         Column { when (step) {

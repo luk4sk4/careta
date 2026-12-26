@@ -204,6 +204,14 @@ private fun Findings(
             val n = r.findings.size
             Title(when (n) { 0 -> tr("This file gives nothing away"); 1 -> tr("This file gives away 1 thing"); else -> tr("This file gives away {0} things", n) }, 28.sp)
             Note("${doc.kind.label}: ${doc.name}", Modifier.padding(top = 6.dp, bottom = 8.dp))
+            // The only thing to decide goes first: the buttons wait for it.
+            r.ask?.let { a ->
+                Section(a.question, Modifier.padding(top = 14.dp, bottom = 8.dp))
+                Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+                    Option(a.drop, a.dropNote, keep == false) { onKeep(false) }
+                    Option(a.keep, a.keepNote, keep == true) { onKeep(true) }
+                }
+            }
             for (level in Level.entries) {
                 val some = r.findings.filter { it.level == level }
                 if (some.isEmpty()) continue
@@ -213,13 +221,6 @@ private fun Findings(
             if (r.signed) Card(Yellow, Modifier.padding(top = 18.dp)) {
                 Text(tr("This document is signed"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(tr("The signature only counts on the original. The copy won’t have it."), fontSize = 15.sp, lineHeight = 20.sp)
-            }
-            r.ask?.let { a ->
-                Section(a.question, Modifier.padding(top = 24.dp, bottom = 8.dp))
-                Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
-                    Option(a.drop, a.dropNote, keep == false) { onKeep(false) }
-                    Option(a.keep, a.keepNote, keep == true) { onKeep(true) }
-                }
             }
             Section(tr("Name of the copy"), Modifier.padding(top = 24.dp, bottom = 8.dp))
             Field(name, tr("Name of the copy")) { onName(it.take(100)) }

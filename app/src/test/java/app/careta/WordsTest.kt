@@ -28,6 +28,12 @@ class WordsTest {
         assertEquals(emptyList<String>(), said.filter { t -> t !in SPANISH && nouns.none { n -> (0..2).any { i -> t.replace("{$i}", n) in SPANISH } } })
     }
 
+    @Test fun `nothing people read is left out of the translation`() {
+        val shown = Regex("(?:\\bText\\(|Title\\(|BigButton\\(|TextButton\\(|Section\\(|Finding\\(Level\\.\\w+, )\"([A-Z][^\"]*)\"")
+        val left = code.walk().filter { it.extension == "kt" }.flatMap { f -> shown.findAll(f.readText()).map { f.name + ": " + it.groupValues[1] } }.toList()
+        assertEquals(listOf("HomeScreens.kt: Careta"), left) // its own name
+    }
+
     @Test fun `translations keep the same gaps and none says how the English one ends`() {
         val gap = Regex("\\{\\d\\}|%\\.\\df")
         for ((en, es) in SPANISH) {

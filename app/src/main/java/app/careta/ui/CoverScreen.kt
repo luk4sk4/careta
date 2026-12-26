@@ -122,7 +122,7 @@ fun CoverScreen(s: Sights, slot: Int, masks: Boolean, onMasks: (Boolean) -> Unit
                 Title(tr("Cover"), 28.sp, weight = FontWeight.Bold, color = Color.White)
                 Text(
                     when {
-                        s.looking -> tr("Looking for faces and writing…")
+                        s.looking && s.found.isEmpty() -> tr("Looking for faces and writing…")
                         s.found.isEmpty() -> tr("Draw with a finger over what you want to hide")
                         else -> tr("Tap to cover. Draw over anything else.")
                     }, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,

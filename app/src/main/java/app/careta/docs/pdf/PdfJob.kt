@@ -77,9 +77,9 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         if (tools.isNotEmpty()) out += Finding(Level.MINOR, tr("Which program made it"), tools.joinToString("\n"))
         var scripts = false; var private = false
         everything(doc) { d -> if (d.getItem(COSName.JS) != null) scripts = true; if (d.getItem("PieceInfo") != null) private = true }
-        if (scripts) out += Finding(Level.MINOR, "Scripts", tr("Small programs that run when someone opens it"))
+        if (scripts) out += Finding(Level.MINOR, tr("Scripts"), tr("Small programs that run when someone opens it"))
         if (private) out += Finding(Level.MINOR, tr("Private data of a program"), tr("Left inside by the app that made it"))
-        if (doc.document.trailer.getItem(COSName.ID) != null || xmp.named("DocumentID").isNotEmpty()) out += Finding(Level.MINOR, "Identifier", tr("A number that links copies and versions of this file"))
+        if (doc.document.trailer.getItem(COSName.ID) != null || xmp.named("DocumentID").isNotEmpty()) out += Finding(Level.MINOR, tr("Identifier"), tr("A number that links copies and versions of this file"))
         if (c.getItem(COSName.STRUCT_TREE_ROOT) != null) out += Finding(Level.MINOR, tr("Accessibility tags"), tr("They repeat the text, and can keep text you removed. Screen readers will work less well with the copy."))
         if (study.scanText) out += Finding(Level.MINOR, tr("Searchable text behind a scan"), tr("It stays, except where the scan is blacked out. Check that it says the same as the picture."), stays = true)
 
