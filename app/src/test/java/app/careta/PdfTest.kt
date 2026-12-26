@@ -21,7 +21,7 @@ import java.time.ZonedDateTime
 
 /** Draws pages with pdfium, the engine inside Android's own PDF viewer, through a small Python helper. */
 class DesktopPictures(file: File) : PagePictures {
-    private val p = ProcessBuilder("python3", "../tools/render_pdf.py", file.absolutePath).redirectError(ProcessBuilder.Redirect.to(File("/dev/null"))).start()
+    private val p = ProcessBuilder(PYTHON, "../tools/render_pdf.py", file.absolutePath).redirectError(ProcessBuilder.Redirect.to(NOWHERE)).start()
     private val input = DataInputStream(p.inputStream.buffered(1 shl 20))
     override fun page(index: Int): PagePixels {
         p.outputStream.write("$index\n".toByteArray()); p.outputStream.flush()

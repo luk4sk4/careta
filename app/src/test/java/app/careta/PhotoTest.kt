@@ -42,7 +42,7 @@ class PhotoTest {
     private val out = File("build/copies").apply { mkdirs() }
 
     @Before fun setUp() {
-        Store.reset()
+        Store.reset(); freshSharing(app)
         media = FakeMedia()
         ContentProviderController.of(media).create("media")
         ShadowContentResolver.registerProviderInternal("media", media)
@@ -170,7 +170,7 @@ class PhotoTest {
         val store = readyStore()
         store.update { it.copy(rules = mapOf("x.y" to 4)) }
         val saved = store.now
-        Store.reset(); assertEquals(saved, Store.get(app).now)
+        savedState(app); Store.reset(); assertEquals(saved, Store.get(app).now)
         val file = Backup.write(saved, "correct horse")
         assertFalse(String(file, Charsets.ISO_8859_1).contains(saved.identities[0].cityKey))
         val blank = AppState(1, Generator.year(1))

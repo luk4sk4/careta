@@ -30,8 +30,7 @@ class ScreensTest {
 
     @Before fun setUp() {
         Store.reset()
-        // It remembers the folders of the previous test, which are gone.
-        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as HashMap<*, *>).clear() }
+        freshSharing(ui.activity)
         store = Store.get(ui.activity)
         val now = System.currentTimeMillis(); val day = 86_400_000L
         val slot = store.now.today().slot

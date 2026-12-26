@@ -20,7 +20,7 @@ import java.time.ZonedDateTime
 class DocumentsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val docs = File("src/test/resources/docs")
-    private fun open(name: String) = Documents.open(context, Uri.fromFile(File(docs, name).absoluteFile))
+    private fun open(name: String) = Documents.open(context, fileUri(File(docs, name)))
     private fun report(created: LocalDateTime?, modified: LocalDateTime?) = Report(emptyList(), created, modified)
 
     @Test fun `documents are known by what's inside`() {
