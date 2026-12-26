@@ -173,6 +173,9 @@ fun EditIdentity(store: Store, state: AppState, slot: Int, nav: Navigator) {
     }
 }
 
+/** Identities keep the English word, because they are saved. */
+private fun placeName(name: String) = when (name) { "Home" -> tr("House"); "Work" -> tr("Work"); else -> tr("Café") }
+
 /** Where the usual places sit around the middle of the area. Not a street map: Careta can't download one. */
 @Composable
 private fun Places(who: Identity, tint: Color, modifier: Modifier) {
@@ -188,7 +191,7 @@ private fun Places(who: Identity, tint: Color, modifier: Modifier) {
             val at = center + Offset(x, y)
             drawCircle(Ink, 6.dp.toPx(), at)
             // Labels point inwards, so they stay clear of the edge of the circle.
-            val label = measure.measure(p.name, style)
+            val label = measure.measure(placeName(p.name), style)
             drawText(label, topLeft = at + Offset(if (x > 0) -label.size.width - 10.dp.toPx() else 10.dp.toPx(), -label.size.height / 2f))
         }
         drawText(measure.measure("1 km", style.copy(fontWeight = FontWeight.SemiBold)), topLeft = Offset(center.x + radius + 10.dp.toPx(), center.y - 9.dp.toPx()))
