@@ -132,6 +132,11 @@ class PhotoTest {
         assertEquals(Rotation.slot(LocalDate.of(2026, 12, 24), store.now.seed), store.now.copies[0].slot)
     }
 
+    @Test fun `photos of cameras that save outside DCIM count too`() {
+        for (p in listOf("DCIM/Camera/", "DCIM/OpenCamera/", "Pictures/", "Movies/", "Pictures/Camera/")) assertEquals(p, Folder.CAMERA, Library.folderOf(p))
+        for (p in listOf(Library.ALBUM, Library.FILMS, "Pictures/Instagram/", "Music/")) assertNull(p, Library.folderOf(p))
+    }
+
     @Test fun `screenshots are cleaned, not disguised`() = runBlocking {
         val store = readyStore(setOf(Folder.SCREENSHOTS))
         media.add("Screenshot_1.jpg", "Pictures/Screenshots/", scene(300, 600).jpeg())

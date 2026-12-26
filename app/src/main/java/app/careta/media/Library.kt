@@ -128,7 +128,8 @@ class Library(private val context: Context) {
         fun folderOf(path: String): Folder? = when {
             path == ALBUM -> null
             path.contains("screenshot", ignoreCase = true) -> Folder.SCREENSHOTS
-            path.startsWith("DCIM/") -> Folder.CAMERA
+            // Some cameras, such as the one that comes with plain Android, save straight into Pictures and Movies.
+            path.startsWith("DCIM/") || path == "Pictures/" || path == "Movies/" || path.contains("/camera/", ignoreCase = true) -> Folder.CAMERA
             path.startsWith("Download/") -> Folder.DOWNLOADS
             else -> null
         }
