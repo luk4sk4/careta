@@ -83,12 +83,17 @@ class FakeMedia : ContentProvider() {
     }
 
     override fun insert(uri: Uri, v: ContentValues?): Uri {
-        val id = add(v!!.getAsString("_display_name"), v.getAsString("relative_path"), ByteArray(0), v.getAsString("mime_type"))
+        val wanted = v!!.getAsString("_display_name"); val path = v.getAsString("relative_path")
+        // Like Android, it never lets two files share a name.
+        val name = if (rows.values.none { it.name == wanted && it.path == path }) wanted else wanted.substringBeforeLast('.') + " (1)." + wanted.substringAfterLast('.')
+        val id = add(name, path, ByteArray(0), v.getAsString("mime_type"))
         rows[id]!!.pending = true
         return ContentUris.withAppendedId(uri, id)
     }
 
-    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int { row(uri)!!.pending = false; return 1 }
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int {
+        val r = row(uri)!!; v!!.getAsString("_display_name")?.let { r.name = it }; if (v.containsKey("is_pending")) r.pending = false; return 1
+    }
     override fun delete(uri: Uri, s: String?, a: Array<String>?): Int = if (row(uri) != null) { rows.remove(id(uri)); 1 } else 0
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
         ParcelFileDescriptor.open((row(uri) ?: throw java.io.FileNotFoundException()).file, ParcelFileDescriptor.parseMode(mode))

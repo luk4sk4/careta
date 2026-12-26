@@ -58,6 +58,8 @@ class Copier(context: Context) {
             val made = Copy(saved, id, out.identity?.slot ?: NOTHING, out.name, Instant.now().toEpochMilli(), video)
             val old = s.copies.filter { it.sourceId == id }
             old.forEach { library.deleteCopy(it.id, it.video) }
+            // While the old copy was there, Android named the new one "… (1)", which no camera does.
+            if (old.isNotEmpty()) library.rename(saved, out.name, video)
             store.update { it.copy(copies = listOf(made) + it.copies.filter { c -> c.sourceId != id }, problems = it.problems.filter { p -> p.sourceId != id }) }
             return true
         } catch (e: CancellationException) {

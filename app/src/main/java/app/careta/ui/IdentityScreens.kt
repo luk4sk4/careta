@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
@@ -185,14 +187,22 @@ private fun Places(who: Identity, tint: Color, modifier: Modifier) {
         val radius = size.height / 2 - 14.dp.toPx()
         val perMetre = radius / 1000f
         drawCircle(tint.copy(alpha = 0.55f), radius); drawCircle(Ink, radius, style = Stroke(2.dp.toPx()))
-        for (p in who.places) {
+        val taken = mutableListOf<Rect>()
+        val spots = who.places.map { p ->
             val x = ((p.lon - who.city.lon) * 111_320 * cos(who.city.lat * PI / 180)).toFloat() * perMetre
             val y = -((p.lat - who.city.lat) * 111_320).toFloat() * perMetre
-            val at = center + Offset(x, y)
+            (center + Offset(x, y)).also { taken += Rect(it, 8.dp.toPx()) }
+        }
+        who.places.zip(spots).forEach { (p, at) ->
             drawCircle(Ink, 6.dp.toPx(), at)
-            // Labels point inwards, so they stay clear of the edge of the circle.
             val label = measure.measure(placeName(p.name), style)
-            drawText(label, topLeft = at + Offset(if (x > 0) -label.size.width - 10.dp.toPx() else 10.dp.toPx(), -label.size.height / 2f))
+            val w = label.size.width.toFloat(); val h = label.size.height.toFloat(); val gap = 10.dp.toPx()
+            val left = Offset(-w - gap, -h / 2); val right = Offset(gap, -h / 2)
+            // Labels point inwards, to stay clear of the edge of the circle, unless something is already there.
+            val tries = (if (at.x > center.x) listOf(left, right) else listOf(right, left)) + Offset(-w / 2, -h - gap) + Offset(-w / 2, gap)
+            val box = tries.map { Rect(at + it, Size(w, h)) }.let { all -> all.firstOrNull { b -> taken.none(b::overlaps) } ?: all[0] }
+            taken += box
+            drawText(label, topLeft = box.topLeft)
         }
         drawText(measure.measure("1 km", style.copy(fontWeight = FontWeight.SemiBold)), topLeft = Offset(center.x + radius + 10.dp.toPx(), center.y - 9.dp.toPx()))
     }

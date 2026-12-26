@@ -67,6 +67,9 @@ class Library(private val context: Context) {
     }
 
     /** Only ever called with ids of copies Careta made. */
+    fun rename(id: Long, name: String, video: Boolean) =
+        runCatching { resolver.update(uri(id, video), ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) }.isSuccess
+
     fun deleteCopy(id: Long, video: Boolean = false) = runCatching { resolver.delete(uri(id, video), null, null) }.isSuccess
 
     /**

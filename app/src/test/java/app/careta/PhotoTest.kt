@@ -146,6 +146,15 @@ class PhotoTest {
         assertEquals(Rotation.slot(LocalDate.of(2026, 12, 24), store.now.seed), store.now.copies[0].slot)
     }
 
+    @Test fun `a redone copy keeps a name a camera would give`() = runBlocking {
+        val store = readyStore()
+        val photo = media.add("PXL_2.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        val copier = Copier(app); copier.catchUp()
+        val name = media.rows[store.now.copies.single().id]!!.name
+        copier.redo(photo)
+        assertEquals(name, media.rows[store.now.copies.single().id]!!.name); assertEquals(name, store.now.copies.single().name); assertEquals(2, media.rows.size)
+    }
+
     @Test fun `photos of cameras that save outside DCIM count too`() {
         for (p in listOf("DCIM/Camera/", "DCIM/OpenCamera/", "Pictures/", "Movies/", "Pictures/Camera/")) assertEquals(p, Folder.CAMERA, Library.folderOf(p))
         for (p in listOf(Library.ALBUM, Library.FILMS, "Pictures/Instagram/", "Music/")) assertNull(p, Library.folderOf(p))
