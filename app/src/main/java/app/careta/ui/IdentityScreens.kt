@@ -107,7 +107,8 @@ fun Ask(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: 
 fun <T> Pick(title: String, options: List<T>, onDismiss: () -> Unit, onPick: (T) -> Unit, row: @Composable (T) -> Unit) = AlertDialog(
     onDismissRequest = onDismiss, containerColor = Color.White, title = { Title(title, 24.sp) },
     text = {
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+        // Eight rows and a half, so that it shows there are more.
+        LazyColumn(Modifier.heightIn(max = 442.dp)) {
             items(options) { o -> Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(o) }.padding(vertical = 6.dp), Alignment.CenterStart) { row(o) } }
         }
     },
@@ -164,14 +165,14 @@ fun EditIdentity(store: Store, state: AppState, slot: Int, nav: Navigator) {
     when (picking) {
         "phone" -> Pick(tr("Phone"), Catalog.phones.filter { it.model != Build.MODEL }, { picking = "" }, { draft = draft.copy(phoneKey = it.key); picking = "" }) { Text(it.label, fontWeight = FontWeight.SemiBold) }
         "city" -> Pick(
-            tr("City"), Catalog.cities.filter { c -> c.key == draft.cityKey || state.identities.none { it.cityKey == c.key && it.slot != slot } }, { picking = "" },
+            tr("City"), Catalog.cities.filter { c -> c.key == draft.cityKey || c.given && state.identities.none { it.cityKey == c.key && it.slot != slot } }.sortedWith(compareBy(java.text.Collator.getInstance()) { tr(it.key) }), { picking = "" },
             {
                 val random = Random(Store.newSeed())
                 // Someone from Lyon who moves to Turin needs an Italian name.
                 val name = if (it.french == draft.city.french) draft.name else Catalog.name(it, random, state.identities.map { o -> o.name })
                 draft = draft.copy(cityKey = it.key, places = Generator.places(it.key, random), name = name); picking = ""
             },
-        ) { Text("${it.key}, ${it.area}", fontWeight = FontWeight.SemiBold) }
+        ) { Text("${tr(it.key)}, ${it.area}", fontWeight = FontWeight.SemiBold) }
     }
 }
 

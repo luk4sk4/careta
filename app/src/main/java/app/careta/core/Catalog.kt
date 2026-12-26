@@ -56,6 +56,8 @@ data class Phone(
 /** [lat], [lon] is the middle of a neighbourhood well away from open water. */
 data class City(
     val key: String, val area: String, val lat: Double, val lon: Double, val altitude: Int, val zone: String,
+    /** Whether new identities may live here. A few neighbourhoods have a river or a steep hill in them; whoever already lives there stays. */
+    val given: Boolean = true,
 ) {
     val french get() = zone == "Europe/Paris"
 }
@@ -87,20 +89,48 @@ object Catalog {
     val cities = listOf(
         City("Lyon", "Croix-Rousse", 45.7790, 4.8280, 245, "Europe/Paris"),
         City("Turin", "San Salvario", 45.0560, 7.6790, 240, "Europe/Rome"),
-        City("Toulouse", "Saint-Cyprien", 43.5985, 1.4260, 145, "Europe/Paris"),
-        City("Genoa", "Marassi", 44.4190, 8.9560, 35, "Europe/Rome"),
-        City("Montpellier", "Boutonnet", 43.6215, 3.8690, 55, "Europe/Paris"),
+        City("Toulouse", "Saint-Cyprien", 43.5985, 1.4260, 145, "Europe/Paris", given = false),
+        City("Genoa", "Marassi", 44.4190, 8.9560, 35, "Europe/Rome", given = false),
+        City("Montpellier", "Boutonnet", 43.6215, 3.8690, 40, "Europe/Paris"),
         City("Bologna", "Bolognina", 44.5110, 11.3460, 45, "Europe/Rome"),
         City("Nice", "Libération", 43.7110, 7.2600, 30, "Europe/Paris"),
-        City("Milan", "Isola", 45.4880, 9.1890, 122, "Europe/Rome"),
+        City("Milan", "Isola", 45.4880, 9.1890, 130, "Europe/Rome"),
         City("Marseille", "La Conception", 43.2930, 5.3960, 40, "Europe/Paris"),
-        City("Verona", "Borgo Trento", 45.4530, 10.9860, 60, "Europe/Rome"),
+        City("Verona", "Borgo Trento", 45.4530, 10.9860, 60, "Europe/Rome", given = false),
         City("Nîmes", "Feuchères", 43.8330, 4.3640, 45, "Europe/Paris"),
         City("Parma", "Oltretorrente", 44.8010, 10.3170, 57, "Europe/Rome"),
         City("Grenoble", "Championnet", 45.1840, 5.7220, 212, "Europe/Paris"),
         City("Padua", "Arcella", 45.4210, 11.8830, 13, "Europe/Rome"),
         City("Avignon", "Saint-Ruf", 43.9400, 4.8060, 20, "Europe/Paris"),
         City("Florence", "Rifredi", 43.7930, 11.2410, 48, "Europe/Rome"),
+        City("Bordeaux", "Caudéran", 44.8518, -0.6175, 22, "Europe/Paris"),
+        City("Rome", "Pigneto", 41.8885, 12.5282, 45, "Europe/Rome"),
+        City("Nantes", "Zola", 47.2142, -1.5860, 32, "Europe/Paris"),
+        City("Bari", "Carrassi", 41.1034, 16.8731, 19, "Europe/Rome"),
+        City("Rennes", "Sud-Gare", 48.0963, -1.6754, 37, "Europe/Paris"),
+        City("Brescia", "Borgo Trento", 45.5542, 10.2227, 156, "Europe/Rome"),
+        City("Strasbourg", "Neudorf", 48.5666, 7.7672, 138, "Europe/Paris"),
+        City("Modena", "Crocetta", 44.6539, 10.9437, 30, "Europe/Rome"),
+        City("Lille", "Wazemmes", 50.6248, 3.0512, 23, "Europe/Paris"),
+        City("Reggio Emilia", "Santa Croce", 44.7033, 10.6535, 42, "Europe/Rome"),
+        City("Dijon", "Montchapet", 47.3307, 5.0343, 251, "Europe/Paris"),
+        City("Ferrara", "Giardino", 44.8394, 11.6094, 7, "Europe/Rome"),
+        City("Angers", "La Fayette", 47.4615, -0.5537, 40, "Europe/Paris"),
+        City("Vicenza", "San Bortolo", 45.5625, 11.5432, 35, "Europe/Rome"),
+        City("Reims", "Clairmarais", 49.2603, 4.0222, 81, "Europe/Paris"),
+        City("Udine", "Chiavris", 46.0778, 13.2351, 115, "Europe/Rome"),
+        City("Tours", "Prébendes", 47.3847, 0.6842, 46, "Europe/Paris"),
+        City("Novara", "Sant'Andrea", 45.4577, 8.6264, 148, "Europe/Rome"),
+        City("Perpignan", "Saint-Assiscle", 42.6940, 2.8756, 32, "Europe/Paris"),
+        City("Pisa", "Porta a Lucca", 43.7296, 10.4021, 1, "Europe/Rome"),
+        City("Metz", "Sablon", 49.1002, 6.1782, 168, "Europe/Paris"),
+        City("Lecce", "Santa Rosa", 40.3640, 18.1737, 45, "Europe/Rome"),
+        City("Nancy", "Mon Désert", 48.6838, 6.1750, 219, "Europe/Paris"),
+        City("Treviso", "Santa Bona", 45.6863, 12.2180, 18, "Europe/Rome"),
+        City("Orléans", "Dunois", 47.9120, 1.8960, 111, "Europe/Paris"),
+        City("Forlì", "Ca' Ossi", 44.2056, 12.0358, 32, "Europe/Rome"),
+        City("Clermont-Ferrand", "Les Salins", 45.7690, 3.0792, 387, "Europe/Paris"),
+        City("Piacenza", "Infrangibile", 45.0521, 9.6718, 56, "Europe/Rome"),
     )
 
     // Common names, so none of them points at one person.

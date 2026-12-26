@@ -86,6 +86,15 @@ class CoreTest {
         }
     }
 
+    @Test fun `new identities live where taking photos makes sense, and old ones can stay`() {
+        val left = Catalog.cities.filter { !it.given }.map { it.key }; assertEquals(listOf("Toulouse", "Genoa", "Verona"), left)
+        for (seed in 0L until 200) assertTrue(Generator.year(seed).none { it.cityKey in left })
+        assertTrue(Generator.places("Verona", kotlin.random.Random(1)).size == 3)
+        assertEquals(Catalog.cities.size, Catalog.cities.map { it.key }.toSet().size)
+        // Nobody of the list is a neighbour of someone else on it, so a place always tells which identity it is.
+        for (a in Catalog.cities) for (b in Catalog.cities) if (a.key < b.key) assertTrue("${a.key} ${b.key}", Geo.metres(a.lat, a.lon, b.lat, b.lon) > 10_000)
+    }
+
     @Test fun `sizes match the fake phone without enlarging small pictures`() {
         val s23 = Catalog.phone("s23")
         assertEquals(4000 to 3000, Faker.size(4080, 3072, s23))

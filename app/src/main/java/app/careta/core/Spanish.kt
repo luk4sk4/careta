@@ -554,6 +554,12 @@ internal val SPANISH: Map<String, String> = mapOf(
     "Florence" to "Florencia",
     "Padua" to "Padua",
     "Avignon" to "Aviñón",
+    "Bordeaux" to "Burdeos",
+    "Strasbourg" to "Estrasburgo",
+    "Perpignan" to "Perpiñán",
+    "Orléans" to "Orleans",
+    "Rome" to "Roma",
+    "Modena" to "Módena",
     "No data" to "Sin datos",
     "Phone: {0}" to "Móvil: {0}",
 )

@@ -64,7 +64,7 @@ object Generator {
 
     fun year(seed: Long, avoidModel: String? = null): List<Identity> {
         val random = Random(seed)
-        val cities = Catalog.cities.shuffled(random)
+        val cities = Catalog.cities.filter { it.given }.shuffled(random)
         val phones = usable(avoidModel).shuffled(random)
         return named((0 until 12).map { build(it, cities[it].key, phones[it % phones.size].key, random) }, seed)
     }
@@ -73,7 +73,7 @@ object Generator {
     fun another(old: Identity, all: List<Identity>, seed: Long, avoidModel: String? = null): Identity {
         val random = Random(seed)
         val used = all.map { it.cityKey }.toSet()
-        val city = Catalog.cities.filter { it.key !in used }.random(random)
+        val city = Catalog.cities.filter { it.given && it.key !in used }.random(random)
         val phone = usable(avoidModel).filter { it.key != old.phoneKey }.random(random)
         return build(old.slot, city.key, phone.key, random).copy(name = Catalog.name(city, random, all.map { it.name }))
     }
