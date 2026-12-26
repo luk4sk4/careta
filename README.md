@@ -1,0 +1,56 @@
+# Careta
+
+An Android app that makes copies of your photos and documents with someone else's metadata: another name, another phone,
+another city, another time. You get a new identity each month. Originals are never changed, and the app has no internet permission.
+
+## Photos
+
+1. Android wakes the app when a new photo appears (`work/Watcher.kt`).
+2. The picture is redrawn from its pixels, so nothing hidden in the original file comes along (`media/Processor.kt`).
+3. Metadata is written from scratch for the identity of the month the photo was taken (`core/Faker.kt`, `core/ExifWriter.kt`).
+4. The copy is read back and checked. If anything is off, it is thrown away and the photo is listed as a problem.
+5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app.
+
+## Documents
+
+The Scan tab, or sharing a file to Careta, shows what a PDF, Word, Excel or PowerPoint file gives away and makes a copy.
+
+1. The file is copied to a private folder and recognised by its content (`docs/Documents.kt`).
+2. A new file is built, and only known parts go into it (`docs/pdf/PdfRebuild.kt`, `docs/office/OfficeJob.kt`). Pages are
+   never turned into pictures: text stays text.
+3. Covered, invisible and off-page text is removed from PDFs, and so are covered or cropped parts of photos
+   (`docs/pdf/HiddenText.kt`, `docs/pdf/HiddenPixels.kt`).
+4. The copy is opened again and compared with the original, page by page (`docs/pdf/PdfCheck.kt`,
+   `docs/office/OfficeCheck.kt`). If anything is off there is no copy, and Careta says why.
+5. The copy goes to `Download/Safe` and isn't deleted automatically.
+
+## Limits
+
+- It can't hide what is visible in the picture, or the sensor noise pattern experts can use to match photos to a camera.
+- Apps that can read your whole gallery still see the originals.
+- Many apps get no location at all when they read the Safe album, because Android blanks it. The share menu avoids that.
+- It doesn't change what you wrote. Your name in the text, your language and your style stay.
+- An expert can tell that a document was rebuilt, and the size of a black box hints at how long the text under it was.
+- Not supported: protected PDFs, Adobe XFA forms, PDFs over 50 MB or 300 pages, `.doc`, `.xls`, `.ppt`, files with macros,
+  and videos.
+
+## Build
+
+Needs JDK 17 or newer and the Android SDK.
+
+    ./gradlew :app:testDebugUnitTest
+    ./gradlew :app:assembleRelease
+
+Release builds are signed when `signing.properties` and `careta.jks` are in this folder. Keep both private and safe:
+updates only install over the current app if they are signed with the same key.
+
+`core/Catalog.kt` holds the phones, cities and names.
+
+The PDF tests draw pages with `tools/render_pdf.py`, which needs Python 3 with `pypdfium2`, `numpy` and `pillow`. Set
+`RENDER=android` to imitate the viewer on a phone. `tools/make_pdf_samples.py` and `tools/make_office_samples.py` make the
+sample files; every hidden thing in them is a word starting with SECRET.
+
+## Libraries
+
+PDFBox for Android 2.0.27.0 (Apache License 2.0), Bouncy Castle 1.87 (MIT-style licence), AndroidX and Kotlin (Apache
+License 2.0). Fonts: Gabarito and Instrument Sans (SIL Open Font License).

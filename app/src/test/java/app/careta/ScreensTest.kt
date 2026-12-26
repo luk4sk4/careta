@@ -1,0 +1,154 @@
+package app.careta
+
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.activity.ComponentActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.careta.core.Generator
+import app.careta.data.*
+import app.careta.docs.*
+import app.careta.media.*
+import app.careta.share.ShareSheet
+import app.careta.ui.*
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.LocalDateTime
+
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w390dp-h844dp-xhdpi")
+class ScreensTest {
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var store: Store
+
+    @Before fun setUp() {
+        Store.reset()
+        // It remembers the folders of the previous test, which are gone.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.let { (it.get(null) as HashMap<*, *>).clear() }
+        store = Store.get(ui.activity)
+        val now = System.currentTimeMillis(); val day = 86_400_000L
+        val slot = store.now.today().slot
+        store.update {
+            it.copy(
+                ready = true, identities = Generator.year(11), rules = mapOf("com.instagram.android" to 0, "com.wallapop" to NOTHING),
+                copies = (0L until 7).map { i -> Copy(i, 100 + i, slot, "a.jpg", now) } + Copy(8, 108, (slot + 5) % 12, "b.jpg", now - day) + Copy(9, 109, NOTHING, "c.jpg", now - day),
+                problems = listOf(Problem(110, "The photo couldn’t be read. It may have been moved or deleted.")),
+            )
+        }
+        loadThumb = { _, uri, _ -> scene(320, 320, (uri.lastPathSegment ?: "0").toIntOrNull() ?: 0).asImageBitmap() }
+        val who = store.now.today()
+        loadFacts = { _, uri ->
+            if ((uri.lastPathSegment ?: "0").toLong() >= 100) Facts("Google Pixel 7", REAL_LAT, REAL_LON, LocalDateTime.of(2026, 12, 24, 14, 32), "25 mm, f/1.85", 4080, 3072, "PXL_20261224_133207.jpg", true, listOf(
+                Leak(LeakKind.PLACE, "Where you were", "39.46210, -0.37440. That’s usually exact to a few metres."), Leak(LeakKind.TIME, "When you were there", "24 December 2026, 14:32:07"),
+                Leak(LeakKind.PHONE, "Which phone you own", "Google Pixel 7, with software HDR+ 1.0.5"), Leak(LeakKind.THUMBNAIL, "What you cropped out", "The hidden thumbnail has a different shape, so it may show the whole photo")))
+            else Facts(who.phone.label, who.city.lat, who.city.lon, LocalDateTime.of(2026, 12, 24, 14, 9), "${who.phone.focal35} mm, f/1.8", 4000, 3000, "20261224_140912.jpg", true, emptyList())
+        }
+    }
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        ui.setContent { CaretaTheme(content) }
+        save(name)
+    }
+    private fun save(name: String) { ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle(); ui.onRoot().captureRoboImage("build/screens/$name.png") }
+    private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { CaretaTheme { App(store, nav) } } }
+
+    @Test fun home() { app(Screen.Home); save("home")
+        ui.onNodeWithText("Change new photos").performClick(); assertFalse(store.now.settings.auto); save("home-paused") }
+    @Test fun identities() { app(Screen.Identities); save("identities") }
+    @Test fun edit() {
+        val slot = store.now.today().slot; app(Screen.Edit(slot)); save("edit")
+        val before = store.now.identity(slot)
+        ui.onNodeWithText("Generate another").performClick(); assertEquals(before, store.now.identity(slot))
+        ui.onNodeWithText("Snapseed").performScrollTo().performClick()
+        ui.onNode(hasText("Save", substring = true)).performScrollTo(); save("edit-end"); ui.onNode(hasText("Save", substring = true)).performClick()
+        assertNotEquals(before.cityKey, store.now.identity(slot).cityKey); assertEquals("Snapseed", store.now.identity(slot).editor.label)
+    }
+    @Test fun allNew() {
+        app(Screen.Identities); val keep = store.now.today()
+        ui.onNodeWithContentDescription("Make 11 new identities").performClick(); ui.onNodeWithText("Make new ones").performClick()
+        assertEquals(keep, store.now.today()); assertEquals(12, store.now.identities.map { it.cityKey }.toSet().size)
+    }
+    @Test fun photos() {
+        val media = FakeMedia()
+        org.robolectric.android.controller.ContentProviderController.of(media).create("media")
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
+        repeat(20) { media.add("a.jpg", Library.ALBUM, ByteArray(1)) }
+        store.update { s -> s.copy(copies = s.copies.map { it.copy(id = it.id + 100) }) }
+        shot("photos") { App(store, Navigator(Screen.Photos)) }
+    }
+    @Test fun compare() { app(Screen.Compare(store.now.copies[0])); save("compare") }
+    @Test fun inspector() { shot("inspector") { Inspector(store, store.now, Navigator(), 100) } }
+    @Test fun rules() { app(Screen.Rules); save("rules")
+        ui.onNodeWithText("Screenshots").performScrollTo().performClick(); assertTrue(Folder.SCREENSHOTS in store.now.settings.folders)
+        ui.onNodeWithText("Remove").performScrollTo().performClick(); assertEquals(app.careta.core.DateMode.REMOVE, store.now.settings.dates); save("rules-end") }
+    @Test fun settings() { app(Screen.Settings); save("settings"); ui.onNodeWithText("30 days").performScrollTo().performClick(); assertEquals(30, store.now.settings.keepDays) }
+    @Test fun setup1() { shot("setup1") { Setup(store, store.now, 1) } }
+    @Test fun setup2() { shot("setup2") { Setup(store, store.now, 2) } }
+    @Test fun setup3() { shot("setup3") { Setup(store, store.now, 3) } }
+    @Test fun share() {
+        val apps = listOf(ShareApp("com.instagram.android", "a", "Instagram"), ShareApp("mail", "b", "Email"), ShareApp("com.wallapop", "c", "Wallapop"), ShareApp("wa", "d", "WhatsApp"), ShareApp("tg", "e", "Telegram"))
+        val sent = mutableListOf<String>()
+        val taken = java.time.LocalDate.now().minusMonths(3)
+        ui.setContent { CaretaTheme { ShareSheet(store.now, listOf(Uri.parse("content://media/external/images/media/100")), listOf(taken), apps, {}) { a, nothing -> sent += "${a.label}:$nothing"; "Nothing was shared." } } }
+        save("share")
+        ui.onNode(hasText("Share as", substring = true)).performClick()
+        ui.onNodeWithText("Wallapop").performClick(); save("share-nothing"); ui.onNodeWithText("Share with nothing").performClick()
+        ui.onNodeWithText("Email").performClick(); ui.onNode(hasText("Share as", substring = true)).performClick(); ui.waitForIdle(); save("share-problem")
+        ui.onNodeWithText("Share as ${store.now.today(taken).cityKey}").assertExists(); assertNotEquals(store.now.today(taken).slot, store.now.today().slot)
+        assertEquals(listOf("Instagram:false", "Wallapop:true", "Email:false"), sent)
+    }
+    @Test fun locked() { shot("locked") { Locked {} } }
+
+    private fun doc(findings: List<Finding>, ask: Ask?, signed: Boolean = false, people: Set<String> = setOf("Ana López"), fail: String? = null, makes: MutableList<String> = mutableListOf()) {
+        val cache = ui.activity.cacheDir
+        openDoc = { _, _ -> object : DocWork {
+            override val name = "Contrato Ana López.pdf"; override val kind = DocKind.PDF
+            override fun scan(step: (Float) -> Unit) = fail?.let { throw NotSafe(it) } ?: Report(findings, LocalDateTime.now().minusMonths(3), null, ask, signed, people)
+            override fun make(who: Author?, keep: Boolean, name: String, step: (Float) -> Unit): Made { makes += "${who?.name}|$keep|$name"; if (name == "bad") throw NotSafe("Page 2 would look different."); return Made(java.io.File(cache, "$name.pdf").apply { writeText("x") }, listOf("The size of a black box still hints at how long the text under it was.")) }
+            override fun close() {}
+        } }
+    }
+    private val found = listOf(Finding(Level.CRITICAL, "Covered text you can still copy", "“48.200 €”\n“Calle Mayor 12”"), Finding(Level.CRITICAL, "2 comments or drawings", "By Ana López\n“¿Bajamos el precio?”"),
+        Finding(Level.WHO, "Who wrote it", "Ana López"), Finding(Level.WHO, "When it was made", "Created 3 September 2026, 18:22\nTime zone UTC+02:00"), Finding(Level.MINOR, "Which program made it", "Microsoft® Word para Microsoft 365"))
+    private val comments = Ask("This PDF has comments", "Take them out", "Notes go. Highlights and drawings become part of the page.", "Keep them", "They get the made-up name and dates.")
+
+    @Test fun scan() { app(Screen.Home); ui.onNodeWithText("Scan").performClick(); save("scan"); ui.onNodeWithText("Choose a photo").performScrollTo().performClick(); ui.onNodeWithText("Scan a photo").assertExists() }
+    @Test fun documentCopy() {
+        val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
+        val makes = mutableListOf<String>(); doc(found, comments, signed = true, makes = makes)
+        app(Screen.Doc(Uri.parse("content://x/1"))); ui.waitUntil(10_000) { ui.onAllNodesWithText("This file gives away 5 things").fetchSemanticsNodes().isNotEmpty() }; save("doc")
+        val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); val copy = "Copy as ${who.cityKey}"
+        ui.onNodeWithText(copy).assertIsNotEnabled(); ui.onNodeWithText("Keep them").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Name of the copy").performScrollTo().performTextReplacement("Nota de Ana"); save("doc-end"); ui.onNodeWithText("This name still says “Ana”.").assertExists()
+        ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("bad"); ui.onNodeWithText(copy).performClick()
+        ui.waitUntil(10_000) { ui.onAllNodesWithText("No copy was made. Page 2 would look different.").fetchSemanticsNodes().isNotEmpty() }; save("doc-problem")
+        ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("Contrato"); ui.onNodeWithText(copy).performClick()
+        ui.waitUntil(10_000) { ui.onAllNodesWithText("Copy ready").fetchSemanticsNodes().isNotEmpty() }; save("doc-done")
+        assertEquals(listOf("${who.name}|true|bad", "${who.name}|true|Contrato"), makes)
+    }
+    @Test fun documentClean() { doc(emptyList(), null, people = emptySet()); app(Screen.Doc(Uri.parse("content://x/1"))); ui.waitUntil(10_000) { ui.onAllNodesWithText("This file gives nothing away").fetchSemanticsNodes().isNotEmpty() }; save("doc-clean"); ui.onNodeWithText("Copy with nothing").assertIsEnabled() }
+    @Test fun documentRefused() { doc(emptyList(), null, fail = "This PDF needs a password. Careta doesn’t open protected files."); app(Screen.Doc(Uri.parse("content://x/1"))); ui.waitUntil(10_000) { ui.onAllNodesWithText("No copy of this one").fetchSemanticsNodes().isNotEmpty() }; save("doc-refused") }
+    @Test fun documentShare() {
+        val pm = org.robolectric.Shadows.shadowOf(ui.activity.packageManager)
+        for ((name, label) in listOf("com.instagram.android" to "Instagram", "com.wallapop" to "Wallapop", "mail" to "Email")) {
+            val c = android.content.ComponentName(name, "$name.A"); pm.addActivityIfNotPresent(c).also { it.exported = true; it.nonLocalizedLabel = label }; pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.SEND", "application/pdf").apply { addCategory("android.intent.category.DEFAULT") })
+        }
+        val makes = mutableListOf<String>(); doc(found, null, makes = makes); var closed = false
+        ui.setContent { CaretaTheme { DocScreen(store.now, Uri.parse("content://x/1"), sending = true) { closed = true } } }
+        ui.waitUntil(10_000) { ui.onAllNodesWithText("Choose where to send it").fetchSemanticsNodes().isNotEmpty() }; save("doc-sending"); ui.onNodeWithText("Choose where to send it").performClick()
+        ui.onNodeWithText("Wallapop").performClick(); ui.onNodeWithText("Nothing").assertExists(); ui.onNodeWithText("Email").performClick(); save("doc-where")
+        val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); ui.onNodeWithText("Share as ${who.cityKey}").performClick(); ui.waitUntil(10_000) { closed }
+        val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity; assertEquals("mail", sent.component!!.packageName); assertEquals("application/pdf", sent.type); assertEquals(listOf("${who.name}|false|Contrato"), makes)
+    }
+    @Test fun editName() {
+        val slot = store.now.today().slot; app(Screen.Edit(slot)); ui.onNodeWithContentDescription("Name in documents").performScrollTo().performTextReplacement("Robin Petit"); save("edit-name")
+        ui.onNode(hasText("Save", substring = true)).performScrollTo().performClick(); assertEquals("Robin Petit", store.now.identity(slot).name)
+    }
+}

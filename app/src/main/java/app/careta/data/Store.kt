@@ -1,0 +1,114 @@
+package app.careta.data
+
+import android.content.Context
+import android.os.Build
+import android.util.AtomicFile
+import app.careta.core.DateMode
+import app.careta.core.Generator
+import app.careta.core.Identity
+import app.careta.core.Rotation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.SecureRandom
+import java.time.LocalDate
+
+enum class Folder(val label: String, val note: String) {
+    CAMERA("Camera", "New photos you take"),
+    DOWNLOADS("Downloads", "Images only"),
+    SCREENSHOTS("Screenshots", "They rarely hold a location"),
+}
+
+@Serializable
+data class Settings(
+    val auto: Boolean = true,
+    val folders: Set<Folder> = setOf(Folder.CAMERA),
+    val dates: DateMode = DateMode.SHIFT,
+    val keepDays: Int = 7,
+    val lock: Boolean = false,
+    val tell: Boolean = true,
+)
+
+/** A photo in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. */
+@Serializable
+data class Copy(val id: Long, val sourceId: Long, val slot: Int, val name: String, val made: Long)
+
+@Serializable
+data class Problem(val sourceId: Long, val reason: String)
+
+@Serializable
+data class AppState(
+    val seed: Long,
+    val identities: List<Identity>,
+    val ready: Boolean = false,
+    val settings: Settings = Settings(),
+    /** App package to identity slot, or [NOTHING]. Apps not listed get this month's identity. */
+    val rules: Map<String, Int> = emptyMap(),
+    val copies: List<Copy> = emptyList(),
+    val problems: List<Problem> = emptyList(),
+    /** Newest photo already looked at. */
+    val cursor: Long = 0,
+    val toldSlot: Int = -1,
+) {
+    /** Who you are on [date]. */
+    fun today(date: LocalDate = LocalDate.now()) = identity(Rotation.slot(date, seed))
+    fun identity(slot: Int) = identities.first { it.slot == slot }
+    /** What [app] sees of a photo taken on [date], or null for no metadata. */
+    fun ruleFor(app: String, date: LocalDate): Identity? = when (val slot = rules[app]) {
+        null -> today(date)
+        NOTHING -> null
+        else -> identity(slot)
+    }
+}
+
+const val NOTHING = -1
+
+val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+/** Everything Careta remembers: one private file, never backed up to a cloud. */
+class Store private constructor(dir: File) {
+    private val file = AtomicFile(File(dir, "careta.json"))
+    private val flow = MutableStateFlow(load())
+    val state: StateFlow<AppState> get() = flow
+    val now get() = flow.value
+
+    private fun load(): AppState {
+        if (!file.baseFile.exists()) return fresh().also(::save)
+        val old = json.decodeFromString<AppState>(file.readFully().decodeToString())
+        // Careta 1.0 had no names yet.
+        return old.copy(identities = Generator.named(old.identities, old.seed)).also { if (it != old) save(it) }
+    }
+
+    @Synchronized
+    fun update(change: (AppState) -> AppState) {
+        val next = change(flow.value)
+        if (next == flow.value) return
+        save(next)
+        flow.value = next
+    }
+
+    private fun save(s: AppState) {
+        val out = file.startWrite()
+        try {
+            out.write(json.encodeToString(AppState.serializer(), s).toByteArray())
+            file.finishWrite(out)
+        } catch (e: Exception) {
+            file.failWrite(out)
+            throw e
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: Store? = null
+        fun get(context: Context) = instance ?: synchronized(this) {
+            instance ?: Store(context.applicationContext.filesDir).also { instance = it }
+        }
+
+        internal fun reset() { instance = null }
+
+        fun newSeed() = SecureRandom().nextLong()
+        private fun fresh() = newSeed().let { AppState(it, Generator.year(it, Build.MODEL)) }
+    }
+}

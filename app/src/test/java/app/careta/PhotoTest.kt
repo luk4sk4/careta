@@ -1,0 +1,217 @@
+package app.careta
+
+import android.Manifest
+import android.app.Application
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Configuration
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
+import app.careta.core.*
+import app.careta.data.*
+import app.careta.media.*
+import app.careta.work.Copier
+import app.careta.share.ShareActivity
+import app.careta.ui.shareIntent
+import app.careta.work.Watcher
+import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ContentProviderController
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+@RunWith(AndroidJUnit4::class)
+class PhotoTest {
+    @get:org.junit.Rule val compose = androidx.compose.ui.test.junit4.createEmptyComposeRule()
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private lateinit var media: FakeMedia
+    private val now = Instant.parse("2026-12-26T11:00:00Z")
+    private val out = File("build/copies").apply { mkdirs() }
+
+    @Before fun setUp() {
+        Store.reset()
+        media = FakeMedia()
+        ContentProviderController.of(media).create("media")
+        ShadowContentResolver.registerProviderInternal("media", media)
+        shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.ACCESS_MEDIA_LOCATION)
+    }
+
+    private fun uri(id: Long): Uri = Library(app).uri(id)
+    private fun assertNoSecrets(bytes: ByteArray, who: Identity? = null) {
+        val text = String(bytes, Charsets.ISO_8859_1)
+        // A fake Pixel may say "Google" itself; the real model must still be gone.
+        for (s in SECRETS) if (who == null || (s != who.phone.make && !who.phone.model.startsWith(s))) assertFalse("Found $s", text.contains(s))
+    }
+
+    @Test fun `every identity turns a nasty photo into a consistent fake`() {
+        val id = media.add("PXL_20261224_133207.jpg", "DCIM/Camera/", nastyPhoto())
+        for (who in Generator.year(77, "Pixel 7")) {
+            val o = Processor(app).make(uri(id), id, who, DateMode.SHIFT, 77, now = now)
+            File(out, "${who.slot}-${who.phoneKey}.jpg").writeBytes(o.bytes)
+            assertNoSecrets(o.bytes, who); assertFalse(o.name.contains("133207"))
+            val e = ExifInterface(ByteArrayInputStream(o.bytes))
+            assertEquals(who.phone.model, e.getAttribute("Model"))
+            assertEquals(6, e.getAttributeInt("Orientation", 0))
+            assertEquals(who.phone.width, e.getAttributeInt("PixelXDimension", 0))
+            assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
+            assertTrue(e.hasThumbnail()); assertNotNull(e.thumbnailBitmap)
+            val taken = FactsReader.taken(e)!!
+            assertTrue(taken.isBefore(LocalDateTime.of(2026, 12, 24, 14, 32)) && taken.isAfter(LocalDateTime.of(2026, 12, 24, 13, 50)))
+            val b = android.graphics.BitmapFactory.decodeByteArray(o.bytes, 0, o.bytes.size)
+            assertEquals(who.phone.width to who.phone.height, b.width to b.height)
+        }
+    }
+
+    @Test fun `removing leaves nothing and turns the picture upright`() {
+        val id = media.add("PXL_1.jpg", "DCIM/Camera/", nastyPhoto())
+        val o = Processor(app).make(uri(id), id, null, DateMode.SHIFT, 1, now = now)
+        File(out, "nothing.jpg").writeBytes(o.bytes)
+        assertNoSecrets(o.bytes); assertTrue(Jpeg.metadataMarkers(o.bytes).isEmpty())
+        val b = android.graphics.BitmapFactory.decodeByteArray(o.bytes, 0, o.bytes.size)
+        assertTrue(b.height > b.width)
+    }
+
+    @Test fun `dates can be removed completely`() {
+        val id = media.add("PXL_1.jpg", "DCIM/Camera/", nastyPhoto())
+        val o = Processor(app).make(uri(id), id, Generator.year(3)[0], DateMode.REMOVE, 3, now = now)
+        File(out, "undated.jpg").writeBytes(o.bytes)
+        assertNoSecrets(o.bytes, Generator.year(3)[0]); assertFalse(String(o.bytes, Charsets.ISO_8859_1).contains("2026:"))
+        assertTrue(o.name.matches(Regex("IMG_\\d{4}\\.jpg"))); assertNull(o.taken)
+    }
+
+    @Test fun `the inspector finds what is hidden`() {
+        val id = media.add("PXL_1.jpg", "DCIM/Camera/", nastyPhoto())
+        val kinds = Processor(app).facts(uri(id)).leaks.map { it.kind }
+        assertTrue(kinds.containsAll(listOf(LeakKind.PLACE, LeakKind.TIME, LeakKind.PHONE, LeakKind.THUMBNAIL, LeakKind.NAME, LeakKind.EDITS)))
+        assertTrue(Processor(app).facts(uri(id)).leaks.any { it.title == "What you cropped out" })
+        val clean = media.add("a.jpg", "Pictures/", scene(800, 600).jpeg())
+        assertTrue(Processor(app).facts(uri(clean)).leaks.isEmpty())
+    }
+
+    @Test fun `the check rejects a file with anything extra`() {
+        val who = Generator.year(9)[0]
+        val source = Source(400, 300, 1, LocalDateTime.of(2026, 12, 1, 12, 0), true, null, null, null, null, 1)
+        val fake = Faker.plan(source, who, DateMode.KEEP, 9, now)
+        val good = Jpeg.rebuild(scene(400, 300).jpeg(), fake.exif(null))
+        Processor.checkDisguise(good, fake, who)
+        assertThrows(IllegalArgumentException::class.java) { Processor.checkDisguise(good + 1, fake, who) }
+        assertThrows(IllegalArgumentException::class.java) { Processor.checkDisguise(good, fake, Generator.year(9)[1]) }
+        assertThrows(IllegalArgumentException::class.java) { Processor.checkClean(good, false) }
+    }
+
+    private fun readyStore(folders: Set<Folder> = setOf(Folder.CAMERA)) = Store.get(app).also { s -> s.update { it.copy(ready = true, settings = it.settings.copy(folders = folders)) } }
+
+    @Test fun `new camera photos are copied once, others ignored, originals untouched`() = runBlocking {
+        val store = readyStore()
+        val old = media.add("old.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        val copier = Copier(app); copier.startFromNow()
+        val before = nastyPhoto(1200, 900)
+        val photo = media.add("PXL_2.jpg", "DCIM/Camera/", before)
+        media.add("Screenshot_1.png", "DCIM/Screenshots/", scene(300, 600).jpeg())
+        media.add("meme.jpg", "Download/", scene(300, 600).jpeg())
+        assertFalse(copier.catchUp())
+        assertEquals(listOf(photo), store.now.copies.map { it.sourceId })
+        repeat(3) { copier.catchUp() } // its own copy must not set it off again
+        assertEquals(1, store.now.copies.size); assertEquals(5, media.rows.size)
+        assertArrayEquals(before, media.rows[photo]!!.file.readBytes()); assertTrue(media.rows.containsKey(old))
+        val copy = media.rows[store.now.copies[0].id]!!
+        assertEquals(Library.ALBUM, copy.path); assertFalse(copy.pending); assertNoSecrets(copy.file.readBytes(), store.now.identity(store.now.copies[0].slot))
+        assertEquals(Rotation.slot(LocalDate.of(2026, 12, 24), store.now.seed), store.now.copies[0].slot)
+    }
+
+    @Test fun `screenshots are cleaned, not disguised`() = runBlocking {
+        val store = readyStore(setOf(Folder.SCREENSHOTS))
+        media.add("Screenshot_1.jpg", "Pictures/Screenshots/", scene(300, 600).jpeg())
+        Copier(app).catchUp()
+        assertEquals(NOTHING, store.now.copies.single().slot)
+    }
+
+    @Test fun `a broken photo is reported and doesn't stop the next one`() = runBlocking {
+        val store = readyStore()
+        val bad = media.add("bad.jpg", "DCIM/Camera/", ByteArray(500) { 7 })
+        val good = media.add("good.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        Copier(app).catchUp()
+        assertEquals(listOf(bad), store.now.problems.map { it.sourceId }); assertEquals(listOf(good), store.now.copies.map { it.sourceId })
+        assertEquals(3, media.rows.size)
+    }
+
+    @Test fun `nothing is copied when paused or without full access`() = runBlocking {
+        val store = readyStore()
+        media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        shadowOf(app).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES); Copier(app).catchUp()
+        shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        store.update { it.copy(settings = it.settings.copy(auto = false)) }; Copier(app).catchUp()
+        assertTrue(store.now.copies.isEmpty())
+    }
+
+    @Test fun `old copies go, originals stay`() = runBlocking {
+        val store = readyStore()
+        val photo = media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        Copier(app).catchUp()
+        Copier(app).tidy(System.currentTimeMillis() + 6 * 86_400_000L); assertEquals(1, store.now.copies.size)
+        Copier(app).tidy(System.currentTimeMillis() + 8 * 86_400_000L); assertEquals(0, store.now.copies.size)
+        assertEquals(setOf(photo), media.rows.keys)
+    }
+
+    @Test fun `state survives a restart and a backup opens only with its password`() {
+        val store = readyStore()
+        store.update { it.copy(rules = mapOf("x.y" to 4)) }
+        val saved = store.now
+        Store.reset(); assertEquals(saved, Store.get(app).now)
+        val file = Backup.write(saved, "correct horse")
+        assertFalse(String(file, Charsets.ISO_8859_1).contains(saved.identities[0].cityKey))
+        val blank = AppState(1, Generator.year(1))
+        val back = Backup.read(file, "correct horse", blank)
+        assertEquals(saved.identities, back.identities); assertEquals(saved.rules, back.rules); assertEquals(saved.seed, back.seed)
+        assertThrows(Exception::class.java) { Backup.read(file, "wrong horse", blank) }
+    }
+
+    @Test fun `after running, the watcher waits for the next photo`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor(SynchronousExecutor()).build())
+        readyStore(); media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        Watcher.start(app)
+        val work = WorkManager.getInstance(app)
+        val end = System.currentTimeMillis() + 20_000
+        fun waiting() = work.getWorkInfosForUniqueWork("photos").get().filter { it.state == WorkInfo.State.ENQUEUED && it.constraints.hasContentUriTriggers() }
+        while (waiting().isEmpty() && System.currentTimeMillis() < end) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(50) }
+        assertEquals(1, waiting().size); assertEquals(1, Store.get(app).now.copies.size)
+    }
+
+    /** The whole share menu: a photo from an earlier month goes out as that month, through our own file, with its fake place intact. */
+    @Test fun `the share menu sends the identity of the month the photo was taken`() {
+        val store = readyStore()
+        val photo = media.add("PXL_3.jpg", "DCIM/Camera/", nastyPhoto(1200, 900, stamp = "2026:06:20 12:00:00"))
+        val target = android.content.ComponentName("mail.app", "mail.app.Send")
+        shadowOf(app.packageManager).run {
+            addActivityIfNotPresent(target).exported = true
+            addIntentFilterForActivity(target, android.content.IntentFilter(android.content.Intent.ACTION_SEND).apply { addCategory("android.intent.category.DEFAULT"); addDataType("image/*") })
+        }
+        val intent = shareIntent(app, photo)
+        org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed))
+        compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Share as ${who.cityKey}") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(androidx.compose.ui.test.hasText("Share as ${who.cityKey}")).performClick()
+        var sent: android.content.Intent? = null
+        compose.waitUntil(15_000) { sent = shadowOf(app).nextStartedActivity; sent != null }
+        assertEquals(target, sent!!.component); assertTrue(sent!!.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        @Suppress("DEPRECATION") val file = sent!!.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)!!
+        assertEquals("app.careta.files", file.authority)
+        val bytes = File(app.cacheDir, "share").walk().single { it.isFile }.readBytes()
+        assertNoSecrets(bytes, who)
+        val e = ExifInterface(ByteArrayInputStream(bytes))
+        assertEquals(who.phone.model, e.getAttribute("Model")); assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
+    }
+}

@@ -1,0 +1,195 @@
+package app.careta.ui
+
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings as Phone
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.careta.core.DateMode
+import app.careta.data.AppState
+import app.careta.data.Backup
+import app.careta.data.Folder
+import app.careta.data.NOTHING
+import app.careta.data.Settings
+import app.careta.data.Store
+import app.careta.docs.DocKind
+import app.careta.share.ShareActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+fun openAppSettings(context: Context) =
+    context.startActivity(Intent(Phone.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+
+/** An app that accepts photos or documents. One app can offer several targets, such as Instagram's feed and stories. */
+data class ShareApp(val app: String, val activity: String, val label: String)
+
+fun shareApps(context: Context, mime: String = "image/jpeg"): List<ShareApp> {
+    val pm = context.packageManager
+    return pm.queryIntentActivities(Intent(Intent.ACTION_SEND).setType(mime), 0)
+        .filter { it.activityInfo.packageName != context.packageName && it.activityInfo.exported }
+        .map { ShareApp(it.activityInfo.packageName, it.activityInfo.name, it.loadLabel(pm).toString()) }
+        .sortedBy { it.label.lowercase() }
+}
+
+fun appName(context: Context, app: String): String = runCatching {
+    context.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() }
+}.getOrDefault(app)
+
+private fun Store.settings(change: (Settings) -> Settings) = update { it.copy(settings = change(it.settings)) }
+
+@Composable
+fun Rules(store: Store, state: AppState, nav: Navigator) {
+    val context = LocalContext.current
+    var adding by remember { mutableStateOf(false) }
+    var app by remember { mutableStateOf<String?>(null) }
+    val who = state.today()
+    Column(Modifier.fillMaxSize()) {
+        Bar("Rules", nav::back)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Section("Who each app sees")
+            for ((name, slot) in state.rules.toSortedMap()) Item(appName(context, name), if (slot == NOTHING) "Metadata removed" else "Always the same", onClick = { app = name }) {
+                if (slot == NOTHING) WhoPill(null, "Nothing") else WhoPill(slot, state.identity(slot).cityKey)
+            }
+            Item("Everything else", "Changes monthly") { WhoPill(who.slot, who.cityKey) }
+            SmallButton("Add an app", Modifier.padding(top = 14.dp)) { adding = true }
+            Note("These apply when you share photos and documents with Careta’s share menu. The Safe album always uses the monthly identity.", Modifier.padding(top = 12.dp, bottom = 28.dp))
+
+            Section("Folders to watch")
+            for (f in Folder.entries) Item(f.label, f.note, checked = f in state.settings.folders, onToggle = { on ->
+                store.settings { it.copy(folders = if (on) it.folders + f else it.folders - f) }
+            })
+
+            Section("Date and time", Modifier.padding(top = 28.dp, bottom = 12.dp))
+            Choices(listOf(DateMode.KEEP to "Keep", DateMode.SHIFT to "Shift", DateMode.REMOVE to "Remove"), state.settings.dates) { d -> store.settings { it.copy(dates = d) } }
+            Note(
+                when (state.settings.dates) {
+                    DateMode.KEEP -> "Copies show the exact moment you took the photo or made the document."
+                    DateMode.SHIFT -> "Copies stay on the same day but move up to 40 minutes earlier, all by the same amount."
+                    DateMode.REMOVE -> "Copies have no date. Some apps will sort them as new."
+                }, Modifier.padding(top = 12.dp, bottom = 32.dp),
+            )
+        }
+    }
+    if (adding) Pick("Which app?", remember { (shareApps(context) + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
+        Text(appName(context, it.app), fontWeight = FontWeight.SemiBold)
+    }
+    app?.let { name ->
+        val monthly = -2
+        Pick("What should ${appName(context, name)} see?", listOf(monthly, NOTHING) + (0..11), { app = null }, { choice ->
+            store.update { s -> s.copy(rules = if (choice == monthly) s.rules - name else s.rules + (name to choice)) }
+            app = null
+        }) {
+            when (it) {
+                monthly -> Text("This month’s identity", fontWeight = FontWeight.SemiBold)
+                NOTHING -> WhoPill(null, "Nothing")
+                else -> WhoPill(it, state.identity(it).cityKey)
+            }
+        }
+    }
+}
+
+@SuppressLint("BatteryLife") // Missing photos defeats the purpose, and the person decides.
+private fun askToKeepRunning(context: Context) = try {
+    context.startActivity(Intent(Phone.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null)))
+} catch (_: ActivityNotFoundException) {
+    openAppSettings(context)
+}
+
+@Composable
+fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val s = state.settings
+    fun restricted() = !context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    var limited by remember { mutableStateOf(restricted()) }
+    LifecycleResumeEffect(Unit) { limited = restricted(); onPauseOrDispose { } }
+    var asking by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+
+    val save = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
+        val secret = password; password = ""
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.write(store.now, secret)) } }.isSuccess }
+            say(if (ok) "Backup saved" else "The backup couldn’t be saved")
+        }
+    }
+    val load = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        val secret = password; password = ""
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    Backup.read(bytes, secret, store.now)
+                }.onSuccess { restored -> store.update { restored.copy(copies = it.copies, problems = it.problems, cursor = it.cursor) } }.isSuccess
+            }
+            say(if (ok) "Identities restored" else "Wrong password, or this isn’t a Careta backup")
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Bar("Settings", nav::back)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            if (limited) Card(Yellow, Modifier.padding(bottom = 16.dp)) {
+                Text("Your phone may stop Careta", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Battery saving can close it, and new photos would be copied late.", fontSize = 15.sp, lineHeight = 20.sp)
+                SmallButton("Let it keep running", Modifier.padding(top = 12.dp)) { askToKeepRunning(context) }
+            }
+            Item("Rules", "Apps, folders and dates", onClick = { nav.open(Screen.Rules) })
+            Item("Back up identities", "Saves a file locked with a password", onClick = { asking = "save" })
+            Item("Restore a backup", "Replaces your identities and rules", onClick = { asking = "load" })
+            Item("Fingerprint lock", "Ask before opening Careta", checked = s.lock, onToggle = { on ->
+                if (on && BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) != BiometricManager.BIOMETRIC_SUCCESS) say("Set up a screen lock on your phone first")
+                else store.settings { it.copy(lock = on) }
+            })
+            Item("Tell me when my identity changes", "One notification a month", checked = s.tell, onToggle = { on -> store.settings { it.copy(tell = on) } })
+            Section("Delete copies after", Modifier.padding(top = 24.dp, bottom = 12.dp))
+            Choices(listOf(1 to "1 day", 7 to "7 days", 30 to "30 days"), s.keepDays) { d -> store.settings { it.copy(keepDays = d) } }
+            Note("Careta has no internet permission. Your photos and identities can’t leave this phone unless you share them.", Modifier.padding(vertical = 28.dp))
+        }
+    }
+    if (asking.isNotEmpty()) {
+        val saving = asking == "save"
+        AlertDialog(
+            onDismissRequest = { asking = ""; password = "" }, containerColor = Color.White,
+            title = { Title(if (saving) "Choose a password" else "Backup password", 24.sp) },
+            text = {
+                Column {
+                    Text(if (saving) "You need it to restore the file. It can’t be recovered. Use at least 8 characters." else "The one you chose when you saved the backup.")
+                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+                }
+            },
+            confirmButton = {
+                TextButton(if (saving) "Save file" else "Choose file") {
+                    if (password.length < 8) say("Use at least 8 characters") else { val a = asking; asking = ""; Away.leaving(); if (a == "save") save.launch("careta-backup.bin") else load.launch(arrayOf("*/*")) }
+                }
+            },
+            dismissButton = { TextButton("Cancel") { asking = ""; password = "" } },
+        )
+    }
+}
