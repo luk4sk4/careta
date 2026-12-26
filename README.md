@@ -8,8 +8,18 @@ another city, another time. You get a new identity each month. Originals are nev
 1. Android wakes the app when a new photo appears (`work/Watcher.kt`).
 2. The picture is redrawn from its pixels, so nothing hidden in the original file comes along (`media/Processor.kt`).
 3. Metadata is written from scratch for the identity of the month the photo was taken (`core/Faker.kt`, `core/ExifWriter.kt`).
+   The file is laid out and compressed the way that phone's camera does it (`core/Camera.kt`, `core/JpegWriter.kt`).
 4. The copy is read back and checked. If anything is off, it is thrown away and the photo is listed as a problem.
 5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app.
+
+### Covering what can be seen
+
+Before you share a photo, Careta looks for faces and writing and offers to cover them. You can tap each one or draw over
+anything else. Covers are painted into the pixels before the copy is made, so nothing is left underneath.
+
+Two small open models do the looking, on the phone (`core/Finder.kt`). `core/Net.kt` runs them, about 200 lines instead of a
+library of several megabytes. The photo is searched whole and then in four overlapping parts, for small faces
+(`media/Covers.kt`). It can miss some, and it doesn't recognise places, so the app asks you to look too.
 
 ## Documents
 
@@ -43,7 +53,12 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
 
 ## Limits
 
-- It can't hide what is visible in the picture, or the sensor noise pattern experts can use to match photos to a camera.
+- It can cover faces and writing in photos, but it may miss some, and it can't tell which landmarks give a place away. In
+  videos it covers nothing.
+- It can't hide the sensor noise pattern experts can use to match photos to a camera.
+- Makers add private blocks, colour profiles and extra pictures to their photos. Careta doesn't invent those, so an expert
+  can tell a copy from a photo straight from the camera. The layout for the Xiaomi 13 and the OnePlus 11 is a guess, because no original
+  photos of them were at hand.
 - Apps that can read your whole gallery still see the originals.
 - Many apps get no location at all when they read the Safe album, because Android blanks it. The share menu avoids that.
 - It doesn't change what you wrote. Your name in the text, your language and your style stay.
@@ -70,7 +85,11 @@ The part in `core/` doesn't need the Android SDK. This compiles it and runs its 
 
     ./gradlew -p core-tests test
 
-`core/Catalog.kt` holds the phones, cities and names.
+`core/Catalog.kt` holds the phones, cities and names. `core/Spanish.kt` holds the Spanish text; the English sentences in the
+code are its keys, and a test fails if one has no translation.
+
+`tools/delator.py` attacks the copies: `judge FILE…` compares them with real photos of the same phone and lists every
+difference in the format. `tools/fetch_samples.py` downloads those from Wikimedia Commons into `pruebas/`, which isn't in git.
 
 The tests also run on Windows. The PDF ones draw pages with `tools/render_pdf.py`, which needs Python 3 with `pypdfium2`, `numpy` and `pillow`. Set
 `RENDER=android` to imitate the viewer on a phone. `tools/make_pdf_samples.py` and `tools/make_office_samples.py` make the
@@ -80,4 +99,5 @@ with SECRET. With ffmpeg installed, the video tests also check that every frame 
 ## Libraries
 
 PDFBox for Android 2.0.27.0 (Apache License 2.0), Bouncy Castle 1.87 (MIT-style licence), AndroidX and Kotlin (Apache
-License 2.0). Fonts: Gabarito and Instrument Sans (SIL Open Font License).
+License 2.0). Models: YuNet for faces (MIT) and PP-OCRv3 text detection (Apache License 2.0), with their licences in
+`licenses/`. Fonts: Gabarito and Instrument Sans (SIL Open Font License).
