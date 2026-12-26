@@ -77,6 +77,7 @@ class CoreTest {
         assertFalse(s23.fresh(day("2024-03-30"))); assertTrue(s23.fresh(day("2024-04-05"))); assertEquals(14, s23.android(day("2024-04-05"))); assertEquals(13, s23.android(day("2023-05-01")))
         assertEquals("QQFHHHHR", Camera.look(s23, day("2026-12-24")).style.order); assertEquals("FqhR", Camera.look(s23, day("2023-05-01")).style.order)
         assertTrue("A phone on sale has a version from its first day", s23.software(day(s23.since))!!.startsWith("S911B"))
+        val op = Catalog.phone("op11"); assertEquals(listOf(13, 15, 16), listOf("2023-05-01", "2025-06-01", "2026-12-24").map { op.android(day(it)) })
         val p8 = Catalog.phone("p8"); val p7 = Catalog.phone("p7")
         assertEquals("gqF", Camera.look(p8, day("2025-06-01")).style.order); assertEquals("QQFHHHH", Camera.look(p8, day("2024-01-01")).style.order)
         assertNotNull(Camera.look(p7, day("2023-01-01")).late); assertNull(Camera.look(p7, day("2024-01-01")).late)

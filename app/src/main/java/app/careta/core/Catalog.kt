@@ -31,6 +31,8 @@ data class Phone(
     val bright: String? = if (names == NameStyle.PIXEL && lens) Camera.PIXEL_CHANGE.toString() else null,
     /** The day of the update that made its camera lay out photos in another way. For Samsung that is One UI 6.1. */
     val relaid: String? = null,
+    /** The later Androids it got and about when they had reached Europe, for makers without a public list. Videos mention them. */
+    val systems: List<Pair<String, Int>> = emptyList(),
     /** Which table of wide colours its photos carry. Null when it keeps to ordinary ones. */
     val vivid: (() -> ByteArray)? = null,
 ) {
@@ -45,7 +47,7 @@ data class Phone(
         if (names == NameStyle.PIXEL) Camera.PIXEL_APPS.let { all -> all.lastOrNull { it.first <= (day ?: LocalDate.parse(since)).toString() } ?: all.first() }.second else update(day)?.name
 
     /** The Android it had on [day], which videos mention. */
-    fun android(day: LocalDate?): Int = update(day)?.android ?: android
+    fun android(day: LocalDate?): Int = update(day)?.android ?: systems.lastOrNull { it.first <= (day ?: LocalDate.parse(since)).toString() }?.second ?: android
 
     /** Whether it already wrote photos the way it does since [relaid]. */
     fun fresh(day: LocalDate?): Boolean = relaid != null && ((if (names == NameStyle.SAMSUNG) update(day)?.day else day) ?: LocalDate.parse(since)) >= LocalDate.parse(relaid)
@@ -74,12 +76,13 @@ object Catalog {
         Phone("a35", "Galaxy A35", "samsung", "SM-A356B", 4.69, 25, 1.8, 4080, 3060, NameStyle.SAMSUNG, "2024-03-20", 169, 14, written = "Galaxy A35 5G", wide = 4080 to 2296, relaid = "2024-03-20", vivid = { Profiles.GALAXY_A }),
         Phone("a34", "Galaxy A34", "samsung", "SM-A346B", 4.65, 25, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2023-03-24", written = "Galaxy A34 5G", relaid = "2024-05-14"),
         Phone("p9", "Pixel 9", "Google", "Pixel 9", 6.9, 24, 1.68, 4080, 3072, NameStyle.PIXEL, "2024-08-22", 150, 14, wide = 4032 to 2268, relaid = "2024-08-22"),
+        Phone("p9a", "Pixel 9a", "Google", "Pixel 9a", 4.53, 24, 1.7, 4000, 3000, NameStyle.PIXEL, "2025-04-10", 153, 15, wide = 3840 to 2160, relaid = "2025-04-10"),
         Phone("p8", "Pixel 8", "Google", "Pixel 8", 6.9, 24, 1.68, 4080, 3072, NameStyle.PIXEL, "2023-10-12", 150, 14, wide = 4032 to 2268, relaid = "2025-01-31"),
         Phone("p7", "Pixel 7", "Google", "Pixel 7", 6.81, 24, 1.85, 4080, 3072, NameStyle.PIXEL, "2022-10-13", 178, wide = 4032 to 2268),
         Phone("p7a", "Pixel 7a", "Google", "Pixel 7a", 5.43, 25, 1.89, 4624, 3472, NameStyle.PIXEL, "2023-05-11", 184, wide = 4032 to 2268),
         Phone("p6a", "Pixel 6a", "Google", "Pixel 6a", 4.38, 27, 1.73, 4032, 3024, NameStyle.PIXEL, "2022-07-28", 158),
-        Phone("x13", "Xiaomi 13", "Xiaomi", "2211133G", 5.43, 23, 1.8, 4096, 3072, NameStyle.XIAOMI, "2023-03-08", exact = false),
-        Phone("op11", "OnePlus 11", "OnePlus", "CPH2449", 5.59, 24, 1.8, 4096, 3072, NameStyle.ONEPLUS, "2023-02-16"),
+        Phone("x13", "Xiaomi 13", "Xiaomi", "2211133G", 5.43, 23, 1.8, 4096, 3072, NameStyle.XIAOMI, "2023-03-08", exact = false, systems = listOf("2024-01-31" to 14, "2025-02-28" to 15)),
+        Phone("op11", "OnePlus 11", "OnePlus", "CPH2449", 5.59, 24, 1.8, 4096, 3072, NameStyle.ONEPLUS, "2023-02-16", systems = listOf("2023-11-15" to 14, "2025-01-07" to 15, "2026-01-15" to 16)),
     )
 
     /** For photos from before an identity's phone existed: the one its owner had until then. */
