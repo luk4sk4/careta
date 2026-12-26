@@ -71,6 +71,7 @@ object Catalog {
         Phone("a54", "Galaxy A54", "samsung", "SM-A546B", 5.54, 23, 1.8, 4080, 3060, NameStyle.SAMSUNG, "2023-03-24", written = "Galaxy A54 5G", wide = 4080 to 2296, relaid = "2024-05-14"),
         Phone("a35", "Galaxy A35", "samsung", "SM-A356B", 4.69, 25, 1.8, 4080, 3060, NameStyle.SAMSUNG, "2024-03-20", 169, 14, written = "Galaxy A35 5G", wide = 4080 to 2296, relaid = "2024-03-20", vivid = { Profiles.GALAXY_A }),
         Phone("a34", "Galaxy A34", "samsung", "SM-A346B", 4.65, 25, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2023-03-24", written = "Galaxy A34 5G", relaid = "2024-05-14"),
+        Phone("p9", "Pixel 9", "Google", "Pixel 9", 6.9, 24, 1.68, 4080, 3072, NameStyle.PIXEL, "2024-08-22", 150, 14, wide = 4032 to 2268, relaid = "2024-08-22"),
         Phone("p8", "Pixel 8", "Google", "Pixel 8", 6.9, 24, 1.68, 4080, 3072, NameStyle.PIXEL, "2023-10-12", 150, 14, wide = 4032 to 2268, relaid = "2025-01-31"),
         Phone("p7", "Pixel 7", "Google", "Pixel 7", 6.81, 24, 1.85, 4080, 3072, NameStyle.PIXEL, "2022-10-13", 178, wide = 4032 to 2268),
         Phone("p7a", "Pixel 7a", "Google", "Pixel 7a", 5.43, 25, 1.89, 4624, 3472, NameStyle.PIXEL, "2023-05-11", 184, wide = 4032 to 2268),
