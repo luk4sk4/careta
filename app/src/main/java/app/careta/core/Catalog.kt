@@ -5,11 +5,13 @@ import kotlin.random.Random
 /** How a phone names its photo files. */
 enum class NameStyle { SAMSUNG, PIXEL, XIAOMI, ONEPLUS }
 
-/** What the main camera of a real phone writes into its photos. */
+/** What the main camera of a real phone writes into its photos and videos. */
 data class Phone(
     val key: String, val label: String, val make: String, val model: String,
     val focal: Double, val focal35: Int, val fNumber: Double,
     val width: Int, val height: Int, val names: NameStyle,
+    /** Android version, which videos mention. The one it had when it was new or soon after, so no date is too early for it. */
+    val android: Int = 13,
 )
 
 /** [lat], [lon] is the middle of a neighbourhood well away from open water. */
@@ -25,7 +27,7 @@ object Catalog {
         Phone("s22", "Galaxy S22", "samsung", "SM-S901B", 5.4, 23, 1.8, 4000, 3000, NameStyle.SAMSUNG),
         Phone("s21", "Galaxy S21", "samsung", "SM-G991B", 5.4, 26, 1.8, 4000, 3000, NameStyle.SAMSUNG),
         Phone("a54", "Galaxy A54", "samsung", "SM-A546B", 5.5, 23, 1.8, 4080, 3060, NameStyle.SAMSUNG),
-        Phone("p8", "Pixel 8", "Google", "Pixel 8", 6.9, 25, 1.68, 4080, 3072, NameStyle.PIXEL),
+        Phone("p8", "Pixel 8", "Google", "Pixel 8", 6.9, 25, 1.68, 4080, 3072, NameStyle.PIXEL, 14),
         Phone("p7", "Pixel 7", "Google", "Pixel 7", 6.81, 25, 1.85, 4080, 3072, NameStyle.PIXEL),
         Phone("p7a", "Pixel 7a", "Google", "Pixel 7a", 5.43, 26, 1.89, 4624, 3472, NameStyle.PIXEL),
         Phone("p6a", "Pixel 6a", "Google", "Pixel 6a", 4.38, 27, 1.73, 4032, 3024, NameStyle.PIXEL),

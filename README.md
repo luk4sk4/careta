@@ -24,6 +24,23 @@ The Scan tab, or sharing a file to Careta, shows what a PDF, Word, Excel or Powe
    `docs/office/OfficeCheck.kt`). If anything is off there is no copy, and Careta says why.
 5. The copy goes to `Download/Safe` and isn't deleted automatically.
 
+## Videos
+
+The engine is ready and tested, but the app doesn't use it yet: sharing or scanning a video still isn't possible.
+
+1. The file's index is read, and only the picture and the sound are taken out (`core/Mp4.kt`). H.264 and H.265 with AAC
+   sound, in `.mp4` or `.mov`, which is what phones record.
+2. The frames aren't compressed again, so the quality is exactly the same. Notes that cameras and editors hide between
+   them are removed (`core/Codec.kt`).
+3. A new file is built around them, laid out and labelled the way the fake phone does it (`core/VideoCopy.kt`,
+   `core/Faker.kt`). Motion and GPS tracks, trimmed parts, the edit history and leftovers stay behind.
+4. The copy is opened again and must hold the same frames, our labels and not one byte more.
+
+`core/Clip.kt` lists what a video gives away, for the Scan tab.
+
+The layout follows Android's own `MPEG4Writer.cpp`, the tag names in ExifTool, and real recordings from a Samsung and a
+Pixel. Two details matter: phones name a video when it starts and date it when it ends, and they store that date in UTC.
+
 ## Limits
 
 - It can't hide what is visible in the picture, or the sensor noise pattern experts can use to match photos to a camera.
@@ -32,7 +49,10 @@ The Scan tab, or sharing a file to Careta, shows what a PDF, Word, Excel or Powe
 - It doesn't change what you wrote. Your name in the text, your language and your style stay.
 - An expert can tell that a document was rebuilt, and the size of a black box hints at how long the text under it was.
 - Not supported: protected PDFs, Adobe XFA forms, PDFs over 50 MB or 300 pages, `.doc`, `.xls`, `.ppt`, files with macros,
-  and videos.
+  and videos (see above). The video engine refuses streamed files in pieces, other formats such as AV1, and videos that
+  were cut and joined without exporting them.
+- A trimmed video can only start at a complete frame, so its copy may start a moment later than the original.
+- The way a phone compresses video depends on its chip. An expert can tell that it doesn't match the fake phone.
 
 ## Build
 
@@ -44,11 +64,16 @@ Needs JDK 17 or newer and the Android SDK.
 Release builds are signed when `signing.properties` and `careta.jks` are in this folder. Keep both private and safe:
 updates only install over the current app if they are signed with the same key.
 
+The part in `core/` doesn't need the Android SDK. This compiles it and runs its tests, videos included:
+
+    ./gradlew -p core-tests test
+
 `core/Catalog.kt` holds the phones, cities and names.
 
 The PDF tests draw pages with `tools/render_pdf.py`, which needs Python 3 with `pypdfium2`, `numpy` and `pillow`. Set
 `RENDER=android` to imitate the viewer on a phone. `tools/make_pdf_samples.py` and `tools/make_office_samples.py` make the
-sample files; every hidden thing in them is a word starting with SECRET.
+sample files, and `tools/make_video_samples.py` the videos (needs ffmpeg); every hidden thing in them is a word starting
+with SECRET. With ffmpeg installed, the video tests also check that every frame and sound decodes the same as before.
 
 ## Libraries
 

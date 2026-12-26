@@ -1,10 +1,12 @@
 package app.careta.core
 
 import kotlinx.serialization.Serializable
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -29,6 +31,9 @@ data class Fake(
     val width: Int, val height: Int, val name: String, val lat: Double, val lon: Double,
     val taken: Instant?, val exif: (thumbnail: ByteArray?) -> ByteArray,
 )
+
+/** What a video's copy will be called and say. */
+class FakeFilm(val name: String, val made: Instant?, val label: Label)
 
 object Faker {
     private const val MAX_SHIFT = 40 * 60
@@ -60,26 +65,48 @@ object Faker {
         return if (width >= height) l to s else s to l
     }
 
-    fun plan(source: Source, id: Identity, dates: DateMode, seed: Long, now: Instant): Fake {
-        val phone = id.phone
-        val random = Random(mix(seed, source.key, id.slot.toLong()))
-        val (w, h) = size(source.width, source.height, phone)
+    private data class Story(val wall: LocalDateTime, val moment: ZonedDateTime, val lat: Double, val lon: Double, val random: Random)
+
+    /** When and where the fake happens. Photos and videos share this, so a day tells one story. */
+    private fun story(key: Long, taken: LocalDateTime, realLat: Double?, realLon: Double?, id: Identity, dates: DateMode, seed: Long, now: Instant): Story {
+        val random = Random(mix(seed, key, id.slot.toLong()))
         val zone = ZoneId.of(id.city.zone)
 
-        var wall = if (dates == DateMode.SHIFT) shift(source.taken, seed) else source.taken
+        var wall = if (dates == DateMode.SHIFT) shift(taken, seed) else taken
         val latest = LocalDateTime.ofInstant(now, zone)
         if (wall.isAfter(latest)) wall = latest
         wall = wall.withNano(random.nextInt(1000) * 1_000_000)
-        val moment = wall.atZone(zone)
 
         // Photos taken in one real spot share a fake spot, so the story stays consistent.
-        val spot = if (source.lat != null && source.lon != null) mix(seed, (source.lat * 200).roundToLong(), (source.lon * 200).roundToLong())
+        val spot = if (realLat != null && realLon != null) mix(seed, (realLat * 200).roundToLong(), (realLon * 200).roundToLong())
         else mix(seed, wall.toLocalDate().toEpochDay(), wall.hour / 3L)
         val place = id.places[Math.floorMod(spot, id.places.size)]
         val (lat, lon) = Geo.near(place.lat, place.lon, 45.0, random)
+        return Story(wall, wall.atZone(zone), lat, lon, random)
+    }
+
+    /**
+     * The fake for a video. [home] is the time zone the person was in, because videos store the time in UTC; [fallback] is
+     * used when the file doesn't say when it was made. The picture keeps its size: all these phones record the same ones.
+     */
+    fun film(clip: Clip, key: Long, home: ZoneId, fallback: LocalDateTime, id: Identity, dates: DateMode, seed: Long, now: Instant): FakeFilm {
+        // Phones name a video when it starts and date it when it ends, a moment after the last frame.
+        val length = Duration.ofMillis((clip.seconds * 1000).roundToLong()).plusSeconds(2)
+        val ended = clip.made?.let { LocalDateTime.ofInstant(it, home) } ?: fallback
+        val (wall, moment, lat, lon, random) = story(key, ended.minus(length), clip.lat, clip.lon, id, dates, seed, now.minus(length))
+        val dated = dates != DateMode.REMOVE
+        val made = if (dated) moment.toInstant().plus(length) else null
+        val offset = if (dated) moment.offset.id.let { if (it == "Z") "+0000" else it.replace(":", "") } else null
+        return FakeFilm(name(id.phone.names, wall, moment.toInstant(), dated, random, video = true), made, Label(made, lat, lon, id.phone, offset))
+    }
+
+    fun plan(source: Source, id: Identity, dates: DateMode, seed: Long, now: Instant): Fake {
+        val phone = id.phone
+        val (w, h) = size(source.width, source.height, phone)
+        val (wall, moment, lat, lon, random) = story(source.key, source.taken, source.lat, source.lon, id, dates, seed, now)
         val dated = dates != DateMode.REMOVE
 
-        return Fake(w, h, name(phone.names, wall, moment.toInstant(), dated, random), lat, lon, if (dated) moment.toInstant() else null) { thumbnail ->
+        return Fake(w, h, name(phone.names, wall, moment.toInstant(), dated, random, video = false), lat, lon, if (dated) moment.toInstant() else null) { thumbnail ->
             val stamp = wall.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT))
             val offset = moment.offset.id.let { if (it == "Z") "+00:00" else it }
             val milli = "%03d".format(Locale.ROOT, wall.nano / 1_000_000)
@@ -138,14 +165,15 @@ object Faker {
     fun plain(text: String) = java.text.Normalizer.normalize(text.trim(), java.text.Normalizer.Form.NFD)
         .filter { it.code in 32..126 }.trim().take(60)
 
-    private fun name(style: NameStyle, wall: LocalDateTime, utc: Instant, dated: Boolean, random: Random): String {
-        if (!dated) return "IMG_%04d.jpg".format(Locale.ROOT, random.nextInt(1, 10_000))
+    private fun name(style: NameStyle, wall: LocalDateTime, utc: Instant, dated: Boolean, random: Random, video: Boolean): String {
+        val kind = if (video) "VID" else "IMG"; val ending = if (video) ".mp4" else ".jpg"
+        if (!dated) return "${kind}_%04d".format(Locale.ROOT, random.nextInt(1, 10_000)) + ending
         fun f(pattern: String, t: LocalDateTime) = t.format(DateTimeFormatter.ofPattern(pattern, Locale.ROOT))
         return when (style) {
             NameStyle.SAMSUNG -> f("yyyyMMdd_HHmmss", wall)
             NameStyle.PIXEL -> "PXL_" + f("yyyyMMdd_HHmmssSSS", LocalDateTime.ofInstant(utc, ZoneOffset.UTC))
-            NameStyle.XIAOMI -> "IMG_" + f("yyyyMMdd_HHmmss", wall)
-            NameStyle.ONEPLUS -> "IMG" + f("yyyyMMddHHmmss", wall)
-        } + ".jpg"
+            NameStyle.XIAOMI -> "${kind}_" + f("yyyyMMdd_HHmmss", wall)
+            NameStyle.ONEPLUS -> kind + f("yyyyMMddHHmmss", wall)
+        } + ending
     }
 }
