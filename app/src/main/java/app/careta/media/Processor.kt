@@ -5,12 +5,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import androidx.exifinterface.media.ExifInterface
+import app.careta.core.BrightMap
 import app.careta.core.Camera
 import app.careta.core.DateMode
 import app.careta.core.Fake
@@ -32,6 +35,8 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
@@ -101,17 +106,43 @@ class Processor(context: Context) {
     fun upright(uri: Uri, long: Int): Bitmap = open(uri).let { turn(decode(it, long), it.orientation) }
 
     private fun disguise(photo: Photo, fake: Fake, identity: Identity, covers: Covers): PhotoOutput {
-        val decoded = covers.paint(decode(photo, max(fake.width, fake.height)), photo.orientation)
+        val seen = decode(photo, max(fake.width, fake.height))
+        val map = if (fake.bright) bright(seen, photo, fake, covers) else null
+        val decoded = covers.paint(seen, photo.orientation)
         val picture = fill(if (fake.upright) turn(decoded, photo.orientation) else decoded, fake.width, fake.height)
         val (tw, th) = Camera.small(fake.phone, fake.width, fake.height)
         val thumb = if (tw < fake.width) fill(picture, tw, th, keep = true) else null
         val google = fake.phone.names == NameStyle.PIXEL
         // The metadata block can't hold more than 64 KB. Few small pictures come near.
         val thumbnail = thumb?.let { t -> sequenceOf(Camera.Layout.small(fake.phone), JpegStyle.quality(70), JpegStyle.quality(30)).map { Jpeg.rebuild(jpeg(t, it), null, google) }.firstOrNull { it.size < 64_000 } }
-        val bytes = Jpeg.rebuild(if (fake.whole) jpeg(picture, Camera.Layout.camera(fake.phone)) else jpeg(picture, 95), fake.exif(thumbnail), google)
+        val plain = Jpeg.rebuild(if (fake.whole) jpeg(picture, Camera.Layout.camera(fake.phone)) else jpeg(picture, 95), fake.exif(thumbnail), google)
+        val bytes = map?.let { BrightMap.join(plain, it, samsung = fake.phone.names == NameStyle.SAMSUNG) } ?: plain
         picture.recycle(); thumb?.recycle()
         checkDisguise(bytes, fake, identity)
         return PhotoOutput(bytes, fake.name, "image/jpeg", identity, fake.taken)
+    }
+
+    /** What an HDR screen may show brighter, drawn again like the picture itself. Null when the photo has no such map or Android can't read it. */
+    private fun bright(from: Bitmap, photo: Photo, fake: Fake, covers: Covers): BrightMap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        val gain = from.gainmap ?: return null
+        fun same(v: FloatArray) = v.all { abs(it - v[0]) < 0.01f }
+        // Maps with a different brightness per colour are rare and neither phone writes them.
+        if (!same(gain.ratioMin) || !same(gain.ratioMax) || !same(gain.gamma)) return null
+        val white = ln(gain.ratioMax[0].toDouble()) / ln(2.0); val black = ln(gain.ratioMin[0].toDouble()) / ln(2.0)
+        val stops = if (fake.phone.names == NameStyle.SAMSUNG) BrightMap.SAMSUNG_STOPS else white
+        if (!(stops > 0.01 && stops < 10 && black.isFinite()) || gain.gamma[0] <= 0) return null
+        val raw = gain.gainmapContents.let { m -> val px = IntArray(m.width * m.height); m.copy(Bitmap.Config.ARGB_8888, false).run { getPixels(px, 0, width, 0, 0, width, height); recycle() }
+            // Maps without colour come as see-through black.
+            val shift = if (m.config == Bitmap.Config.ALPHA_8) 24 else 8
+            for (i in px.indices) px[i] = Color.BLACK or (px[i] ushr shift and 0xFF) * 0x010101
+            Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, width, 0, 0, width, height) } }
+        val hidden = covers.black(raw, photo.orientation)
+        val small = fill(if (fake.upright) turn(hidden, photo.orientation) else hidden, (fake.width + 2) / 4, (fake.height + 2) / 4)
+        val px = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
+        val grey = ByteArray(px.size) { px[it].toByte() }
+        BrightMap.rescaled(grey, black, white, gain.gamma[0].toDouble(), stops)
+        return BrightMap(small.width, small.height, grey, stops).also { small.recycle() }
     }
 
     private fun remove(photo: Photo, key: Long, seed: Long, covers: Covers): PhotoOutput {
@@ -174,7 +205,8 @@ class Processor(context: Context) {
             }
         }
 
-        fun checkDisguise(bytes: ByteArray, fake: Fake, id: Identity) {
+        fun checkDisguise(whole: ByteArray, fake: Fake, id: Identity) {
+            val bytes = BrightMap.split(whole)?.also { require(fake.bright) { "Unexpected map" } } ?: whole
             require(Jpeg.metadataMarkers(bytes).firstOrNull() == 0xE1 && Jpeg.onlyMarksAfterFirst(bytes)) { "Unexpected metadata" }
             require(!Jpeg.hasTrailingData(bytes)) { "Data after the picture" }
             val e = ExifInterface(ByteArrayInputStream(bytes))

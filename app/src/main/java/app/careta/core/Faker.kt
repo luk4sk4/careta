@@ -34,6 +34,8 @@ data class Fake(
     val upright: Boolean,
     /** Save it as the camera does, not as an app would. */
     val whole: Boolean,
+    /** Whether this phone would have noted how much brighter an HDR screen may show it. */
+    val bright: Boolean,
     val name: String, val lat: Double, val lon: Double,
     val taken: Instant?, val exif: (thumbnail: ByteArray?) -> ByteArray,
 )
@@ -131,7 +133,8 @@ object Faker {
         // Only a whole photo straight from the camera has the camera's own layout. A smaller one was saved again by some app.
         val long = max(w, h) to min(w, h)
         val whole = id.editor.software == null && (long == phone.width to phone.height || long == phone.wide)
-        return Fake(phone, w, h, upright, whole, name, lat, lon, if (dated) moment.toInstant() else null) { Camera.exif(phone, shot, it) }
+        val bright = whole && phone.bright?.let { !dated || wall.toLocalDate().toString() >= it } == true
+        return Fake(phone, w, h, upright, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null) { Camera.exif(phone, shot, it) }
     }
 
     /** Old software reads this field as plain ASCII, so accents are dropped rather than garbled. */

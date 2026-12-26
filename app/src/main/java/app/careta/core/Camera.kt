@@ -25,8 +25,8 @@ class Shot(
  * copy away as surely as a wrong one.
  */
 object Camera {
-    /** From October 2023 Google's camera leaves the size out and says which version the place is written in. */
-    private val PIXEL_CHANGE = LocalDate.of(2023, 10, 20)
+    /** From October 2023 Google's camera leaves the size out, says which version the place is written in, and adds a map for HDR screens. */
+    internal val PIXEL_CHANGE = LocalDate.of(2023, 10, 20)
     private val qualcomm = listOf(
         0x9000, 0x9202, 0xA301, 0x9204, 0x8822, 0xA001, 0x9205, 0xA003, 0x9203, 0x9003, 0xA000, 0x9291, 0xA403, 0xA005, 0xA402, 0x829A, 0x9010,
         0x9209, 0x9290, 0x829D, 0xA002, 0x8827, 0x9101, 0xA405, 0x9292, 0x9004, 0x9201, 0x9207, 0x920A, 0x9011, 0xA406, 0x9208, 0xA217,

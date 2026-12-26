@@ -4,6 +4,7 @@ import app.careta.core.language
 import app.careta.core.spoken
 import app.careta.core.tr
 import androidx.exifinterface.media.ExifInterface
+import app.careta.core.BrightMap
 import app.careta.core.Clip
 import app.careta.core.Hidden
 import app.careta.core.Source
@@ -78,7 +79,7 @@ object FactsReader {
             val serial = listOfNotNull(text(ExifInterface.TAG_BODY_SERIAL_NUMBER), text(ExifInterface.TAG_LENS_SERIAL_NUMBER), text(ExifInterface.TAG_IMAGE_UNIQUE_ID))
             if (serial.isNotEmpty()) add(Leak(LeakKind.PHONE, tr("A number that links your photos"), serial.first()))
             if (e.hasThumbnail()) add(thumbnailLeak(e, width, height))
-            if (hidden.notes || e.getAttributeBytes(ExifInterface.TAG_XMP)?.isNotEmpty() == true) add(Leak(LeakKind.EDITS, tr("How it was edited"), tr("It holds extra notes written by your camera or an editing app")))
+            if (hidden.notes || e.getAttributeBytes(ExifInterface.TAG_XMP)?.takeIf { it.isNotEmpty() && !BrightMap.harmless(String(it, Charsets.UTF_8)) } != null) add(Leak(LeakKind.EDITS, tr("How it was edited"), tr("It holds extra notes written by your camera or an editing app")))
         }
         return Facts(phone, at?.first, at?.second, taken, lens, width, height, name, e.hasThumbnail(), leaks)
     }

@@ -14,12 +14,16 @@ data class JpegStyle(
     val order: String = "QQFHHHH",
     /** With an R in [order]: how many squares of the picture go between marks from which a decoder can pick up again, or [QUARTER]. */
     val restart: Int = 0,
+    /** Without colour, so with one table of each kind. */
+    val grey: Boolean = false,
 ) {
-    init { require(restart > 0 == ('R' in order) || restart == QUARTER); require(luma.size == 64 && chroma.size == 64 && (luma + chroma).all { it in 1..255 }) }
+    init { require(restart != 0 == ('R' in order)); require(luma.size == 64 && chroma.size == 64 && (luma + chroma).all { it in 1..255 }) }
 
     companion object {
         /** Marks that split the picture in four, for phones that compress it with four cores. */
         const val QUARTER = -4
+        /** A mark at the end of every line of squares. */
+        const val ROW = -1
 
         // The example tables of the JPEG standard (Annex K), which most encoders scale. Zigzag order.
         private val LUMA = listOf(
@@ -45,12 +49,12 @@ object JpegWriter {
     /** [rows] fills an array with [w] pixels per row, as 0xAARRGGBB, for `count` rows starting at `y`. */
     fun write(style: JpegStyle, w: Int, h: Int, rows: (y: Int, count: Int, into: IntArray) -> Unit): ByteArray {
         require(w in 1..65535 && h in 1..65535)
-        val unit = if (style.halfHeight) 16 else 8
-        val across = (w + 15) / 16; val down = (h + unit - 1) / unit
-        val perUnit = if (style.halfHeight) 6 else 4
+        val unit = if (style.halfHeight && !style.grey) 16 else 8
+        val across = if (style.grey) (w + 7) / 8 else (w + 15) / 16; val down = (h + unit - 1) / unit
+        val perUnit = if (style.grey) 1 else if (style.halfHeight) 6 else 4
         val q = arrayOf(natural(style.luma), natural(style.chroma))
 
-        val every = if (style.restart == JpegStyle.QUARTER) across * down / 4 + 1 else style.restart
+        val every = when (style.restart) { JpegStyle.QUARTER -> across * down / 4 + 1; JpegStyle.ROW -> across; else -> style.restart }
 
         val out = Bits(max(1 shl 16, w * h / 3))
         head(out, style, w, h, every)
@@ -64,10 +68,13 @@ object JpegWriter {
             val n = min(batch, down - strip)
             val y = strip * unit; val count = min(h - y, n * unit)
             rows(y, count, pixels)
-            IntStream.range(0, n).parallel().forEach { i -> transform(pixels, i * unit, count, w, across, style.halfHeight, q, coefficients, i * across * perUnit * 64) }
+            IntStream.range(0, n).parallel().forEach { i ->
+                val start = i * across * perUnit * 64
+                if (style.grey) grey(pixels, i * unit, count, w, across, q[0], coefficients, start) else transform(pixels, i * unit, count, w, across, style.halfHeight, q, coefficients, start)
+            }
             for (block in 0 until n * across * perUnit) {
                 if (every > 0 && block % perUnit == 0) { if (done > 0 && done % every == 0) { out.mark(done / every - 1); last.fill(0) }; done++ }
-                val part = (block % perUnit - (perUnit - 3)).coerceAtLeast(0)
+                val part = if (style.grey) 0 else (block % perUnit - (perUnit - 3)).coerceAtLeast(0)
                 last[part] = code(out, coefficients, block * 64, last[part], part > 0)
             }
             strip += n
@@ -87,12 +94,12 @@ object JpegWriter {
             'q' -> { block(0xDB, table(0) + table(1)); quant = 2 }
             'H' -> block(0xC4, codes(huff++))
             'h' -> { block(0xC4, (0..3).map(::codes).reduce(ByteArray::plus)); huff = 4 }
-            'F' -> block(0xC0, byteArrayOf(8, (h shr 8).toByte(), h.toByte(), (w shr 8).toByte(), w.toByte(), 3, 1, if (s.halfHeight) 0x22 else 0x21, 0, 2, 0x11, 1, 3, 0x11, 1))
+            'F' -> block(0xC0, byteArrayOf(8, (h shr 8).toByte(), h.toByte(), (w shr 8).toByte(), w.toByte()) + if (s.grey) byteArrayOf(1, 1, 0x11, 0) else byteArrayOf(3, 1, if (s.halfHeight) 0x22 else 0x21, 0, 2, 0x11, 1, 3, 0x11, 1))
             'R' -> block(0xDD, byteArrayOf((every shr 8).toByte(), every.toByte()))
             else -> throw IllegalArgumentException("Unknown block $c")
         }
-        check(quant == 2 && huff == 4) { "Missing tables" }
-        block(0xDA, byteArrayOf(3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0))
+        check(if (s.grey) quant == 1 && huff == 2 else quant == 2 && huff == 4) { "Missing tables" }
+        block(0xDA, if (s.grey) byteArrayOf(1, 1, 0, 0, 63, 0) else byteArrayOf(3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0))
     }
 
     /** One strip of the picture into rounded frequencies. Pixels past the edge repeat the last one. */
@@ -123,6 +130,15 @@ object JpegWriter {
                 }
                 quantize(d, q[1], out, at); at += 64
             }
+        }
+    }
+
+    /** The same for a grey picture, which only needs one of the three equal colours. */
+    private fun grey(px: IntArray, top: Int, rows: Int, w: Int, across: Int, q: IntArray, out: ShortArray, start: Int) {
+        val d = IntArray(64)
+        for (bx in 0 until across) {
+            for (y in 0 until 8) for (x in 0 until 8) d[y * 8 + x] = (px[min(top + y, rows - 1) * w + min(bx * 8 + x, w - 1)] and 0xFF) - 128
+            quantize(d, q, out, start + bx * 64)
         }
     }
 

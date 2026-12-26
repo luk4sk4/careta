@@ -71,3 +71,44 @@ class HiddenTest {
         assertEquals("ES", Networks.country(214)); assertEquals("FR", Networks.country(208)); assertEquals("US", Networks.country(311)); assertNull(Networks.country(1))
     }
 }
+
+/** The brightness map of HDR photos. */
+class BrightMapTest {
+    private val exif = ExifWriter.tiff(listOf(Tag.ascii(0x010F, "Google")), emptyList(), emptyList(), null)
+    private fun plain(samsung: Boolean) = Jpeg.rebuild(JpegWriter.write(JpegStyle.quality(90), 64, 48) { _, _, into -> into.fill(0xFF446688.toInt()) }, exif, jfif = !samsung)
+    private fun map() = BrightMap(125, 94, ByteArray(125 * 94) { (it % 125 * 2).toByte() }, 1.5)
+
+    @Test fun `a map can be put on and taken off again`() {
+        for (samsung in listOf(false, true)) {
+            val whole = BrightMap.join(plain(samsung), map(), samsung)
+            assertArrayEquals(plain(samsung), BrightMap.split(whole)); assertNull(BrightMap.split(plain(samsung)))
+            // The place of the second picture, counted from the index on, as other apps look for it.
+            val text = String(whole, Charsets.ISO_8859_1); val at = text.indexOf("MPF\u0000") + 4
+            fun int(i: Int) = (3 downTo 0).fold(0) { v, k -> v shl 8 or (whole[i + k].toInt() and 0xFF) }
+            val second = at + int(at + 74); val size = int(at + 70)
+            assertEquals(whole.size, second + size); assertEquals(second, int(at + 54)); assertEquals(0xFFD8, (whole[second].toInt() and 0xFF shl 8) or (whole[second + 1].toInt() and 0xFF))
+            assertTrue(text.contains("Item:Length=\"$size\""))
+            val hidden = Hidden.read(whole); assertFalse(hidden.other); assertNull(hidden.film)
+        }
+    }
+
+    @Test fun `anything else around the map is refused`() {
+        val whole = BrightMap.join(plain(false), map(), false)
+        assertThrows(IllegalArgumentException::class.java) { BrightMap.split(whole + 1) }
+        val at = String(whole, Charsets.ISO_8859_1).indexOf("Item:Semantic=\"Primary\"")
+        assertThrows(IllegalArgumentException::class.java) { BrightMap.split(whole.copyOf().also { it[at] = 'X'.code.toByte() }) }
+        assertThrows(IllegalArgumentException::class.java) { BrightMap.split(plain(false) + plain(false)) }
+    }
+
+    @Test fun `another scale means the same brightness`() {
+        val grey = byteArrayOf(0, 128.toByte(), 255.toByte()); BrightMap.rescaled(grey, 0.0, 1.15, 1.0, 2.3)
+        assertArrayEquals(byteArrayOf(0, 64, 128.toByte()), grey)
+    }
+
+    @Test fun `only the notes of HDR itself are harmless`() {
+        val whole = String(BrightMap.join(plain(false), map(), false), Charsets.UTF_8)
+        val notes = whole.substring(whole.indexOf("<x:xmpmeta"), whole.indexOf("</x:xmpmeta>"))
+        assertTrue(BrightMap.harmless(notes)); assertFalse(BrightMap.harmless(notes.replace("<rdf:Description", "<rdf:Description xmlns:x2=\"http://ns.adobe.com/photoshop/1.0/\"")))
+        assertFalse(BrightMap.harmless("<x:xmpmeta xmlns:x='adobe:ns:meta/'>history</x:xmpmeta>"))
+    }
+}

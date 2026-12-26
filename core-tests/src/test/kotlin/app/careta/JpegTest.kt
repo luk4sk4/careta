@@ -1,5 +1,7 @@
 package app.careta
 
+import app.careta.core.BrightMap
+import app.careta.core.ExifWriter
 import app.careta.core.Jpeg
 import app.careta.core.JpegStyle
 import app.careta.core.JpegWriter
@@ -7,6 +9,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
+import app.careta.core.Tag
 import javax.imageio.ImageIO
 import kotlin.math.log10
 import kotlin.math.sin
@@ -63,5 +66,16 @@ class JpegTest {
         val px = scene(4000, 3000); write(JpegStyle.quality(95), 4000, 3000, px)
         val t = System.nanoTime(); val b = write(JpegStyle.quality(95), 4000, 3000, px); val ms = (System.nanoTime() - t) / 1_000_000
         println("12 MP in $ms ms, ${b.size / 1024} KB"); assertTrue("$ms ms", ms < 3000)
+    }
+
+    @Test fun `the brightness map of an HDR photo can be read back`() {
+        val exif = ExifWriter.tiff(listOf(Tag.ascii(0x010F, "Google")), emptyList(), emptyList(), null)
+        val plain = Jpeg.rebuild(JpegWriter.write(JpegStyle.quality(90), 64, 48) { _, _, into -> into.fill(0xFF446688.toInt()) }, exif)
+        for (samsung in listOf(false, true)) {
+            val whole = BrightMap.join(plain, BrightMap(125, 94, ByteArray(125 * 94) { (it % 125 * 2).toByte() }, 1.5), samsung); val end = Jpeg.segments(whole).last().end
+            val seen = ImageIO.read(whole.copyOfRange(end, whole.size).inputStream())
+            assertEquals(125, seen.width); assertEquals(94, seen.height)
+            for (x in 5 until 120 step 10) assertEquals(x * 2.0, seen.raster.getSample(x, 40, 0).toDouble(), 6.0)
+        }
     }
 }

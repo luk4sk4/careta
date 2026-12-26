@@ -29,6 +29,8 @@ data class Phone(
     val versions: List<Pair<String, String>> = emptyList(),
     /** Whether it describes its lens and the time zone, as newer ones do. */
     val lens: Boolean = true,
+    /** From which day its photos carry a map for HDR screens, if they do. */
+    val bright: String? = if (names == NameStyle.PIXEL && lens) Camera.PIXEL_CHANGE.toString() else null,
 ) {
     /** What it signed photos with on [day]. */
     fun software(day: LocalDate?): String? {

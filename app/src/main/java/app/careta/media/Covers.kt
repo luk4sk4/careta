@@ -26,7 +26,7 @@ import kotlin.math.max
 data class Covers(val spots: List<Spot>, val mask: Int?) {
 
     /** Paints on [b], which is still turned the way the camera held it. */
-    fun paint(b: Bitmap, orientation: Int): Bitmap {
+    fun paint(b: Bitmap, orientation: Int, colour: ((Float, Float) -> Int)? = null): Bitmap {
         if (spots.isEmpty()) return b
         val turn = Processor.upright(orientation) ?: Matrix()
         val whole = RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()).also(turn::mapRect)
@@ -34,10 +34,10 @@ data class Covers(val spots: List<Spot>, val mask: Int?) {
         val back = Matrix().also { require(turn.invert(it)) }
         val canvas = Canvas(b).apply { concat(back) }
         val at = FloatArray(2)
-        draw(canvas, whole.width(), whole.height()) { x, y ->
+        draw(canvas, whole.width(), whole.height(), colour ?: { x, y ->
             at[0] = x; at[1] = y; back.mapPoints(at)
             b.getPixel(at[0].toInt().coerceIn(0, b.width - 1), at[1].toInt().coerceIn(0, b.height - 1))
-        }
+        })
         return b
     }
 
@@ -55,6 +55,12 @@ data class Covers(val spots: List<Spot>, val mask: Int?) {
                 canvas.restore()
             } else { paint.color = plain; val round = minOf(r.width(), r.height()) * 0.12f; canvas.drawRoundRect(r, round, round, paint) }
         }
+    }
+
+    /** The same places in the small grey picture that comes with an HDR photo, where a face can be made out too. Black says nothing. */
+    fun black(b: Bitmap, orientation: Int): Bitmap {
+        val wider = spots.map { s -> val dx = 3f / b.width + (s.right - s.left) * 0.05f; val dy = 3f / b.height + (s.bottom - s.top) * 0.05f; s.copy(left = s.left - dx, top = s.top - dy, right = s.right + dx, bottom = s.bottom + dy) }
+        return Covers(wider, null).paint(b, orientation) { _, _ -> Color.BLACK }
     }
 
     companion object {
