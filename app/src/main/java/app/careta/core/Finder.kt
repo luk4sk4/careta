@@ -1,0 +1,117 @@
+package app.careta.core
+
+import java.io.InputStream
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+enum class Sight { FACE, TEXT }
+
+/** Something visible that may say who or where you are. The edges go from 0 to 1 across the picture. */
+data class Spot(val kind: Sight, val left: Float, val top: Float, val right: Float, val bottom: Float, val sure: Float = 1f) {
+    val width get() = right - left
+    val height get() = bottom - top
+    fun overlap(o: Spot): Float {
+        val shared = max(0f, min(right, o.right) - max(left, o.left)) * max(0f, min(bottom, o.bottom) - max(top, o.top))
+        return shared / (width * height + o.width * o.height - shared).coerceAtLeast(1e-9f)
+    }
+}
+
+/** A small upright picture as 0xAARRGGBB. The sides must be multiples of 32. */
+class Small(val w: Int, val h: Int, val px: IntArray) {
+    init { require(w % 32 == 0 && h % 32 == 0 && w > 0 && h > 0 && px.size >= w * h) }
+
+    /** Blue, green, red: the order both models learned with. */
+    internal fun layers(mean: FloatArray, scale: FloatArray) = Layers(3, h, w).also { l ->
+        for (c in 0 until 3) for (i in 0 until w * h) l.v[c * w * h + i] = ((px[i] shr 8 * c and 0xFF) - mean[c]) * scale[c]
+    }
+
+    companion object {
+        /** The size to look at a [w] by [h] picture in, with the long side near [long]. */
+        fun size(w: Int, h: Int, long: Int): Pair<Int, Int> {
+            val s = min(1.0, long / max(w, h).toDouble())
+            fun side(v: Int) = max(32, ((v * s + 16) / 32).toInt() * 32)
+            return side(w) to side(h)
+        }
+    }
+}
+
+/** Finds faces with YuNet. */
+class FaceFinder(model: InputStream) {
+    private val net = Net(model)
+
+    fun find(p: Small, least: Float = 0.6f, check: () -> Unit = {}): List<Spot> {
+        val out = net.run(p.layers(FloatArray(3), floatArrayOf(1f, 1f, 1f)), check)
+        val found = mutableListOf<Spot>()
+        for (scale in 0 until 3) {
+            val step = 8 shl scale; val cls = out[scale]; val obj = out[3 + scale]; val box = out[6 + scale]; val n = cls.h * cls.w
+            for (i in 0 until n) {
+                val sure = sqrt(cls.v[i].coerceIn(0f, 1f) * obj.v[i].coerceIn(0f, 1f))
+                if (sure < least) continue
+                val x = (i % cls.w + box.v[i]) * step; val y = (i / cls.w + box.v[n + i]) * step
+                val w = exp(box.v[2 * n + i]) * step; val h = exp(box.v[3 * n + i]) * step
+                found += Spot(Sight.FACE, (x - w / 2) / p.w, (y - h / 2) / p.h, (x + w / 2) / p.w, (y + h / 2) / p.h, sure)
+            }
+        }
+        // The same face is found several times. Keep the surest.
+        val kept = mutableListOf<Spot>()
+        for (s in found.sortedByDescending { it.sure }) if (kept.none { it.overlap(s) > 0.3f }) kept += s
+        return kept
+    }
+}
+
+/** Finds writing with the first half of PP-OCR: where it is, not what it says. */
+class TextFinder(model: InputStream) {
+    private val net = Net(model)
+
+    fun find(p: Small, check: () -> Unit = {}): List<Spot> {
+        val map = net.run(p.layers(floatArrayOf(123.675f, 116.28f, 103.53f), floatArrayOf(1 / 58.395f, 1 / 57.12f, 1 / 57.375f)), check).single()
+        val w = map.w; val h = map.h; val v = map.v
+        val seen = BooleanArray(w * h); val queue = IntArray(w * h); val lines = mutableListOf<Spot>()
+        for (start in v.indices) {
+            if (seen[start] || v[start] < 0.3f) continue
+            var head = 0; var tail = 0; queue[tail++] = start; seen[start] = true
+            var x0 = w; var x1 = 0; var y0 = h; var y1 = 0; var sum = 0f
+            while (head < tail) {
+                val i = queue[head++]; val x = i % w; val y = i / w
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); sum += v[i]
+                for (d in 0 until 4) {
+                    val nx = x + DX[d]; val ny = y + DY[d]
+                    if (nx in 0 until w && ny in 0 until h) { val j = ny * w + nx; if (!seen[j] && v[j] >= 0.3f) { seen[j] = true; queue[tail++] = j } }
+                }
+            }
+            if (tail < 12 || sum / tail < 0.55f) continue
+            // The model marks a strip along the middle of the letters. The letters reach further out.
+            val bw = x1 - x0 + 1f; val bh = y1 - y0 + 1f; val out = tail / (2 * (bw + bh)) * 1.9f
+            lines += Spot(Sight.TEXT, ((x0 - out) / w).coerceIn(0f, 1f), ((y0 - out) / h).coerceIn(0f, 1f), ((x1 + 1 + out) / w).coerceIn(0f, 1f), ((y1 + 1 + out) / h).coerceIn(0f, 1f), sum / tail)
+        }
+        return join(lines, w.toFloat() / h)
+    }
+
+    companion object {
+        private val DX = intArrayOf(1, -1, 0, 0); private val DY = intArrayOf(0, 0, 1, -1)
+
+        /** Lines close together are one sign, one page or one plate. [ratio] is width by height. */
+        internal fun join(lines: List<Spot>, ratio: Float): List<Spot> {
+            val all = lines.toMutableList()
+            var i = 0
+            while (i < all.size) {
+                val a = all[i]
+                val j = all.indices.firstOrNull { it != i && near(a, all[it], ratio) }
+                if (j == null) { i++; continue }
+                val b = all[j]
+                all[i] = Spot(Sight.TEXT, min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom), max(a.sure, b.sure))
+                all.removeAt(j); i = 0
+            }
+            return all
+        }
+
+        private fun near(a: Spot, b: Spot, ratio: Float): Boolean {
+            // Compare lines by their smaller one, so a big sign doesn't swallow everything around it.
+            val line = min(min(a.height, a.width * ratio), min(b.height, b.width * ratio))
+            val dx = max(0f, max(a.left, b.left) - min(a.right, b.right)) * ratio; val dy = max(0f, max(a.top, b.top) - min(a.bottom, b.bottom))
+            return dx < line * 0.6f && dy < line * 0.6f
+        }
+    }
+}
