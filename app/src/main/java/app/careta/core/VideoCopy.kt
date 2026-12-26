@@ -156,7 +156,7 @@ object VideoCopy {
 
     private fun keys(label: Label, fps: Float): ByteArray {
         val phone = label.phone ?: return ByteArray(0)
-        val rate = "com.android.capture.fps" to fps; val version = "com.android.version" to "${phone.android}"
+        val rate = "com.android.capture.fps" to fps; val version = "com.android.version" to "${phone.android(label.made?.atOffset(java.time.ZoneOffset.UTC)?.toLocalDate())}"
         val maker = "com.android.manufacturer" to phone.make; val model = "com.android.model" to phone.model
         val all = when (phone.names) {
             NameStyle.SAMSUNG -> listOfNotNull(version, rate, label.offset?.let { "com.samsung.android.utc_offset" to it })

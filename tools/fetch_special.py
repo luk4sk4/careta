@@ -3,7 +3,7 @@
     python tools/fetch_special.py
 
 They come from two public collections of test photos and from the samples of Google's HDR library and of libheif. The motion photo
-is one of those of tools/fetch_samples.py, whole.
+and the HDR ones are some of those of tools/fetch_samples.py, whole.
 """
 import os, urllib.parse as P, urllib.request as U
 
@@ -28,6 +28,7 @@ def save(name, url):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, path in FILES.items(): save(name, "https://raw.githubusercontent.com/" + P.quote(path))
-    with open(os.path.join(HERE, "pruebas", "fotos", "Pixel 8", "fuentes.tsv"), encoding="utf8") as f:
-        for line in f:
-            if line.startswith("004.head"): save("mueve.jpg", line.rstrip("\n").split("\t")[-1])
+    for name, model, sample in (("mueve.jpg", "Pixel 8", "004"), ("luz-pixel8.jpg", "Pixel 8", "000"), ("luz-s24.jpg", "SM-S921B", "000"), ("luz-s24-2026.jpg", "SM-S921B", "002")):
+        with open(os.path.join(HERE, "pruebas", "fotos", model, "fuentes.tsv"), encoding="utf8") as f:
+            for line in f:
+                if line.startswith(sample): save(name, line.rstrip("\n").split("\t")[-1])

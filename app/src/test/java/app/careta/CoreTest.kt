@@ -71,11 +71,26 @@ class CoreTest {
         }
     }
 
+    @Test fun `phones sign and lay out photos as they did on that day`() {
+        val s23 = Catalog.phone("s23"); fun day(s: String) = LocalDate.parse(s)
+        assertEquals("S911BXXU3CXCF", s23.software(day("2024-04-05"))); assertEquals("S911BXXS3BXBD", s23.software(day("2024-03-30")))
+        assertFalse(s23.fresh(day("2024-03-30"))); assertTrue(s23.fresh(day("2024-04-05"))); assertEquals(14, s23.android(day("2024-04-05"))); assertEquals(13, s23.android(day("2023-05-01")))
+        assertEquals("QQFHHHHR", Camera.look(s23, day("2026-12-24")).style.order); assertEquals("FqhR", Camera.look(s23, day("2023-05-01")).style.order)
+        assertTrue("A phone on sale has a version from its first day", s23.software(day(s23.since))!!.startsWith("S911B"))
+        val p8 = Catalog.phone("p8"); val p7 = Catalog.phone("p7")
+        assertEquals("gqF", Camera.look(p8, day("2025-06-01")).style.order); assertEquals("QQFHHHH", Camera.look(p8, day("2024-01-01")).style.order)
+        assertNotNull(Camera.look(p7, day("2023-01-01")).late); assertNull(Camera.look(p7, day("2024-01-01")).late)
+        for (p in Catalog.phones.filter { it.names == NameStyle.SAMSUNG }) {
+            assertTrue(p.key, p.updates.size > 15 && p.updates.zipWithNext().all { (a, b) -> a.day <= b.day }); assertTrue(p.key, p.updates.all { it.name.startsWith(p.model.drop(3)) })
+            assertTrue(p.key, p.fresh(day("2026-12-24"))); assertTrue(p.key, p.updates.any { it.day.toString() == p.relaid } || p.relaid == p.since)
+        }
+    }
+
     @Test fun `sizes match the fake phone without enlarging small pictures`() {
         val s23 = Catalog.phone("s23")
         assertEquals(4000 to 3000, Faker.size(4080, 3072, s23))
         assertEquals(3000 to 4000, Faker.size(3072, 4080, s23))
-        assertEquals(4000 to 2250, Faker.size(4080, 2296, s23))
+        assertEquals(4000 to 2252, Faker.size(4080, 2296, s23)); assertEquals(4000 to 2250, Faker.size(4080, 2296, Catalog.phone("a34")))
         assertEquals(4000 to 3000, Faker.size(8160, 6120, s23))
         assertEquals(1600 to 1200, Faker.size(1600, 1200, s23))
         assertEquals("No phone saves a square larger than its own photos", 3000 to 3000, Faker.size(5000, 5000, s23))

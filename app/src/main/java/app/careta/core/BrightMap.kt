@@ -131,7 +131,7 @@ class BrightMap(val width: Int, val height: Int, val grey: ByteArray, val stops:
         }
 
         /** Where the map's own notes go: after the marks of the camera, which come first in every phone we know. */
-        private fun after(jpeg: ByteArray) = Jpeg.segments(jpeg).takeWhile { it.marker == 0xE1 || it.marker == 0xE0 }.last().end
+        private fun after(jpeg: ByteArray) = Jpeg.segments(jpeg).takeWhile { it.marker in 0xE0..0xE2 }.last().end
 
         private fun join(plain: ByteArray, map: ByteArray, stops: String, samsung: Boolean): ByteArray {
             val notes = block(0xE1, reading(samsung, stops).toByteArray()); val mark = block(0xE0, JFIF)
@@ -154,7 +154,7 @@ class BrightMap(val width: Int, val height: Int, val grey: ByteArray, val stops:
          */
         fun split(jpeg: ByteArray): ByteArray? {
             val parts = Jpeg.segments(jpeg); val end = parts.last().end
-            val index = parts.firstOrNull { it.marker == 0xE2 }; if (index == null && end == jpeg.size) return null
+            val index = parts.firstOrNull { it.marker == 0xE2 && jpeg[it.start + 4] == 'M'.code.toByte() }; if (index == null && end == jpeg.size) return null
             val what = parts.getOrNull(parts.indexOf(index) - 1); require(index != null && what != null && what.marker == 0xE1) { "Something unknown after the picture" }
             val plain = jpeg.copyOf(what.start) + jpeg.copyOfRange(index.end, end)
             val second = jpeg.copyOfRange(end, jpeg.size)

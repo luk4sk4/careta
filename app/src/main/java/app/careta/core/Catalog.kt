@@ -25,18 +25,30 @@ data class Phone(
     val wide: Pair<Int, Int> = width to width * 9 / 16 / 2 * 2,
     /** The code of the camera part, which Samsung writes. */
     val unique: String? = null,
-    /** System versions with the day each one came out, oldest first. */
-    val versions: List<Pair<String, String>> = emptyList(),
     /** Whether it describes its lens and the time zone, as newer ones do. */
     val lens: Boolean = true,
     /** From which day its photos carry a map for HDR screens, if they do. */
     val bright: String? = if (names == NameStyle.PIXEL && lens) Camera.PIXEL_CHANGE.toString() else null,
+    /** The day of the update that made its camera lay out photos in another way. For Samsung that is One UI 6.1. */
+    val relaid: String? = null,
+    /** Which table of wide colours its photos carry. Null when it keeps to ordinary ones. */
+    val vivid: (() -> ByteArray)? = null,
 ) {
+    /** System versions, oldest first. Only for Samsung, which signs photos with them. */
+    val updates by lazy { Updates.of(key) }
+
+    /** The version it had on [day]. Nobody installs one the minute it comes out. */
+    fun update(day: LocalDate?): Update? = updates.lastOrNull { it.day <= (day ?: LocalDate.parse(since)).minusDays(5) } ?: updates.firstOrNull()
+
     /** What it signed photos with on [day]. */
-    fun software(day: LocalDate?): String? {
-        val all = if (names == NameStyle.PIXEL) Camera.PIXEL_APPS else versions
-        return (all.lastOrNull { it.first <= (day ?: LocalDate.parse(since)).toString() } ?: all.firstOrNull())?.second
-    }
+    fun software(day: LocalDate?): String? =
+        if (names == NameStyle.PIXEL) Camera.PIXEL_APPS.let { all -> all.lastOrNull { it.first <= (day ?: LocalDate.parse(since)).toString() } ?: all.first() }.second else update(day)?.name
+
+    /** The Android it had on [day], which videos mention. */
+    fun android(day: LocalDate?): Int = update(day)?.android ?: android
+
+    /** Whether it already wrote photos the way it does since [relaid]. */
+    fun fresh(day: LocalDate?): Boolean = relaid != null && ((if (names == NameStyle.SAMSUNG) update(day)?.day else day) ?: LocalDate.parse(since)) >= LocalDate.parse(relaid)
     /** Samsung leaves the picture as the sensor saw it and notes how to turn it. The others turn it themselves. */
     val turns get() = names != NameStyle.SAMSUNG
 }
@@ -51,15 +63,15 @@ data class City(
 object Catalog {
     // Numbers, sizes and versions as real photos have them, and as Samsung's update lists give them.
     val phones = listOf(
-        Phone("s23", "Galaxy S23", "samsung", "SM-S911B", 5.4, 23, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2023-02-17", written = "Galaxy S23", unique = "F50XLPE00VM",
-            versions = listOf("2023-02-17" to "S911BXXS1AWBM", "2025-03-01" to "S911BXXS8CYBD", "2025-10-01" to "S911BXXS8DYI3")),
-        Phone("s22", "Galaxy S22", "samsung", "SM-S901B", 5.4, 23, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2022-02-25", unique = "O10XSOD00CM",
-            versions = listOf("2022-02-25" to "S901BXXS1AVB3", "2023-04-15" to "S901BXXU4CWCG", "2023-09-01" to "S901BXXS6CWH6", "2023-11-25" to "S901BXXU6DWK4", "2026-02-01" to "S901BXXSLGZA1", "2026-09-01" to "S901BXXSOGZH3", "2026-12-01" to "S901BXXSPGZK3")),
-        Phone("s21", "Galaxy S21", "samsung", "SM-G991B", 5.4, 26, 1.8, 4032, 3024, NameStyle.SAMSUNG, "2021-01-29", unique = "R12LLMF05VM",
-            versions = listOf("2021-08-01" to "G991BXXU3AUG4", "2022-01-15" to "G991BXXU4BULF", "2022-05-10" to "G991BXXU5CVDD", "2023-06-10" to "G991BXXU7EWE6")),
-        Phone("a54", "Galaxy A54", "samsung", "SM-A546B", 5.54, 23, 1.8, 4080, 3060, NameStyle.SAMSUNG, "2023-03-24", written = "Galaxy A54 5G", wide = 4080 to 2296,
-            versions = listOf("2023-04-01" to "A546EXXS2AWC6", "2024-01-20" to "A546BXXU6BXA2", "2026-01-26" to "A546BXXSHEZA3", "2026-03-30" to "A546BXXSIEZC3", "2026-04-16" to "A546BXXSJEZD1", "2026-06-29" to "A546BXXSKFZF3", "2026-07-27" to "A546BXXSLFZG3")),
-        Phone("p8", "Pixel 8", "Google", "Pixel 8", 6.9, 24, 1.68, 4080, 3072, NameStyle.PIXEL, "2023-10-12", 150, 14, wide = 4032 to 2268),
+        Phone("s24", "Galaxy S24", "samsung", "SM-S921B", 5.4, 23, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2024-01-31", 169, 14, written = "Galaxy S24", unique = "F50XLPE00PM", wide = 4000 to 2252,
+            bright = "2024-01-31", relaid = "2024-01-31", vivid = { Profiles.GALAXY_S24 }),
+        Phone("s23", "Galaxy S23", "samsung", "SM-S911B", 5.4, 23, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2023-02-17", written = "Galaxy S23", unique = "F50XLPE00VM", wide = 4000 to 2252, relaid = "2024-03-28", vivid = { Profiles.GALAXY }),
+        Phone("s22", "Galaxy S22", "samsung", "SM-S901B", 5.4, 23, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2022-02-25", 169, 12, unique = "O10XSOD00CM", wide = 4000 to 2252, relaid = "2024-05-10"),
+        Phone("s21", "Galaxy S21", "samsung", "SM-G991B", 5.4, 26, 1.8, 4032, 3024, NameStyle.SAMSUNG, "2021-01-29", 169, 11, unique = "R12LLMF05VM", relaid = "2024-05-10"),
+        Phone("a54", "Galaxy A54", "samsung", "SM-A546B", 5.54, 23, 1.8, 4080, 3060, NameStyle.SAMSUNG, "2023-03-24", written = "Galaxy A54 5G", wide = 4080 to 2296, relaid = "2024-05-14"),
+        Phone("a35", "Galaxy A35", "samsung", "SM-A356B", 4.69, 25, 1.8, 4080, 3060, NameStyle.SAMSUNG, "2024-03-20", 169, 14, written = "Galaxy A35 5G", wide = 4080 to 2296, relaid = "2024-03-20", vivid = { Profiles.GALAXY_A }),
+        Phone("a34", "Galaxy A34", "samsung", "SM-A346B", 4.65, 25, 1.8, 4000, 3000, NameStyle.SAMSUNG, "2023-03-24", written = "Galaxy A34 5G", relaid = "2024-05-14"),
+        Phone("p8", "Pixel 8", "Google", "Pixel 8", 6.9, 24, 1.68, 4080, 3072, NameStyle.PIXEL, "2023-10-12", 150, 14, wide = 4032 to 2268, relaid = "2025-01-31"),
         Phone("p7", "Pixel 7", "Google", "Pixel 7", 6.81, 24, 1.85, 4080, 3072, NameStyle.PIXEL, "2022-10-13", 178, wide = 4032 to 2268),
         Phone("p7a", "Pixel 7a", "Google", "Pixel 7a", 5.43, 25, 1.89, 4624, 3472, NameStyle.PIXEL, "2023-05-11", 184, wide = 4032 to 2268),
         Phone("p6a", "Pixel 6a", "Google", "Pixel 6a", 4.38, 27, 1.73, 4032, 3024, NameStyle.PIXEL, "2022-07-28", 158),

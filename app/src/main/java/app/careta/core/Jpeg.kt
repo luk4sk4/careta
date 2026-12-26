@@ -27,12 +27,17 @@ object Jpeg {
     private fun isMetadata(marker: Int) = marker in 0xE0..0xEF || marker == 0xFE
 
     /** The short mark Google's phones put after the metadata. It only says that this is a JPEG, 1 by 1. */
-    private val JFIF = byteArrayOf(0xFF.toByte(), 0xE0.toByte(), 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 2, 0, 0, 1, 0, 1, 0, 0)
-    /** Whether every metadata block but the first one is that mark, byte for byte. */
-    fun onlyMarksAfterFirst(jpeg: ByteArray) = segments(jpeg).filter { isMetadata(it.marker) }.drop(1).all { jpeg.copyOfRange(it.start, it.end).contentEquals(JFIF) }
+    val JFIF = byteArrayOf(0xFF.toByte(), 0xE0.toByte(), 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 2, 0, 0, 1, 0, 1, 0, 0)
+    /** An empty block that newer Pixels leave. */
+    val EMPTY = byteArrayOf(0xFF.toByte(), 0xEB.toByte(), 0, 4, 0, 0)
+    /** Whether every metadata block but the first one is one of those marks or a known colour table, byte for byte. */
+    fun onlyMarksAfterFirst(jpeg: ByteArray): Boolean {
+        val known = listOf(JFIF, EMPTY) + Profiles.all.map(Profiles::block)
+        return segments(jpeg).filter { isMetadata(it.marker) }.drop(1).all { s -> jpeg.copyOfRange(s.start, s.end).let { b -> known.any(b::contentEquals) } }
+    }
 
-    /** The picture alone, plus [exif] when given, and the usual mark with [jfif]. */
-    fun rebuild(jpeg: ByteArray, exif: ByteArray?, jfif: Boolean = false): ByteArray {
+    /** The picture alone, plus [exif] when given, then [marks], and [late] after the tables, right before the size of the picture. */
+    fun rebuild(jpeg: ByteArray, exif: ByteArray?, marks: List<ByteArray> = emptyList(), late: ByteArray? = null): ByteArray {
         val out = ByteArrayOutputStream(jpeg.size + (exif?.size ?: 0) + 32)
         out.write(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
         if (exif != null) {
@@ -42,8 +47,8 @@ object Jpeg {
             out.write(byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (length shr 8).toByte(), length.toByte()))
             out.write(body)
         }
-        if (jfif) out.write(JFIF)
-        for (s in segments(jpeg)) if (!isMetadata(s.marker)) out.write(jpeg, s.start, s.end - s.start)
+        marks.forEach(out::write)
+        for (s in segments(jpeg)) if (!isMetadata(s.marker)) { if (late != null && s.marker == 0xC0) out.write(late); out.write(jpeg, s.start, s.end - s.start) }
         return out.toByteArray()
     }
 

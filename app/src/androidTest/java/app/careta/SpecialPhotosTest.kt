@@ -3,6 +3,7 @@ package app.careta
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ColorSpace
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -13,6 +14,7 @@ import app.careta.core.*
 import app.careta.media.Covers
 import app.careta.media.Processor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -56,6 +58,35 @@ class SpecialPhotosTest {
         }
     }
 
+    /** Galaxys write wide colours, which must look the same whatever the original was like and whoever the copy is from. */
+    @Test fun colours_look_the_same() {
+        val patches = listOf(0xFF00FF00, 0xFFFF0000, 0xFF0000FF, 0xFF808080, 0xFFC98F70, 0xFF2F6B3A).map { it.toInt() }
+        for (space in listOf(ColorSpace.Named.DISPLAY_P3, ColorSpace.Named.SRGB)) {
+            val b = Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888, true, ColorSpace.get(space))
+            val own = IntArray(4000 * 3000) { patches[it % 4000 * patches.size / 4000] }; b.setPixels(own, 0, 4000, 0, 0, 4000, 3000)
+            // Numbers in the space of the picture, not in the ordinary one that setPixels takes.
+            if (space == ColorSpace.Named.DISPLAY_P3) { val raw = Bitmap.createBitmap(own, 4000, 3000, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true); raw.setColorSpace(ColorSpace.get(space)); android.graphics.Canvas(b).drawBitmap(raw, 0f, 0f, null) }
+            val file = File(app.cacheDir, "colours.jpg"); file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 98, it) }; b.recycle()
+            fun seen(jpeg: ByteArray): List<Color> {
+                val p = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.DISPLAY_P3) })
+                return patches.indices.map { p.getColor((p.width * (it + .5) / patches.size).toInt(), p.height / 2).convert(ColorSpace.get(ColorSpace.Named.DISPLAY_P3)) }.also { p.recycle() }
+            }
+            try {
+                val before = seen(file.readBytes())
+                for (key in listOf("s24", "s23", "a35", "p8")) {
+                    val copy = processor.make(Uri.fromFile(file), 5, identity.copy(phoneKey = key), DateMode.KEEP, 9).bytes
+                    val small = ExifInterface(copy.inputStream()).thumbnailBytes!!
+                    for ((what, after) in listOf("photo" to seen(copy), "small picture" to seen(small))) for ((i, was) in before.withIndex()) {
+                        // An ordinary copy can't hold the strongest of the wide colours.
+                        if (key == "p8" && space == ColorSpace.Named.DISPLAY_P3 && i < 3) continue
+                        val off = listOf(was.red() - after[i].red(), was.green() - after[i].green(), was.blue() - after[i].blue()).maxOf(Math::abs)
+                        assertTrue("$space $key $what, patch $i: $was became ${after[i]}", off < 0.03)
+                    }
+                }
+            } finally { file.delete() }
+        }
+    }
+
     /** A photo whose left half is grey and may be shown four times as bright, twice over, and whose right half may not. */
     private fun glowing(): ByteArray {
         val plain = Jpeg.rebuild(JpegWriter.write(JpegStyle.quality(95), 4080, 3072) { _, _, into -> into.fill(0xFF808080.toInt()) }, null)
@@ -76,7 +107,7 @@ class SpecialPhotosTest {
             val covered = light(pixel, face)!!.gainmapContents
             assertTrue(at(covered, .15f, .4f) < 10); assertTrue(at(covered, .1f, .5f) < 10); assertTrue(at(covered, .4f, .4f) > 245)
             // This phone writes no such map, and neither does a photo without metadata.
-            assertNull(light(pixel.copy(phoneKey = "s23"))); assertNull(light(null))
+            assertNotNull(light(pixel.copy(phoneKey = "s24"))); assertNull(light(pixel.copy(phoneKey = "s23"))); assertNull(light(null))
         } finally { file.delete() }
     }
 
@@ -86,7 +117,7 @@ class SpecialPhotosTest {
         for (name in test.context.assets.list("")!!.filter { it.endsWith(".heic") || it.endsWith(".avif") || it.endsWith(".jpg") }.filter { "turned" !in it && it != "wordless.heic" }) with(name) { uri ->
             val said = runCatching {
                 val f = processor.facts(uri); assertTrue(f.width > 0)
-                for ((slot, id) in listOf("disguised" to identity, "clean" to null)) File(out, "$name.$slot.jpg").writeBytes(processor.make(uri, 5, id, DateMode.KEEP, 9).bytes)
+                for ((slot, id) in listOf("disguised" to identity, "galaxy" to identity.copy(phoneKey = "s24"), "clean" to null)) File(out, "$name.$slot.jpg").writeBytes(processor.make(uri, 5, id, DateMode.KEEP, 9).bytes)
                 "${"HDR ".takeIf { Build.VERSION.SDK_INT >= 34 && BitmapFactory.decodeFile(File(out, "$name.disguised.jpg").path)?.hasGainmap() == true } ?: ""}${f.width}x${f.height} ${f.phone} ${f.taken} ${f.leaks.map { it.title + ": " + it.detail }}"
             }.getOrElse { "$it <- ${it.cause}" }
             Log.i("special", "$name: $said")

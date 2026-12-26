@@ -106,16 +106,19 @@ class Processor(context: Context) {
     fun upright(uri: Uri, long: Int): Bitmap = open(uri).let { turn(decode(it, long), it.orientation) }
 
     private fun disguise(photo: Photo, fake: Fake, identity: Identity, covers: Covers): PhotoOutput {
-        val seen = decode(photo, max(fake.width, fake.height))
+        val vivid = fake.whole && fake.look.vivid
+        val seen = decode(photo, max(fake.width, fake.height), if (vivid) ColorSpace.Named.DISPLAY_P3 else ColorSpace.Named.SRGB)
         val map = if (fake.bright) bright(seen, photo, fake, covers) else null
         val decoded = covers.paint(seen, photo.orientation)
         val picture = fill(if (fake.upright) turn(decoded, photo.orientation) else decoded, fake.width, fake.height)
+        // The numbers stay as they are for wide colours. Without this, Android would turn them into ordinary ones when they are read.
+        if (vivid) picture.setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
         val (tw, th) = Camera.small(fake.phone, fake.width, fake.height)
         val thumb = if (tw < fake.width) fill(picture, tw, th, keep = true) else null
-        val google = fake.phone.names == NameStyle.PIXEL
+        val saved = Camera.resaved(fake.phone)
         // The metadata block can't hold more than 64 KB. Few small pictures come near.
-        val thumbnail = thumb?.let { t -> sequenceOf(Camera.Layout.small(fake.phone), JpegStyle.quality(70), JpegStyle.quality(30)).map { Jpeg.rebuild(jpeg(t, it), null, google) }.firstOrNull { it.size < 64_000 } }
-        val plain = Jpeg.rebuild(if (fake.whole) jpeg(picture, Camera.Layout.camera(fake.phone)) else jpeg(picture, 95), fake.exif(thumbnail), google)
+        val thumbnail = thumb?.let { t -> fake.look.small.asSequence().map { Jpeg.rebuild(jpeg(t, it), null, if (fake.look.vivid && !vivid) saved else fake.look.smallMarks) }.firstOrNull { it.size < fake.look.room } }
+        val plain = if (fake.whole) Jpeg.rebuild(jpeg(picture, fake.look.style), fake.exif(thumbnail), fake.look.marks, fake.look.late) else Jpeg.rebuild(jpeg(picture, 95), fake.exif(thumbnail), saved)
         val bytes = map?.let { BrightMap.join(plain, it, samsung = fake.phone.names == NameStyle.SAMSUNG) } ?: plain
         picture.recycle(); thumb?.recycle()
         checkDisguise(bytes, fake, identity)
@@ -156,11 +159,11 @@ class Processor(context: Context) {
         return PhotoOutput(bytes, "image_%06d.%s".format(Locale.ROOT, number, if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg", null, null)
     }
 
-    /** Decodes to plain sRGB, already close to the wanted size, so large photos don't exhaust memory. */
-    private fun decode(photo: Photo, longSide: Int): Bitmap {
+    /** Decodes to [colours], already close to the wanted size, so large photos don't exhaust memory. */
+    private fun decode(photo: Photo, longSide: Int, colours: ColorSpace.Named = ColorSpace.Named.SRGB): Bitmap {
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
-            inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+            inPreferredColorSpace = ColorSpace.get(colours)
             inSampleSize = 1
             inMutable = true
             while (max(photo.size.outWidth, photo.size.outHeight) / (inSampleSize * 2) >= longSide) inSampleSize *= 2
@@ -173,7 +176,7 @@ class Processor(context: Context) {
         val scale = min(from.width / w.toDouble(), from.height / h.toDouble())
         val cw = (w * scale).toInt().coerceIn(1, from.width); val ch = (h * scale).toInt().coerceIn(1, from.height)
         val x = (from.width - cw) / 2; val y = (from.height - ch) / 2
-        val to = Bitmap.createBitmap(max(1, w), max(1, h), Bitmap.Config.ARGB_8888)
+        val to = Bitmap.createBitmap(max(1, w), max(1, h), Bitmap.Config.ARGB_8888, true, from.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
         Canvas(to).drawBitmap(from, Rect(x, y, x + cw, y + ch), Rect(0, 0, to.width, to.height), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
         if (!keep) from.recycle()
         return to

@@ -86,7 +86,7 @@ class PhotoTest {
         val id = media.add("PXL_20230520_133207.jpg", "DCIM/Camera/", old)
         fun size(key: String) = Processor(app).make(uri(id), id, Generator.year(77)[0].copy(phoneKey = key), DateMode.SHIFT, 77, now = now)
             .also { File(out, "2023-$key.jpg").writeBytes(it.bytes) }.let { ExifInterface(ByteArrayInputStream(it.bytes)).getAttributeInt("ImageWidth", 0) }
-        assertEquals(3072, size("p7"))
+        assertEquals(3072, size("p7")); for (key in listOf("s23", "s22", "s21", "a54", "a34")) size(key)
     }
 
     @Test fun `removing leaves nothing and turns the picture upright`() {

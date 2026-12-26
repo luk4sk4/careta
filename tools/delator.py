@@ -90,7 +90,10 @@ def describe(path):
                       "q": [j["q"].get(0), j["q"].get(1)], "quality": [quality(j["q"].get(0), LUMA), quality(j["q"].get(1), CHROMA)]}
     if j["exif"]:
         t = tiff(j["exif"]); d["order"] = t["order"]; d["tags"] = {k: [[NAMES.get(x[0], hex(x[0])) if k != "gps" else str(x[0]), x[1], x[2], x[3]] for x in v] for k, v in t["ifds"].items()}
-        d["exif_size"] = len(j["exif"])
+        d["exif_size"] = len(j["exif"]); at = {x[0]: x[3] for x in t["ifds"].get("1", [])}
+        small = j["exif"][at.get(0x201, 0):][:at.get(0x202, 0)]
+        if small[:2] == b"\xff\xd8":
+            k = jpeg(small); d["small"] = {"blocks": " ".join(k["segments"]), "sampling": " ".join(k.get("sampling", [])), "restart": k.get("restart", 0), "long side": max(k.get("size", (0,)))}
     if path.endswith((".jpg", ".jpeg")):
         end = b.find(b"\xff\xd9", j["picture"]); d["after"] = len(b) - end - 2; d["bits_per_pixel"] = round(8 * (end - j["picture"]) / max(1, d["size"][0] * d["size"][1]), 2)
     return d
@@ -115,6 +118,9 @@ def judge(d, real):
     out = []; private = []
     order = lambda x: [m for m in x["segments"].split() if m[0] != "E"]
     if order(d) not in [order(r) for r in real]: out.append(f"block order {order(d)}, real {order(real[0])}")
+    # What comes before the picture may lack a maker's private blocks, but the rest has to follow the same order.
+    def inside(mine, theirs): rest = iter(theirs); return all(any(m == t for t in rest) for m in mine)
+    if not any(inside(d["segments"].split(), r["segments"].split()) for r in real): out.append(f"blocks {d['segments']}, real {real[0]['segments']}")
     if not d["standard_huffman"]: out.append("Huffman codes made for this picture, as apps do")
     if d["q"] not in [r["q"] for r in real]: out.append(f"tables no photo of this phone has (quality {d['quality']})")
     if bool(d["restart"]) != any(r["restart"] for r in real): out.append(f"restart marks {d['restart']}")
@@ -122,6 +128,9 @@ def judge(d, real):
     if sorted(d["size"]) not in [sorted(r["size"]) for r in real]: out.append(f"size {d['size']}")
     for m in {m for r in real for m in r["segments"].split() if m[0] == "E"} - set(d["segments"].split()):
         if all(m in r["segments"].split() for r in real): private.append(m)
+    pictures = [r["small"] for r in real if "small" in r]
+    for k, v in d.get("small", {}).items():
+        if pictures and v not in [p[k] for p in pictures]: out.append(f"small picture: {k} {v}, real {pictures[0][k]}")
     for ifd in ("0", "exif", "gps", "interop", "1"):
         mine = {t[0]: t for t in d["tags"].get(ifd, [])}; theirs = [{t[0]: t for t in r["tags"].get(ifd, [])} for r in real if r["tags"].get(ifd)]
         if not theirs:
@@ -144,15 +153,22 @@ def samples():
         if straight(d): found[value(d, "0", "Model")].append(d)
     return found
 
-def alike(model, known, late=True):
-    """Real photos of this phone, or of the versions Samsung sells elsewhere (SM-S901B is SM-S901U in America)."""
-    if str(model).startswith("Pixel"):
-        # Google's camera changed its layout in October 2023, for every Pixel at once.
-        new = lambda d: str(value(d, "exif", "DateTimeOriginal")) >= "2023:10:20"
-        same = [d for d in known.get(model, []) if new(d) == late]
-        return same or [d for m, some in known.items() if m.startswith("Pixel") for d in some if new(d) == late]
-    if known.get(model) or not str(model).startswith("SM-"): return known.get({"CPH2449": "CPH2447"}.get(model, model), [])
-    return [d for m, some in known.items() if m[:7] == model[:7] for d in some]
+def era(d):
+    """Cameras change how they write now and then. Photos are only compared with those of the same time."""
+    day = str(value(d, "exif", "DateTimeOriginal")); make = str(value(d, "0", "Make")).lower(); model = str(value(d, "0", "Model"))
+    if make == "samsung": return value(d, "exif", "FlashpixVersion") is not None  # since One UI 6.1, in the spring of 2024
+    if make == "google": return 3 if "EB:" in d["segments"] else (day >= "2023:07:08") + (day >= "2023:10:20")
+    return 0
+
+def alike(d, known):
+    """Real photos of this phone from the same time, or else of others of its maker."""
+    model = str(value(d, "0", "Model")); make = str(value(d, "0", "Make")).lower(); now = era(d)
+    same = [r for r in known.get({"CPH2449": "CPH2447"}.get(model, model), []) if era(r) == now]
+    if same: return same, ""
+    # SM-S901B is sold as SM-S901U in America.
+    near = [r for m, some in known.items() if model.startswith("SM-") and m[:7] == model[:7] for r in some if era(r) == now]
+    if near: return near, " (another version of it)"
+    return [r for some in known.values() for r in some if str(value(r, "0", "Make")).lower() == make and era(r) == now], " (other phones of the maker)"
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf8")
@@ -169,9 +185,9 @@ if __name__ == "__main__":
         known = samples(); print("real photos straight from the camera:", {k: len(v) for k, v in known.items()})
         for p in sys.argv[2:]:
             d = describe(p); model = value(d, "0", "Model"); print(f"\n# {os.path.basename(p)}: {model}")
-            real = alike(model, known, str(value(d, "exif", "DateTimeOriginal")) >= "2023:10:20")
+            real, whose = alike(d, known)
             if not real: print("  no real photo to compare with"); continue
-            out, private = judge(d, real)
+            out, private = judge(d, real); print(f"  next to {len(real)} real photos{whose}")
             for x in out: print("  -", x)
             if not out: print("  nothing gives it away in its format")
             if private: print("  not written on purpose:", " ".join(private))

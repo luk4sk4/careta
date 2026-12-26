@@ -10,7 +10,7 @@ data class JpegStyle(
     val luma: List<Int>, val chroma: List<Int>,
     /** Colour kept at half height too (4:2:0), or only at half width (4:2:2). */
     val halfHeight: Boolean = true,
-    /** Such as "QQFHHHH", with a capital letter per block. "qFh" puts all tables of a kind in one block. */
+    /** Such as "QQFHHHH", with a capital letter per block. "qFh" puts all tables of a kind in one block, and "g" does so in another order. */
     val order: String = "QQFHHHH",
     /** With an R in [order]: how many squares of the picture go between marks from which a decoder can pick up again, or [QUARTER]. */
     val restart: Int = 0,
@@ -94,6 +94,7 @@ object JpegWriter {
             'q' -> { block(0xDB, table(0) + table(1)); quant = 2 }
             'H' -> block(0xC4, codes(huff++))
             'h' -> { block(0xC4, (0..3).map(::codes).reduce(ByteArray::plus)); huff = 4 }
+            'g' -> { block(0xC4, listOf(0, 2, 1, 3).map(::codes).reduce(ByteArray::plus)); huff = 4 }
             'F' -> block(0xC0, byteArrayOf(8, (h shr 8).toByte(), h.toByte(), (w shr 8).toByte(), w.toByte()) + if (s.grey) byteArrayOf(1, 1, 0x11, 0) else byteArrayOf(3, 1, if (s.halfHeight) 0x22 else 0x21, 0, 2, 0x11, 1, 3, 0x11, 1))
             'R' -> block(0xDD, byteArrayOf((every shr 8).toByte(), every.toByte()))
             else -> throw IllegalArgumentException("Unknown block $c")

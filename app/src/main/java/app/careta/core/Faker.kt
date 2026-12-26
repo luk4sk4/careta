@@ -37,7 +37,10 @@ data class Fake(
     /** Whether this phone would have noted how much brighter an HDR screen may show it. */
     val bright: Boolean,
     val name: String, val lat: Double, val lon: Double,
-    val taken: Instant?, val exif: (thumbnail: ByteArray?) -> ByteArray,
+    val taken: Instant?,
+    /** How the file is laid out when it is [whole]. */
+    val look: Camera.Look,
+    val exif: (thumbnail: ByteArray?) -> ByteArray,
 )
 
 /** What a video's copy will be called and say. */
@@ -124,17 +127,17 @@ object Faker {
         val upright = phone.turns || source.orientation in listOf(2, 4, 5, 7)
         val swap = upright && source.orientation >= 5
         val (w, h) = size(if (swap) source.height else source.width, if (swap) source.width else source.height, phone)
-        val shot = Shot(
-            w, h, if (upright) 1 else source.orientation, wall, moment, dated, lat, lon, id.city.altitude + Random(source.key).nextDouble() * 12,
-            (source.exposure ?: if (wall.hour in 8..18) 1 / 120.0 else 1 / 30.0).coerceIn(1 / 16000.0, 30.0),
-            (source.iso ?: if (wall.hour in 8..18) 50 else 800).coerceIn(1, 65535), id.editor.software, plain(id.author), random,
-        )
-        val name = name(phone.names, wall, moment.toInstant(), dated, random, video = false)
         // Only a whole photo straight from the camera has the camera's own layout. A smaller one was saved again by some app.
         val long = max(w, h) to min(w, h)
         val whole = id.editor.software == null && (long == phone.width to phone.height || long == phone.wide)
+        val shot = Shot(
+            w, h, if (upright) 1 else source.orientation, wall, moment, dated, lat, lon, id.city.altitude + Random(source.key).nextDouble() * 12,
+            (source.exposure ?: if (wall.hour in 8..18) 1 / 120.0 else 1 / 30.0).coerceIn(1 / 16000.0, 30.0),
+            (source.iso ?: if (wall.hour in 8..18) 50 else 800).coerceIn(1, 65535), whole, id.editor.software, plain(id.author), random,
+        )
+        val name = name(phone.names, wall, moment.toInstant(), dated, random, video = false)
         val bright = whole && phone.bright?.let { !dated || wall.toLocalDate().toString() >= it } == true
-        return Fake(phone, w, h, upright, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null) { Camera.exif(phone, shot, it) }
+        return Fake(phone, w, h, upright, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null, Camera.look(phone, if (dated) wall.toLocalDate() else null)) { Camera.exif(phone, shot, it) }
     }
 
     /** Old software reads this field as plain ASCII, so accents are dropped rather than garbled. */

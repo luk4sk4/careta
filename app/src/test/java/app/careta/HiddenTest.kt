@@ -75,7 +75,7 @@ class HiddenTest {
 /** The brightness map of HDR photos. */
 class BrightMapTest {
     private val exif = ExifWriter.tiff(listOf(Tag.ascii(0x010F, "Google")), emptyList(), emptyList(), null)
-    private fun plain(samsung: Boolean) = Jpeg.rebuild(JpegWriter.write(JpegStyle.quality(90), 64, 48) { _, _, into -> into.fill(0xFF446688.toInt()) }, exif, jfif = !samsung)
+    private fun plain(samsung: Boolean) = Jpeg.rebuild(JpegWriter.write(JpegStyle.quality(90), 64, 48) { _, _, into -> into.fill(0xFF446688.toInt()) }, exif, if (samsung) emptyList() else listOf(Jpeg.JFIF))
     private fun map() = BrightMap(125, 94, ByteArray(125 * 94) { (it % 125 * 2).toByte() }, 1.5)
 
     @Test fun `a map can be put on and taken off again`() {
