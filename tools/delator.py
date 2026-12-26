@@ -141,6 +141,11 @@ def samples():
         if straight(d): found[value(d, "0", "Model")].append(d)
     return found
 
+def alike(model, known):
+    """Real photos of this phone, or of the versions Samsung sells elsewhere (SM-S901B is SM-S901U in America)."""
+    if known.get(model) or not str(model).startswith("SM-"): return known.get(model, [])
+    return [d for m, some in known.items() if m[:7] == model[:7] for d in some]
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf8")
     if sys.argv[1] == "show":
@@ -156,8 +161,9 @@ if __name__ == "__main__":
         known = samples(); print("real photos straight from the camera:", {k: len(v) for k, v in known.items()})
         for p in sys.argv[2:]:
             d = describe(p); model = value(d, "0", "Model"); print(f"\n# {os.path.basename(p)}: {model}")
-            if not known.get(model): print("  no real photo to compare with"); continue
-            out, private = judge(d, known[model])
+            real = alike(model, known)
+            if not real: print("  no real photo to compare with"); continue
+            out, private = judge(d, real)
             for x in out: print("  -", x)
             if not out: print("  nothing gives it away in its format")
             if private: print("  not written on purpose:", " ".join(private))

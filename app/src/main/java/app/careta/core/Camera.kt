@@ -146,11 +146,11 @@ object Camera {
             list("3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 4 4 4 4 4 4 4 4 4 4 5 5 5 4 4 5 5 6 6 5 5 6 7 8 7 6 8 10 10 8 12 13 12 16 16 21"),
             order = "FqhR", restart = JpegStyle.QUARTER,
         )
-        private val a54 = JpegStyle(
-            list("3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 4 3 3 4 3 3 4 4 3 4 4 4 4 4 5 5 4 4 4 3 3 3 4 4 5 5 4 4 5 6 7 6 5 7 9 9 7 11 12 11 14 14 19"),
-            list("4 5 5 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 5 4 4 5 4 4 5 6 5 5 5 5 5 5 6 6 6 6 7 6 6 6 7 7 8 8 7 7 8 10 11 10 8 11 13 13 11 16 17 16 21 21 28"),
-            order = "FqhR", restart = JpegStyle.QUARTER,
-        )
+        /** Samsung's other phones share the table for colour. The one for brightness changes a little from photo to photo; these come from real ones. */
+        private fun samsung(brightness: String) = JpegStyle(list(brightness), list("4 5 5 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 5 4 4 5 4 4 5 6 5 5 5 5 5 5 6 6 6 6 7 6 6 6 7 7 8 8 7 7 8 10 11 10 8 11 13 13 11 16 17 16 21 21 28"), order = "FqhR", restart = JpegStyle.QUARTER)
+        private val a54 = samsung("3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 4 3 3 4 3 3 4 4 3 4 4 4 4 4 5 5 4 4 4 3 3 3 4 4 5 5 4 4 5 6 7 6 5 7 9 9 7 11 12 11 14 14 19")
+        private val s22 = samsung("3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 4 3 3 4 3 4 4 4 4 3 3 3 3 3 3 4 4 4 3 4 4 5 5 4 4 5 6 7 6 5 7 9 9 7 11 12 11 14 14 19")
+        private val s21 = samsung("3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 4 3 3 3 3 3 3 3 3 3 3 3 3 3 3 4 3 3 3 4 4 5 5 4 4 5 6 7 6 5 7 9 9 7 11 12 11 14 14 19")
         private val steps = (1..15).flatMap { n -> List(if (n <= 8) n else 16 - n) { n } }.let { d -> List(64) { d[it] } }
         /** Samsung's small pictures are rounded harder the further from the average, in even steps. */
         private val samsungSmall = JpegStyle(steps.map { it.coerceAtLeast(1) }, listOf(1) + steps.drop(1).map { it * 2 - if (it == 2) 1 else 0 }, order = "FqhR", restart = JpegStyle.QUARTER)
@@ -165,7 +165,7 @@ object Camera {
 
         /** For a photo as it left the camera. */
         fun camera(p: Phone): JpegStyle = when (p.names) {
-            NameStyle.SAMSUNG -> if (p.key == "a54") a54 else s23
+            NameStyle.SAMSUNG -> when (p.key) { "a54" -> a54; "s22" -> s22; "s21" -> s21; else -> s23 }
             NameStyle.PIXEL -> if (p.lens) google else JpegStyle.quality(95)
             NameStyle.XIAOMI, NameStyle.ONEPLUS -> JpegStyle.quality(95, order = "qFh")
         }
