@@ -74,8 +74,7 @@ class PhotoTest {
             assertTrue(Geo.metres(e.latLong!![0], e.latLong!![1], who.city.lat, who.city.lon) < 1000)
             val small = who.phone.names != NameStyle.ONEPLUS
             assertEquals(small, e.hasThumbnail()); assertEquals(small, e.thumbnailBitmap != null)
-            val taken = FactsReader.taken(e)!!
-            assertTrue(taken.isBefore(LocalDateTime.of(2026, 12, 24, 14, 32)) && taken.isAfter(LocalDateTime.of(2026, 12, 24, 13, 50)))
+            assertEquals("3 days, 1 hour and 27 minutes earlier", LocalDateTime.of(2026, 12, 21, 13, 5, 7), FactsReader.taken(e)!!.withNano(0))
             val b = android.graphics.BitmapFactory.decodeByteArray(o.bytes, 0, o.bytes.size)
             assertEquals(w to h, b.width to b.height)
         }

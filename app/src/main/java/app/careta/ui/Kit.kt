@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -269,8 +271,8 @@ fun <T> Choices(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit
 }
 
 @Composable
-fun Field(value: String, label: String, hint: String = "", onChange: (String) -> Unit) = OutlinedTextField(
-    value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = true,
+fun Field(value: String, label: String, hint: String = "", modifier: Modifier = Modifier, numbers: Boolean = false, onChange: (String) -> Unit) = OutlinedTextField(
+    value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = true, keyboardOptions = if (numbers) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
     placeholder = { Text(hint, color = Muted) }, shape = RoundedCornerShape(16.dp), textStyle = TextStyle(fontFamily = Instrument, fontSize = 16.sp),
 )
 

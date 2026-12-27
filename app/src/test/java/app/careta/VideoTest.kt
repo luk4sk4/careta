@@ -74,7 +74,7 @@ class VideoTest {
             val start = LocalDateTime.parse(digits, java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")).atZone(zone).toInstant()
             assertEquals(f.name, 62, f.made!!.epochSecond - start.epochSecond)
             assertEquals("+0200", f.label.offset)
-            assertTrue(f.made!! < summer.made); assertTrue(f.made!! > summer.made!!.minusSeconds(41 * 60))
+            assertEquals(summer.made!!.epochSecond + Faker.USUAL * 60, f.made!!.epochSecond)
         }
     }
 

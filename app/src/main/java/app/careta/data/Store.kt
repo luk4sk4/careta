@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.util.AtomicFile
 import app.careta.core.DateMode
+import app.careta.core.Faker
 import app.careta.core.Generator
 import app.careta.core.Identity
 import app.careta.core.Rotation
@@ -28,6 +29,8 @@ data class Settings(
     val auto: Boolean = true,
     val folders: Set<Folder> = setOf(Folder.CAMERA),
     val dates: DateMode = DateMode.SHIFT,
+    /** How many minutes to move the time, earlier when negative. */
+    val shift: Int = Faker.USUAL,
     val keepDays: Int = 7,
     val lock: Boolean = false,
     val tell: Boolean = true,

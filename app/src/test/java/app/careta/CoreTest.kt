@@ -56,19 +56,15 @@ class CoreTest {
         assertTrue(changes.size in 25..27)
     }
 
-    @Test fun `shifted times stay on the day, in order, never later, at most 40 minutes`() {
-        for (seed in 0L..60L) {
-            val day = LocalDateTime.of(2026, 12, 24, 0, 0)
-            var last = day.minusSeconds(1)
-            for (s in 0 until 86_400 step 97) {
-                val real = day.plusSeconds(s.toLong()); val fake = Faker.shift(real, seed)
-                assertEquals(real.toLocalDate(), fake.toLocalDate())
-                assertFalse(fake.isAfter(real)); assertFalse(fake.isBefore(real.minusMinutes(40))); assertFalse(fake.isBefore(last))
-                last = fake
-            }
-            val noon = day.plusHours(12)
-            assertTrue(Faker.shift(noon, seed).isBefore(noon.minusMinutes(4)))
-        }
+    @Test fun `copies move 3 days, 1 hour and 27 minutes earlier, or exactly as chosen, and never into the future`() {
+        val real = LocalDateTime.of(2026, 12, 24, 14, 32, 7); val latest = real.plusHours(3); val usual = LocalDateTime.of(2026, 12, 21, 13, 5, 7)
+        fun moved(by: Int, mode: DateMode = DateMode.SHIFT) = Faker.moved(real, mode, by, latest)
+        assertEquals(usual, moved(Faker.USUAL)); assertEquals(real.minusDays(2).minusHours(3), moved(-(2 * 1440 + 180))); assertEquals(real.plusHours(1), moved(60)); assertEquals(latest, moved(180))
+        assertEquals("Not from tomorrow", usual, moved(181)); assertEquals(real, moved(-60, DateMode.KEEP))
+        // Photos and videos of one moment stay together.
+        val who = Generator.year(3)[11]; val now = java.time.Instant.parse("2026-12-26T11:00:00Z")
+        val photo = Faker.plan(Source(4000, 3000, 1, real, true, null, null, null, null, 1), who, DateMode.SHIFT, 5, now, by = -10_000).taken!!
+        assertEquals(real.minusMinutes(10_000), LocalDateTime.ofInstant(photo, java.time.ZoneId.of(who.city.zone)).withNano(0))
     }
 
     @Test fun `phones sign and lay out photos as they did on that day`() {

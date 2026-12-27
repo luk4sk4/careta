@@ -115,8 +115,8 @@ class ShareActivity : ComponentActivity() {
                     val key = Originals.key(uri); val who = if (nothing) null else state.ruleFor(app.app, day)
                     ensureActive(); step(i / photos.size.toFloat())
                     // Leaving the screen stops a long video halfway.
-                    val o = if (uri in videos) films.make(uri, key, who, state.settings.dates, state.seed) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
-                    else processor.make(uri, key, who, state.settings.dates, state.seed, covers = Covers(covers[i], (who ?: state.today()).slot.takeIf { masks }))
+                    val o = if (uri in videos) films.make(uri, key, who, state.settings.dates, state.seed, by = state.settings.shift) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
+                    else processor.make(uri, key, who, state.settings.dates, state.seed, covers = Covers(covers[i], (who ?: state.today()).slot.takeIf { masks }), by = state.settings.shift)
                     library.shareable(o) to o.mime
                 }
             }

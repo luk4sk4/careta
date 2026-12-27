@@ -35,14 +35,14 @@ class Videos(private val context: Context) {
     fun facts(uri: Uri): Facts = guard { open(uri) { FactsReader.read(Clip.read(it), originals.name(uri), ZoneId.systemDefault()) } }
 
     /** [identity] null means remove everything. With [onlyCamera], videos that weren't recorded by a camera are cleaned instead of disguised. */
-    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCamera: Boolean = false, now: Instant = Instant.now(), step: (Float) -> Unit = {}): VideoOutput = guard {
+    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCamera: Boolean = false, now: Instant = Instant.now(), by: Int = Faker.USUAL, step: (Float) -> Unit = {}): VideoOutput = guard {
         open(uri) { from ->
             // A copy takes as much room as the video. Leave some, because a full phone misbehaves.
             if (context.cacheDir.usableSpace < from.size() + SPARE) throw NotSafe(tr("There isn’t enough free space on your phone for a copy of this video."))
             val home = ZoneId.systemDefault()
             val clip = Clip.read(from)
             val who = identity?.takeIf { !onlyCamera || clip.fromCamera }
-            val fake = who?.let { Faker.film(clip, key, home, LocalDateTime.ofInstant(originals.added(uri) ?: now, home), it, dates, seed, now) }
+            val fake = who?.let { Faker.film(clip, key, home, LocalDateTime.ofInstant(originals.added(uri) ?: now, home), it, dates, seed, now, by) }
             val name = fake?.name ?: "video_%06d.mp4".format(Locale.ROOT, originals.number(seed, key))
             val file = Library(context).place(name)
             try {

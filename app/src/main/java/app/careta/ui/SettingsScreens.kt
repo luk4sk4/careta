@@ -1,5 +1,6 @@
 package app.careta.ui
 
+import app.careta.core.listed
 import app.careta.core.tr
 import android.Manifest
 import android.annotation.SuppressLint
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.careta.core.DateMode
+import app.careta.core.Faker
 import app.careta.data.AppState
 import app.careta.data.Backup
 import app.careta.data.Folder
@@ -47,6 +49,7 @@ import app.careta.work.Watcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 fun openAppSettings(context: Context) =
     context.startActivity(Intent(Phone.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -73,6 +76,7 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
     val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var app by remember { mutableStateOf<String?>(null) }
+    var shifting by remember { mutableStateOf(false) }
     val who = state.today()
     val scope = rememberCoroutineScope()
     val ask = rememberLauncherForActivityResult(RequestPermission()) { yes ->
@@ -99,15 +103,22 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
 
             Section(tr("Date and time"), Modifier.padding(top = 28.dp, bottom = 12.dp))
             Choices(listOf(DateMode.KEEP to tr("Keep"), DateMode.SHIFT to tr("Shift"), DateMode.REMOVE to tr("Remove")), state.settings.dates) { d -> store.settings { it.copy(dates = d) } }
+            val shift = state.settings.shift
+            if (state.settings.dates == DateMode.SHIFT) Item(tr("How much"), shiftText(shift), Modifier.padding(top = 8.dp), onClick = { shifting = true }) { Text(tr("Change"), color = Blue, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             Note(
                 when (state.settings.dates) {
                     DateMode.KEEP -> tr("Copies show the exact moment you took the photo or video or made the document.")
-                    DateMode.SHIFT -> tr("Copies stay on the same day but move up to 40 minutes earlier, all by the same amount.")
+                    DateMode.SHIFT -> listOfNotNull(
+                        tr("Every copy moves by the same amount."),
+                        if (shift > 0) tr("Those that would end up in the future go {0} instead, because nobody has a photo from tomorrow.", shiftText(Faker.USUAL)) else null,
+                        if (shift < -300 * 1440) tr("If your fake phone wasn’t sold yet, the copy has no date.") else null,
+                    ).joinToString(" ")
                     DateMode.REMOVE -> tr("Copies have no date. Some apps will sort them as new.")
                 }, Modifier.padding(top = 12.dp, bottom = 32.dp),
             )
         }
     }
+    if (shifting) ShiftDialog(state.settings.shift, { shifting = false }) { by -> shifting = false; store.settings { it.copy(shift = by) } }
     if (adding) Pick(tr("Which app?"), remember { (shareApps(context) + shareApps(context, "video/mp4") + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
         Text(appName(context, it.app), fontWeight = FontWeight.SemiBold)
     }
@@ -123,6 +134,47 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
                 else -> WhoPill(it, state.identity(it).cityName)
             }
         }
+    }
+}
+
+/** "2 days and 3 hours earlier". */
+internal fun shiftText(minutes: Int): String {
+    val all = abs(minutes); val days = all / 1440; val hours = all / 60 % 24; val rest = all % 60
+    val said = listed(listOfNotNull(
+        if (days == 0) null else if (days == 1) tr("1 day") else tr("{0} days", days), if (hours == 0) null else if (hours == 1) tr("1 hour") else tr("{0} hours", hours),
+        if (rest == 0) null else if (rest == 1) tr("1 minute") else tr("{0} minutes", rest),
+    ))
+    return if (minutes < 0) tr("{0} earlier", said) else tr("{0} later", said)
+}
+
+/** Asks how much to move the time. [onSave] gets minutes. Nothing at all means the usual amount: for the real time there is "Keep". */
+@Composable
+private fun ShiftDialog(now: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var chosen by remember { mutableIntStateOf(now) }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Color.White, title = { Title(tr("Move the time"), 24.sp) }, text = { ShiftFields(chosen) { chosen = it } },
+        confirmButton = { TextButton(tr("Save")) { onSave(chosen.takeIf { it != 0 } ?: Faker.USUAL) } }, dismissButton = { TextButton(tr("Cancel"), onDismiss) },
+    )
+}
+
+/** Days, hours and minutes, earlier or later. They start at [now], and [onChange] gets the sum in minutes. */
+@Composable
+internal fun ShiftFields(now: Int, onChange: (Int) -> Unit) {
+    fun text(n: Int) = if (n == 0) "" else "$n"
+    val start = remember { abs(now) }
+    var later by remember { mutableStateOf(now > 0) }
+    var days by remember { mutableStateOf(text(start / 1440)) }; var hours by remember { mutableStateOf(text(start / 60 % 24)) }; var minutes by remember { mutableStateOf(text(start % 60)) }
+    // Up to four digits each, so the sum always fits.
+    fun sum() = ((days.toIntOrNull() ?: 0) * 1440 + (hours.toIntOrNull() ?: 0) * 60 + (minutes.toIntOrNull() ?: 0)) * if (later) 1 else -1
+    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+        Choices(listOf(false to tr("Earlier"), true to tr("Later")), later) { later = it; onChange(sum()) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, value, set) in listOf(Triple(tr("Days"), days) { v: String -> days = v }, Triple(tr("Hours"), hours) { v: String -> hours = v }, Triple(tr("Minutes"), minutes) { v: String -> minutes = v })) Column(Modifier.weight(1f)) {
+                Text(label, Modifier.padding(bottom = 4.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Field(value, label, "0", numbers = true) { v -> set(v.filter(Char::isDigit).take(4)); onChange(sum()) }
+            }
+        }
+        Text(if (sum() == 0) tr("Copies move {0}, as usual.", shiftText(Faker.USUAL)) else tr("Copies move {0}.", shiftText(sum())))
     }
 }
 

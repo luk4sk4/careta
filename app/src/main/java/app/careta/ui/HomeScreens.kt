@@ -198,7 +198,7 @@ private fun tryOne(context: android.content.Context, state: AppState): Pair<Imag
     val id = library.recent(1).firstOrNull() ?: return null to tr("There are no photos on this phone to test with. Take one and Careta will copy it.")
     val picture = loadThumb(context, library.uri(id), 640)
     return try {
-        Processor(context).make(library.uri(id), id, state.today(), state.settings.dates, state.seed)
+        Processor(context).make(library.uri(id), id, state.today(), state.settings.dates, state.seed, by = state.settings.shift)
         picture to null
     } catch (e: Exception) {
         picture to tr("Your newest photo couldn’t be tested: {0}", e.message)

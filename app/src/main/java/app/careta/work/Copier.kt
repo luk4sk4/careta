@@ -58,8 +58,8 @@ class Copier(context: Context) {
             val day = (if (video) videos.facts(uri) else processor.facts(uri)).taken?.toLocalDate() ?: LocalDate.now()
             val identity = s.identity(Rotation.slot(day, s.seed))
             // A long video can outlast the time Android gives us. Stopping leaves it for the next run.
-            val out = if (video) videos.make(uri, id, identity, s.settings.dates, s.seed, onlyCamera = true) { here.ensureActive() }
-            else processor.make(uri, id, identity, s.settings.dates, s.seed, onlyCameraPhotos = true)
+            val out = if (video) videos.make(uri, id, identity, s.settings.dates, s.seed, onlyCamera = true, by = s.settings.shift) { here.ensureActive() }
+            else processor.make(uri, id, identity, s.settings.dates, s.seed, onlyCameraPhotos = true, by = s.settings.shift)
             val saved = try { library.save(out) } finally { (out as? VideoOutput)?.discard() }
             val made = Copy(saved, id, out.identity?.slot ?: NOTHING, out.name, Instant.now().toEpochMilli(), video)
             val old = s.copies.filter { it.sourceId == id }

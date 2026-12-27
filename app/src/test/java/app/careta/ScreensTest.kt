@@ -1,9 +1,13 @@
 package app.careta
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -103,7 +107,17 @@ class ScreensTest {
     @Test fun inspector() { shot("inspector") { Inspector(store, store.now, Navigator(), 100) } }
     @Test fun rules() { app(Screen.Rules); save("rules")
         ui.onNodeWithText("Screenshots").performScrollTo().performClick(); assertTrue(Folder.SCREENSHOTS in store.now.settings.folders)
-        ui.onNodeWithText("Remove").performScrollTo().performClick(); assertEquals(app.careta.core.DateMode.REMOVE, store.now.settings.dates); save("rules-end") }
+        ui.onNodeWithText("Remove").performScrollTo().performClick(); assertEquals(app.careta.core.DateMode.REMOVE, store.now.settings.dates); save("rules-end"); ui.onNodeWithText("How much").assertDoesNotExist() }
+    // Without its dialog: there, a text field never lets the screen come to rest in these tests.
+    @Test fun moveTheTime() {
+        var by = 0; shot("shift-usual") { Box(Modifier.background(Color.White).padding(24.dp)) { ShiftFields(0) { by = it } } }
+        fun type(label: String, text: String) = ui.onNodeWithContentDescription(label).performTextReplacement(text)
+        ui.onNodeWithText("Copies move 3 days, 1 hour and 27 minutes earlier, as usual.").assertExists()
+        type("Days", "2x"); type("Hours", "3"); ui.onNodeWithText("Copies move 2 days and 3 hours earlier.").assertExists(); assertEquals(-51 * 60, by)
+        ui.onNodeWithText("Later").performClick(); type("Days", ""); type("Minutes", "1"); ui.onNodeWithText("Copies move 3 hours and 1 minute later.").assertExists(); assertEquals(181, by); save("shift")
+        type("Hours", ""); type("Minutes", "0"); assertEquals(0, by)
+    }
+    @Test fun movedTime() { store.update { it.copy(settings = it.settings.copy(shift = -1501)) }; app(Screen.Rules); ui.onNodeWithText("1 day, 1 hour and 1 minute earlier").performScrollTo().assertExists(); save("rules-shift") }
     @Test fun settings() { app(Screen.Settings); save("settings"); ui.onNodeWithText("30 days").performScrollTo().performClick(); assertEquals(30, store.now.settings.keepDays) }
     @Test fun setup1() { shot("setup1") { Setup(store, store.now, 1) } }
     @Test fun setup2() { shot("setup2") { Setup(store, store.now, 2) } }

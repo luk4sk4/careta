@@ -82,14 +82,14 @@ class Processor(context: Context) {
     /**
      * [identity] null means remove everything. With [onlyCameraPhotos], pictures that never had camera data
      * (screenshots, downloads) are cleaned instead of disguised, because camera data on a screenshot looks fake.
-     * [covers] are painted over before anything else, so what was there never reaches the copy or its thumbnail.
+     * [by] is how many minutes to move the time, earlier when negative. [covers] are painted over before anything else, so what was there never reaches the copy or its thumbnail.
      */
-    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now(), covers: Covers = Covers.NONE): PhotoOutput = try {
+    fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now(), covers: Covers = Covers.NONE, by: Int = Faker.USUAL): PhotoOutput = try {
         val photo = open(uri)
         val fallback = LocalDateTime.ofInstant(originals.added(uri) ?: now, ZoneId.systemDefault())
         val source = FactsReader.source(photo.exif, photo.orientation, photo.size.outWidth, photo.size.outHeight, key, fallback)
         if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(photo, key, seed, covers)
-        else disguise(photo, Faker.plan(source, identity, dates, seed, now), identity, covers)
+        else disguise(photo, Faker.plan(source, identity, dates, seed, now, by), identity, covers)
     } catch (e: NotSafe) {
         throw e
     } catch (e: OutOfMemoryError) {

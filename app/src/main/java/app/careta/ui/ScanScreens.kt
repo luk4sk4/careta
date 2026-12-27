@@ -144,7 +144,7 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
         problem = null
         working = scope.launch {
             problem = try {
-                val m = heavy { step -> d.make(who?.let { Documents.author(it, r, state.settings.dates, state.seed) }, keep == true, name, step) }
+                val m = heavy { step -> d.make(who?.let { Documents.author(it, r, state.settings.dates, by = state.settings.shift) }, keep == true, name, step) }
                 then(m)
             } catch (e: IOException) { ensureActive(); if (e is NotSafe) tr("No copy was made. {0}", e.message) else tr("The copy couldn’t be saved. {0}", e.message ?: "").trim() }
             working = null

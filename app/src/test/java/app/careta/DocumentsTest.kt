@@ -49,12 +49,12 @@ class DocumentsTest {
         repeat(400) { i ->
             val who = Generator.year(i.toLong())[i % 12]; val made = LocalDateTime.of(2026, 1, 1, 0, 0).plusSeconds(random.nextInt(30_000_000).toLong()); val changed = made.plusSeconds((random.nextInt(200_000) - 20_000).toLong())
             for (mode in DateMode.entries) {
-                val a = Documents.author(who, report(made, changed), mode, i.toLong(), now)
+                val a = Documents.author(who, report(made, changed), mode, now)
                 assertEquals(who.name, a.name); assertEquals(who.city.french, a.french)
                 if (mode == DateMode.REMOVE) { assertNull(a.created); assertNull(a.modified); continue }
                 assertFalse(a.modified!!.isBefore(a.created)); assertFalse(a.modified!!.isAfter(now)); assertEquals(who.city.zone, a.created!!.zone.id)
                 if (mode == DateMode.KEEP && changed.isAfter(made) && changed.isBefore(now.toLocalDateTime())) assertEquals(changed.withNano(0), a.modified!!.toLocalDateTime())
-                if (mode == DateMode.SHIFT) assertEquals(made.toLocalDate(), a.created!!.toLocalDate())
+                if (mode == DateMode.SHIFT) assertEquals(made.plusMinutes(Faker.USUAL.toLong()).toLocalDate(), a.created!!.toLocalDate())
             }
         }
     }

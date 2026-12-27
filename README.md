@@ -21,6 +21,10 @@ or newer. Android asks you to allow apps from outside its store. Careta doesn't 
 4. The copy is read back and checked. If anything is off, it is thrown away and the photo is listed as a problem.
 5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app.
 
+The time moves 3 days, 1 hour and 27 minutes earlier, or by as much as you choose, always the same for every
+copy. A copy never comes from the future: if your choice would put it there, it moves by the usual amount instead. Everyone who
+reads this knows that amount, so pick your own if someone might work out the real time from a copy.
+
 Copies are always JPEG files. Three kinds of photo need more care:
 
 - **HEIC and AVIF.** `core/Hidden.kt` reads the turn, the metadata and the notes from the file's own container, because Android's

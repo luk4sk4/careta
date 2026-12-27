@@ -109,10 +109,10 @@ object Documents {
     fun day(report: Report, now: LocalDateTime = LocalDateTime.now()): LocalDateTime = (report.created ?: report.modified)?.takeIf { it.isBefore(now) && it.year > 1990 } ?: now
 
     /** Who the copy says made it, with dates moved the way the person chose. It never changed before it was made, nor in the future. */
-    fun author(who: Identity, report: Report, dates: DateMode, seed: Long, now: ZonedDateTime = ZonedDateTime.now()): Author {
+    fun author(who: Identity, report: Report, dates: DateMode, now: ZonedDateTime = ZonedDateTime.now(), by: Int = Faker.USUAL): Author {
         val zone = ZoneId.of(who.city.zone); val here = now.withZoneSameInstant(zone)
         if (dates == DateMode.REMOVE) return Author(who.name, who.city.french, null, null)
-        fun fake(t: LocalDateTime) = (if (dates == DateMode.SHIFT) Faker.shift(t, seed) else t).withNano(0).atZone(zone).let { if (it.isAfter(here)) here.withNano(0) else it }
+        fun fake(t: LocalDateTime) = Faker.moved(t, dates, by, here.toLocalDateTime()).withNano(0).atZone(zone).let { if (it.isAfter(here)) here.withNano(0) else it }
         val created = fake(day(report, here.toLocalDateTime()))
         val modified = report.modified?.let(::fake)?.takeIf { it.isAfter(created) } ?: created
         return Author(who.name, who.city.french, created, modified)

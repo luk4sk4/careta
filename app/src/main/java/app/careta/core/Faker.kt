@@ -47,20 +47,16 @@ data class Fake(
 class FakeFilm(val name: String, val made: Instant?, val label: Label)
 
 object Faker {
-    private const val MAX_SHIFT = 40 * 60
-    private const val DAY = 86_400L
+    /** How far copies move in time unless the person chooses something else, in minutes: 3 days, 1 hour and 27 minutes earlier. */
+    const val USUAL = -(3 * 1440 + 60 + 27)
 
     /**
-     * Moves the time earlier by 5 to 40 minutes. Every photo of a day moves together and none crosses midnight,
-     * so the order stays right. Always earlier, because a photo from the future gives the game away.
+     * When a copy says it was made. [by] is how many minutes to move it, earlier when negative. Everything moves by the same amount,
+     * so the order stays right. A photo from the future gives the game away, so one that would end up there moves by the [USUAL]
+     * amount instead: stopping at [latest] would tell the real time of every new photo.
      */
-    fun shift(real: LocalDateTime, seed: Long): LocalDateTime {
-        val day = real.toLocalDate()
-        val by = 5 * 60 + Math.floorMod(mix(seed, day.toEpochDay(), 7), MAX_SHIFT - 5 * 60)
-        val second = real.toLocalTime().toSecondOfDay().toLong()
-        val room = min(1.0, second / 7200.0)
-        return day.atStartOfDay().plusSeconds((second - (by * room).roundToLong()).coerceIn(0, DAY - 1))
-    }
+    fun moved(real: LocalDateTime, dates: DateMode, by: Int, latest: LocalDateTime): LocalDateTime =
+        if (dates != DateMode.SHIFT) real else real.plusMinutes(by.toLong()).takeIf { !it.isAfter(latest) } ?: real.plusMinutes(USUAL.toLong())
 
     /** The size this phone would have saved: exact for a full camera frame, never larger than the original. */
     fun size(width: Int, height: Int, phone: Phone): Pair<Int, Int> {
@@ -81,12 +77,12 @@ object Faker {
     private data class Story(val wall: LocalDateTime, val moment: ZonedDateTime, val lat: Double, val lon: Double, val random: Random)
 
     /** When and where the fake happens. Photos and videos share this, so a day tells one story. */
-    private fun story(key: Long, taken: LocalDateTime, realLat: Double?, realLon: Double?, id: Identity, dates: DateMode, seed: Long, now: Instant): Story {
+    private fun story(key: Long, taken: LocalDateTime, realLat: Double?, realLon: Double?, id: Identity, dates: DateMode, by: Int, seed: Long, now: Instant): Story {
         val random = Random(mix(seed, key, id.slot.toLong()))
         val zone = ZoneId.of(id.city.zone)
 
-        var wall = if (dates == DateMode.SHIFT) shift(taken, seed) else taken
         val latest = LocalDateTime.ofInstant(now, zone)
+        var wall = moved(taken, dates, by, latest)
         if (wall.isAfter(latest)) wall = latest
         wall = wall.withNano(random.nextInt(1000) * 1_000_000)
 
@@ -102,11 +98,11 @@ object Faker {
      * The fake for a video. [home] is the time zone the person was in, because videos store the time in UTC; [fallback] is
      * used when the file doesn't say when it was made. The picture keeps its size: all these phones record the same ones.
      */
-    fun film(clip: Clip, key: Long, home: ZoneId, fallback: LocalDateTime, id: Identity, dates: DateMode, seed: Long, now: Instant): FakeFilm {
+    fun film(clip: Clip, key: Long, home: ZoneId, fallback: LocalDateTime, id: Identity, dates: DateMode, seed: Long, now: Instant, by: Int = USUAL): FakeFilm {
         // Phones name a video when it starts and date it when it ends, a moment after the last frame.
         val length = Duration.ofMillis((clip.seconds * 1000).roundToLong()).plusSeconds(2)
         val ended = clip.made?.let { LocalDateTime.ofInstant(it, home) } ?: fallback
-        val (wall, moment, lat, lon, random) = story(key, ended.minus(length), clip.lat, clip.lon, id, dates, seed, now.minus(length))
+        val (wall, moment, lat, lon, random) = story(key, ended.minus(length), clip.lat, clip.lon, id, dates, by, seed, now.minus(length))
         val (phone, dated) = tellable(id, wall, dates, null)
         val made = if (dated) moment.toInstant().plus(length) else null
         val offset = if (dated) moment.offset.id.let { if (it == "Z") "+0000" else it.replace(":", "") } else null
@@ -120,8 +116,8 @@ object Faker {
         return if (day >= Catalog.before.since && real != Catalog.before.model) Catalog.before to true else id.phone to false
     }
 
-    fun plan(source: Source, id: Identity, dates: DateMode, seed: Long, now: Instant): Fake {
-        val (wall, moment, lat, lon, random) = story(source.key, source.taken, source.lat, source.lon, id, dates, seed, now)
+    fun plan(source: Source, id: Identity, dates: DateMode, seed: Long, now: Instant, by: Int = USUAL): Fake {
+        val (wall, moment, lat, lon, random) = story(source.key, source.taken, source.lat, source.lon, id, dates, by, seed, now)
         val (phone, dated) = tellable(id, wall, dates, source.model)
         // No phone saves mirrored photos, and most turn the picture themselves instead of noting it.
         val upright = phone.turns || source.orientation in listOf(2, 4, 5, 7)
