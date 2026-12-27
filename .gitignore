@@ -12,3 +12,4 @@ dist/
 
 # Samples from the internet: tools/fetch_samples.py
 /pruebas/
+__pycache__/

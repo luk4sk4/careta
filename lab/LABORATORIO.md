@@ -1,4 +1,4 @@
-# El laboratorio: diseño
+# El laboratorio
 
 Escrito el 27 de diciembre de 2026, con la versión 1.5. Es la apuesta 1 de [PLAN.md](../PLAN.md).
 
@@ -9,6 +9,29 @@ Escrito el 27 de diciembre de 2026, con la versión 1.5. Es la apuesta 1 de [PLA
 La respuesta es un número de 0 a 100 por versión. **100: acierta lo mismo que tirando una moneda. 0: acierta siempre.** Con él se ve
 si un cambio protege más o menos que antes, sin fiarse de la impresión de nadie.
 
+## Resultado de la 1.5
+
+**9 de 100, con 3 de margen.** Un experto que compare los números de una copia con los de fotos reales del mismo móvil casi siempre acierta. La compara
+con 883 fotos reales descritas y 90 archivos, de 15 móviles; 1069 fotos de 194 personas sirven para hacer las copias.
+
+| Control | Resultado |
+|---|---|
+| Fotos reales que se hacen pasar por copias (tendría que dar 100) | 99 en formato, 88 en valores |
+| Siete fallos de formato puestos a propósito (tendría que dar 0) | De 9 a 27 |
+| Cuatro fallos en los valores puestos a propósito | De 0 a 12 |
+
+Lo que más delata, comprobado foto a foto:
+
+1. **El brillo.** Cada Samsung lo anota con su propia desviación: el A34 pone unos 2 puntos de más y el A35 uno de menos. Careta usa la misma en todos.
+2. **El ISO.** Sale de la foto original. Los Pixel ponen cualquier número y los Samsung solo unos cuantos, así que uno en el sitio del otro canta.
+3. **Las milésimas de segundo.** Los Samsung no las anotaban antes de Android 13, y las copias con fecha de entonces las llevan.
+4. **La exposición.** Desde One UI 7 (primavera de 2025), los Samsung la escriben en nanosegundos: `2296731/1000000000` en vez de `1/435`.
+5. **El enfoque.** Las copias de Pixel nunca dicen que algo estuviera a menos de 90 cm, y muchas fotos reales sí. El Pixel 6a nunca pone "infinito".
+6. **La miniatura.** El S21 la escribe con otro orden de bloques.
+
+Los formatos de los Pixel salen bien (de 50 a 100). El A34, el A35 y el S22 aún no tienen archivos de tres personas de la misma época, y el OnePlus 11 solo tiene
+fotos de dos personas: ahí falta esa parte de la nota.
+
 ## Qué había y qué faltaba
 
 `tools/delator.py` compara una copia con fotos reales del mismo móvil y lista las diferencias. Tres pruebas de hoy marcan el diseño:
@@ -16,8 +39,8 @@ si un cambio protege más o menos que antes, sin fiarse de la impresión de nadi
 1. **Las fotos reales también "fallan".** De 54 fotos reales comparadas con otras de su mismo móvil, 44 tienen alguna diferencia: tablas
    de compresión que cambian de una foto a otra, o campos que solo a veces están. Contar diferencias sin más castigaría a las copias
    por parecerse a las reales. Hay que juzgar a las reales igual y comparar.
-2. **Hay miles de fotos descritas, no unas 60.** Commons da los metadatos sin bajar la foto. En 93 archivos que tenemos de las dos formas,
-   los campos de disparo coinciden casi siempre. Con miles se puede entrenar un clasificador; con 60, no.
+2. **Hay miles de fotos descritas, no unas 60.** Commons da los metadatos sin bajar la foto. De las 174 que tenemos de las dos formas,
+   173 dan los mismos números y a la otra le falta una fecha en la descripción. Con miles se puede entrenar un clasificador; con 60, no.
 3. **Casi todos los móviles añaden bloques privados del fabricante** que Careta no inventa a propósito (ver "Lo que Careta no hará" en el
    plan). Quien los busque distingue la copia siempre. Eso no se arregla con código, así que va aparte y a la vista.
 
@@ -28,8 +51,8 @@ fórmula de [SDMetrics](https://docs.sdv.dev/sdmetrics/data-metrics/metrics-in-b
 
 | Ataque | Mira | Con qué | Cómo |
 |---|---|---|---|
-| **Formato** | Orden de los bloques, tablas, códigos Huffman, tipos y unidades de cada campo, miniatura | Archivos reales | `delator`. Se aparta una foto real y se juzgan ella y las copias contra **las mismas** fotos restantes. Gana quien tenga menos diferencias |
-| **Valores** | Qué números escribe: ISO, exposición, brillo, milisegundos, enfoque… y si encajan entre sí | Descripciones de Commons | Un bosque aleatorio por móvil, que siempre se examina con fotógrafos que no ha visto |
+| **Formato** | Orden de los bloques, tablas, códigos Huffman, tipos y unidades de cada campo, miniatura | Archivos reales | `delator`. Se aparta una foto real y se juzgan ella y las copias contra **las mismas** fotos restantes. El experto conoce Careta, porque su código es público: ha hecho copias y sabe qué diferencias tienen ellas y no las reales |
+| **Valores** | Qué números escribe: ISO, exposición, brillo, milisegundos, enfoque… y si encajan entre sí | Descripciones de Commons | Un bosque aleatorio por móvil, que siempre se examina con fotógrafos que no ha visto. Solo se comparan fotos del mismo examen |
 | **Bloques privados** | Si faltan los bloques que ese móvil siempre pone | Archivos reales | Se cuenta. **No entra en la nota**: es un límite conocido |
 
 La nota de un móvil es la **peor** de formato y valores, porque un experto elige el ataque que mejor funciona. La nota de la versión es la media de
@@ -43,10 +66,14 @@ Un laboratorio que siempre da buena nota no sirve. Estas reglas están para eso:
   a partir de ellas, están siempre en el mismo lado: o entrenan o examinan. Y nadie aporta más de 15 fotos por móvil.
 - **Copias de fotos verdaderas.** Las copias salen de la exposición, ISO, giro, tamaño y fecha de fotos reales de *otros* móviles, como pasa en la
   vida real: tu móvil es uno y el de la identidad es otro.
+- **La misma época.** Los móviles cambian su forma de escribir. Un Samsung, por ejemplo, no anotaba las milésimas hasta Android 13. Las copias de cada
+  móvil llevan fechas de los mismos meses que sus fotos reales; si no, se castigaría a la copia por ser más nueva.
 - **Control limpio.** Se repite el ataque con fotos reales en los dos lados, separadas por fotógrafo. Tiene que salir cerca de 100. Lo que
-  falte es ruido de la medida, y se enseña al lado de la nota.
-- **Control sucio.** Se estropean copias a propósito (una compresión de aplicación, un ISO imposible, un brillo que no cuadra…). Cada
-  fallo tiene que hundir la nota. Si uno no lo hace, el laboratorio está ciego ahí.
+  falte es ruido de la medida: ni una app perfecta sacaría más.
+- **Control sucio.** Se estropean fotos reales a propósito (una compresión de aplicación, un ISO imposible, un brillo que no cuadra…) y se
+  hacen pasar por copias. Cada fallo tiene que hundir la nota. Si uno no lo hace, el laboratorio está ciego ahí. Se hace con fotos reales y
+  no con copias para que el control valga igual cuando las copias sean malas y cuando sean buenas.
+- **Los ajustes se eligen con los controles.** Nunca mirando la nota de Careta: sería elegir el ataque que mejor la deja.
 - **Mismas gafas.** Solo se usan campos que se leen igual en el archivo y en la descripción de Commons. Si no, el clasificador distinguiría
   la forma de leer, no la foto.
 - **El código de la app.** Las copias las monta el mismo código que en el móvil, no una imitación. Para eso, el montaje pasa de `media/` a `core/`.
@@ -55,19 +82,19 @@ Un laboratorio que siempre da buena nota no sirve. Estas reglas están para eso:
 ## Piezas
 
 ```
-pruebas/fotos ──> tools/lab.py collect ──> lab/real.json, lab/sources.tsv     (a mano, cuando haya fotos nuevas)
+pruebas/fotos ──> tools/lab.py collect ──> lab/real.json, sources.tsv, months.tsv     (a mano, cuando haya fotos nuevas)
                                                      │
 core/ ──> gradlew -p core-tests copies ──> core-tests/build/copies/*.jpg      (en cada cambio)
                                                      │
                                        tools/lab.py score ──> tabla y lab/score.json
 ```
 
-- **`collect`** resume las fotos reales en dos archivos pequeños que sí van en el repositorio, porque GitHub no tiene `pruebas/`. Solo lo que se
-  mide: ni imágenes, ni nombres, ni lugares, ni la hora exacta. Los fotógrafos son un número.
+- **`collect`** resume las fotos reales en tres archivos pequeños que sí van en el repositorio, porque GitHub no tiene `pruebas/`. Solo lo que se
+  mide: ni imágenes, ni nombres, ni lugares, ni días ni horas: de cada foto real se guarda como mucho el mes. Los fotógrafos son un número.
 - **`copies`** hace copias con `core/`: unas enteras, para el formato, y muchas con una imagen mínima, para los valores.
 - **`score`** ataca, imprime la tabla y las pistas que más ayudan, y compara con la nota guardada.
 
-En GitHub se ejecuta con cada subida. **Falla si la nota baja más que el margen** respecto a `lab/score.json`. Cuando sube, se guarda la nueva en el mismo
+En GitHub se ejecuta con cada subida. **Falla si la nota baja más de 3 puntos, o la de un móvil más de 15,** respecto a `lab/score.json`. Cuando sube, se guarda la nueva en el mismo
 cambio, así que el historial de ese archivo es el de la protección.
 
 Dependencias: `scikit-learn` para el bosque y la separación por fotógrafo. Está muy probada, y escribirla a mano añadiría errores justo donde no se
@@ -88,8 +115,8 @@ pueden ver. Solo la usa el laboratorio; la app no cambia.
 2. GitHub la calcula con cada cambio y se queja si baja.
 3. La lista de pistas dice qué arreglar primero.
 
-El objetivo del plan (que un clasificador acierte poco más que una moneda) queda así: **90 puntos o más** en la nota, con los bloques privados
-contados aparte.
+El objetivo del plan (que un clasificador acierte poco más que una moneda) queda así: **80 puntos o más** en la nota, que es acertar 6 de cada 10 veces,
+con los bloques privados contados aparte. No es más porque las propias fotos reales se quedan en 88 en el ataque a los valores.
 
 ## Referencias
 

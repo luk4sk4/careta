@@ -146,6 +146,18 @@ difference in the format. It only compares photos of the same period. `tools/fet
 Commons into `pruebas/`, which isn't in git. `tools/check_cities.py` checks the neighbourhoods of the catalogue against
 OpenStreetMap: no rivers, no sea, no wrong heights.
 
+`tools/lab.py` turns that into a score. It plays an expert who has read this code, made copies with it and compared them with real photos: 100
+means they do no better than tossing a coin, 0 that they are always right. It runs with every push and fails if copies pass worse than before.
+What it measures, what it leaves out and how it checks itself is in [lab/LABORATORIO.md](lab/LABORATORIO.md) (in Spanish).
+
+    pip install -r lab/requirements.txt
+    ./gradlew -p core-tests copies
+    python tools/lab.py score
+    python tools/test_lab.py
+
+`python tools/lab.py collect` sums up the photos of `tools/fetch_samples.py` again in `lab/real.json` and `lab/sources.tsv`. Those two hold numbers about how
+photos are written, without pictures, names, places or exact times.
+
 Opening HEIC, wide colours and HDR only work on a real Android, so those tests need a phone or an emulator:
 
     ./gradlew :app:connectedDebugAndroidTest

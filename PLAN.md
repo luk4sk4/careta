@@ -2,7 +2,11 @@
 
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
-**Hecho, para la próxima versión:** medir cuántas caras se escapan, y que se escapen menos. En 538 fotos públicas difíciles, casi
+**Hecho, para la próxima versión:** [el laboratorio](lab/LABORATORIO.md) que ataca a Careta y le pone nota con cada cambio. **La 1.5 saca 9 de 100**, así que
+hoy un experto distingue casi siempre una copia de una foto real del mismo móvil. Lo siguiente es arreglar lo que más delata: el brillo y el ISO de cada
+móvil, las milésimas de segundo en fotos de antes de Android 13 y la exposición en nanosegundos desde One UI 7.
+
+También para la próxima: medir cuántas caras se escapan, y que se escapen menos. En 538 fotos públicas difíciles, casi
 todas de grupos y multitudes, con 5.779 caras marcadas a mano:
 
 | Alto de la cara | Se escapaban en la 1.5 | Se escapan ahora |
@@ -82,7 +86,8 @@ del código y da una puntuación, así que se ve si cada versión protege más o
 - Empieza por arreglar los puntos 3 y 4 de arriba: compresión propia de cada móvil y una lista de móviles y ciudades mucho
   más larga, elegida según lo comunes que son.
 - **Hecho cuando** un clasificador entrenado para distinguir copias de Careta y fotos reales del mismo modelo acierta poco
-  más que tirando una moneda.
+  más que tirando una moneda: 80 puntos o más en [el laboratorio](lab/LABORATORIO.md), que es acertar 6 de cada 10 veces. Los bloques privados de cada fabricante van
+  aparte, porque Careta no los inventa y quien los busque la distingue siempre.
 
 ### 2. Lo que se ve y lo que se oye
 
