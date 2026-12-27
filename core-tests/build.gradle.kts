@@ -12,7 +12,7 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 sourceSets {
     main { kotlin.srcDir("../app/src/main/java/app/careta/core") }
     test {
-        kotlin.srcDir("../app/src/test/java"); kotlin.include("**/CoreTest.kt", "**/VideoTest.kt", "**/WordsTest.kt", "**/JpegTest.kt", "**/VisionTest.kt", "**/HiddenTest.kt", "**/MovingTest.kt") // the last two need a decoder only desktop Java has, so they live here
+        kotlin.srcDir("../app/src/test/java"); kotlin.include("**/CoreTest.kt", "**/VideoTest.kt", "**/WordsTest.kt", "**/JpegTest.kt", "**/VisionTest.kt", "**/HiddenTest.kt", "**/MovingTest.kt", "**/FacesMissed.kt") // JpegTest, VisionTest and FacesMissed need a decoder only desktop Java has, so they live here
         resources.srcDir("../app/src/test/resources"); resources.include("videos/**", "heic/**", "moving/**", "crew.jpg", "signs.png")
     }
 }
@@ -23,3 +23,9 @@ dependencies {
 }
 
 tasks.test { maxParallelForks = 2; systemProperty("user.language", "en"); systemProperty("user.country", "US"); testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
+
+tasks.register<JavaExec>("faces") {
+    description = "Counts the faces Careta misses in marked photos: tools/fetch_faces.py gets them. -Pevery=1 looks at all of them."
+    classpath = sourceSets.test.get().runtimeClasspath; mainClass.set("app.careta.FacesMissedKt"); maxHeapSize = "3g"
+    args((findProperty("every") ?: "6").toString())
+}

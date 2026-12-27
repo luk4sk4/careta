@@ -2,6 +2,20 @@
 
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
+**Hecho, para la próxima versión:** medir cuántas caras se escapan, y que se escapen menos. En 538 fotos públicas difíciles, casi
+todas de grupos y multitudes, con 5.779 caras marcadas a mano:
+
+| Alto de la cara | Se escapaban en la 1.5 | Se escapan ahora |
+|---|---|---|
+| 80 puntos o más | 8 % (3 % si está nítida y sin nada delante) | 5 % (1 %) |
+| De 40 a 80 | 12 % (5 %) | 9 % (3 %) |
+| De 24 a 40 | 19 % | 12 % |
+| De 16 a 24 | 32 % | 19 % |
+| De 10 a 16 | 55 % | 28 % |
+
+A cambio, donde nadie marcó una cara Careta propone algo más de una marca por foto; antes, una de cada tres fotos. En una muestra de 70 de las
+dudosas, unas 30 eran cabezas de verdad, de espaldas o borrosas. Lo que más falta: caras de perfil, tapadas a medias y muy pequeñas.
+
 **Hecho en la 1.5:** guardar la copia sin compartirla, un editor para tapar cualquier parte de una foto (cuadro, óvalo, pincel,
 careta y difuminado, con deshacer y rehacer), carpetas vigiladas a medida, mover la hora lo que quieras, y GIF, WebP y PNG
 animados que siguen moviéndose.
@@ -12,7 +26,7 @@ fallos que salieron al grabarlo: una foto podía quedarse sin copia si la cámar
 
 **Hecho en la 1.4:** fotos HEIC, con movimiento y HDR; de 10 a 15 móviles y de 16 a 44 ciudades, comprobadas en el mapa; y
 cada copia escrita como lo hacía ese móvil el día de la foto, no solo como lo hace un modelo. **Falta de esas etapas:** una semana de uso en
-tu móvil y medir cuántas caras se escapan.
+tu móvil.
 
 **Hecho en la 1.3:** tapar caras y textos en las fotos, primera versión de `delator`, archivo y compresión propios de cada
 móvil (comparados con fotos reales de los 10, o de su versión para otra región), app en español y tests del motor en GitHub. El análisis de abajo describe la 1.2.

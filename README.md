@@ -62,8 +62,15 @@ soft surface with them. A face comes down to about five by six colours. It still
 the app recommends a box for names and numbers.
 
 Two small open models do the looking, on the phone (`core/Finder.kt`). `core/Net.kt` runs them, about 200 lines instead of a
-library of several megabytes. The photo is searched whole and then in four overlapping parts, for small faces
-(`media/Covers.kt`). It can miss some, and it doesn't recognise places, so the app asks you to look too.
+library of several megabytes. The photo is searched whole and then in four overlapping parts, enlarged, for small faces
+(`Search`). It can miss some, and it doesn't recognise places, so the app asks you to look too.
+
+How many does it miss? In 538 hard photos, mostly crowds, with 5,779 faces marked by hand, it left out 5% of those at least 80 pixels
+high (1% of the sharp ones with nothing in front), 9% of those from 40 to 80, 12% from 24 to 40 and 19% from 16 to 24. It also proposes
+about one mark per photo where nobody had marked a face. Some of those are heads seen from behind; the rest are mistakes you can ignore. To measure it again:
+
+    python tools/fetch_faces.py
+    ./gradlew -p core-tests faces
 
 ## Documents
 
