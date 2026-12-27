@@ -41,7 +41,7 @@ THIRDS = {25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 8
 CLUES = {
     "exposure": ["exposure", "exposure over", "exposure under", "exposure round"], "ISO": ["iso", "iso third", "iso tens"], "light": ["exposure", "iso", "brightness"],
     "sums that don't add up": ["brightness off", "shutter off", "bias"], "aperture": ["fnumber", "aperture"], "fraction of a second": ["subsec", "subsec digits", "subsec same"], "focus": ["distance", "SubjectDistanceRange"], "zoom": ["zoom", "zoom under"],
-    "codes": [c for c in CODES if c not in ("SubjectDistanceRange", "Orientation")], "rotation": ["Orientation"], "dates": ["dates same"],
+    "codes": [c for c in CODES if c not in ("SubjectDistanceRange", "Orientation")], "rotation": ["Orientation", "tall"], "dates": ["dates same"],
 }
 FEATURES = sorted({f for group in CLUES.values() for f in group})
 
@@ -61,6 +61,8 @@ def features(e):
     f["shutter off"] = min((abs(speed - v) for v in (t, -log(t)) if v == v), default=math.nan) if speed == speed else math.nan
     parts = [str(e.get(k) or "").strip() for k in ("SubSecTime", "SubSecTimeOriginal", "SubSecTimeDigitized")]
     f |= {"subsec": number(parts[1][:3]), "subsec digits": len(parts[1]), "subsec same": float(len(set(parts)) == 1), "dates same": float(e.get("DateTime") == e.get("DateTimeOriginal"))}
+    # Some phones turn a portrait photo themselves and some only note it.
+    f["tall"] = float(number(e.get("ImageLength")) > number(e.get("ImageWidth"))) if number(e.get("ImageWidth")) > 0 else math.nan
     f |= {"distance": log(number(e.get("SubjectDistance"))), "zoom": number(e.get("DigitalZoomRatio")), "zoom under": (pair(e.get("DigitalZoomRatio")) or (0, math.nan))[1]}
     return [None if f[k] != f[k] else round(float(f[k]), 4) for k in FEATURES]
 
@@ -82,6 +84,10 @@ def untouched(e, make):
 def same_phone(model, written, phone):
     """The S22 is SM-S901B in Europe and SM-S901U in America."""
     model = str(model).strip(); return model in (written, phone["model"]) or phone["model"].startswith("SM-") and model[:7] == phone["model"][:7] or phone["model"] == "CPH2449" and model in ("CPH2447", "CPH2451")
+
+# Samsung sells these with one chip in Europe and another in America or China, and each has its own lowest ISO. Copies sign as the European one.
+CHIPS = ("G991", "S901", "S921")
+def same_chip(software): return software[:4] not in CHIPS or software[4:5] == "B"
 
 def day(e):
     try: return datetime.datetime.strptime(str(e.get("DateTimeOriginal")), "%Y:%m:%d %H:%M:%S")
@@ -109,7 +115,7 @@ def collect():
         count, given = collections.Counter(), collections.Counter(); values[written] = []; files[written] = []; months[written] = []
         for p in rows:
             e = p["exif"]; size = sorted((p["width"], p["height"]), reverse=True); at = day(e)
-            if not at or not untouched(e, phone["make"]) or not same_phone(e["Model"], written, phone): continue
+            if not at or not untouched(e, phone["make"]) or not same_phone(e["Model"], written, phone) or not same_chip(str(e.get("Software"))): continue
             if size in phone["sizes"] and abs(number(e.get("FocalLength")) - phone["focal"]) < 0.02 and count[p["user"]] < PER_PERSON:
                 count[p["user"]] += 1; values[written].append([who(p["user"]), *features(e)]); months[written].append(f"{at:%Y-%m}")
             # Any photo of the shape of a whole one may be what somebody shares.
@@ -117,7 +123,8 @@ def collect():
             if min(abs(size[0] / size[1] - r) for r in (4 / 3, 16 / 9)) < 0.02 and size[0] >= 3800 and t > 0 and iso > 0 and given[p["user"]] < PER_PERSON:
                 given[p["user"]] += 1; moved = at + datetime.timedelta(minutes=chance.randint(-40, 40))
                 hdr = phone["key"] in ("s24", "p9", "p9a", "p8") and at >= datetime.datetime(2023, 10, 25)
-                sources.append([who(p["user"]), p["width"], p["height"], e.get("Orientation") if e.get("Orientation") in range(1, 9) else 1, f"{moved:%H:%M}", f"{t:.9f}", int(iso), e["Model"].strip(), int(hdr)])
+                turn = e.get("Orientation") if e.get("Orientation") in range(1, 9) else 1; w, h = (p["height"], p["width"]) if turn >= 5 else (p["width"], p["height"])  # Commons gives the size of the turned picture
+                sources.append([who(p["user"]), w, h, turn, f"{moved:%H:%M}", f"{t:.9f}", int(iso), e["Model"].strip(), int(hdr)])
         titles = {p["title"]: p for p in rows}
         for row in csv.DictReader(open(os.path.join(folder, "fuentes.tsv"), encoding="utf8"), delimiter="\t", quoting=csv.QUOTE_NONE):
             path = os.path.join(folder, row["file"])
@@ -126,7 +133,7 @@ def collect():
             if not d.get("tags"): continue
             if row["title"] in titles and pair(titles[row["title"]]["exif"].get("ExposureTime")):  # the same photo read both ways has to give the same numbers
                 checked += 1; a, b = features(fields(d)), features(titles[row["title"]]["exif"]); off = [n for n, x, y in zip(FEATURES, a, b) if x != y]; bad.update(off); wrong += bool(off)
-            if delator.straight(d) and untouched(fields(d), phone["make"]) and same_phone(delator.value(d, "0", "Model"), written, phone) and sorted(d["size"], reverse=True) in phone["sizes"]: files[written].append({"who": who(row["author"]), **anonymous(d)})
+            if delator.straight(d) and untouched(fields(d), phone["make"]) and same_phone(delator.value(d, "0", "Model"), written, phone) and same_chip(str(delator.value(d, "0", "Software"))) and sorted(d["size"], reverse=True) in phone["sizes"]: files[written].append({"who": who(row["author"]), **anonymous(d)})
         print(f"{written:14} {len(values[written]):4} described by {len({v[0] for v in values[written]}):3} people, {len(files[written]):3} files by {len({f['who'] for f in files[written]})}")
     print(f"read both ways: {checked} photos, {wrong} with some difference: {dict(bad)}")
     random.Random(1).shuffle(sources)
@@ -177,12 +184,15 @@ def kind(x):
     if m: return m.group(1) + {"has type": " is of another type", "counts in": " counts in another unit", "is ": " has another value"}.get(m.group(2), " " + m.group(2))
     return re.match(r"small picture: \w+|block order|blocks|Huffman codes|tables|restart marks|sampling|size|\[\w+\] real photos|.*", x).group()
 
-# All sizes are the phone's, and whether photos say where they were taken is up to each person.
-IDLE = {"size", "[gps] real photos", "[0] GPS isn't in real ones", "[0] GPS is missing"}
+# All sizes are the phone's, and whether photos say where they were taken is up to each person. Not every place has a known height.
+IDLE = {"size", "[gps] real photos", "[0] GPS isn't in real ones", "[0] GPS is missing"} | {f"[gps] {n} {what}" for n in (5, 6) for what in ("isn't in real ones", "is missing")}
+def placed(d):
+    """Without the block of the place if it doesn't say one: some phones leave it there, empty."""
+    return d if any(t[0] == "2" for t in d["tags"].get("gps", [])) else {**d, "tags": {k: v for k, v in d["tags"].items() if k != "gps"}}
 def layout(real, copies):
     """Format: sets a real photo apart and lists how it and the copies differ from the rest, which are the same for both and by other people. Gives who took each real one and its
     differences, and for each copy who, its differences and whether it lacks a private block."""
-    out = []; loose = LOOSE | {t[0] for d in real + copies for tags in d["tags"].values() for t in tags if t[0] not in KNOWN}; known = {r["who"] for r in real}
+    out = []; loose = LOOSE | {t[0] for d in real + copies for tags in d["tags"].values() for t in tags if t[0] not in KNOWN}; known = {r["who"] for r in real}; real, copies = [placed(d) for d in real], [placed(d) for d in copies]
     for r in real:
         mine = [c for c in copies if c["era"] == r["era"] and c["who"] != r["who"]]
         for other in sorted({c["who"] if c["who"] in known else 0 for c in mine}):

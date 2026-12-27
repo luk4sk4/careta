@@ -5,7 +5,7 @@
 
 The real photos are those of tools/fetch_samples.py, in pruebas/fotos. Only the standard library.
 """
-import collections, glob, os, struct, sys
+import collections, glob, math, os, struct, sys
 
 REAL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pruebas", "fotos")
 SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}
@@ -93,7 +93,7 @@ def describe(path):
         d["exif_size"] = len(j["exif"]); at = {x[0]: x[3] for x in t["ifds"].get("1", [])}
         small = j["exif"][at.get(0x201, 0):][:at.get(0x202, 0)]
         if small[:2] == b"\xff\xd8":
-            k = jpeg(small); d["small"] = {"blocks": " ".join(k["segments"]), "sampling": " ".join(k.get("sampling", [])), "restart": k.get("restart", 0), "long side": max(k.get("size", (0,)))}
+            k = jpeg(small); d["small"] = {"blocks": " ".join(k["segments"]), "sampling": " ".join(k.get("sampling", [])), "restart": marks(k), "long side": max(k.get("size", (0,)))}
     if path.endswith((".jpg", ".jpeg")):
         end = b.find(b"\xff\xd9", j["picture"]); d["after"] = len(b) - end - 2; d["bits_per_pixel"] = round(8 * (end - j["picture"]) / max(1, d["size"][0] * d["size"][1]), 2)
     return d
@@ -108,6 +108,10 @@ def straight(d):
     return own or d["quality"] == [None, None]
 
 def value(d, ifd, name): return next((t[3] for t in d.get("tags", {}).get(ifd, []) if t[0] == name), None)
+def marks(k):
+    """Marks that split a picture in four, in the two ways seen, whatever its shape. Others, by how many squares apart they are."""
+    n = k.get("restart", 0); squares = math.prod((v + 15) // 16 for v in k.get("size", (0,)))
+    return "four parts" if n > 9 and n == -(-squares // 4) and squares % 4 == 0 else "four parts and one" if n > 9 and n == squares // 4 + 1 else n
 def unit(v): return v[1] if isinstance(v, list) and len(v) == 2 and not isinstance(v[0], list) else v[-1][1] if isinstance(v, list) and v and isinstance(v[0], list) else None
 # Fields whose unit is part of the value, such as 1/120 of a second.
 CHANGE = {"Exif", "GPS", "Interop", "0x201", "0x202", "Orientation", "Artist", "ISO", "Software", "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension", "OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized"}

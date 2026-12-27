@@ -27,16 +27,16 @@ private fun sources(file: File) = file.readLines().drop(1).mapIndexed { n, line 
     Taken(who, Source(w.toInt(), h.toInt(), turn.toInt(), LocalTime.parse(at).atDate(LocalDate.EPOCH), true, null, null, exposure.toDouble(), iso.toInt(), n.toLong(), model), bright == "1")
 }
 
-/** Something with soft parts and, in the small pictures, grain, so that they weigh what those of photos do. */
-private fun scene(w: Int, h: Int, y: Int, count: Int, grainy: Boolean, into: IntArray) {
+/** Something with soft parts and, in the small pictures, some [grain]. Those of real Samsungs weigh from 25 to 64 KB, so these have to as well: one that doesn't fit is left out. */
+private fun scene(w: Int, h: Int, y: Int, count: Int, grain: Int, into: IntArray) {
     for (r in 0 until count) for (x in 0 until w) {
-        val u = x * 4000 / w; val v = (y + r) * 4000 / w; val s = SINES[u * 7 % 4096] * SINES[v * 5 % 4096]; val grain = if (grainy) (u * 31 + v * 17 xor (u * v)) and 15 else 0
-        into[r * w + x] = 0xFF shl 24 or ((128 + 90 * s).toInt() + grain shl 16) or ((u / 16 + grain) shl 8) or (if (u / 160 + v / 160 and 1 == 0) 50 else 200)
+        val u = x * 4000 / w; val v = (y + r) * 4000 / w; val s = SINES[u * 7 % 4096] * SINES[v * 5 % 4096]; val spot = if (grain > 0) (u * 31 + v * 17 xor (u * v)).mod(grain) else 0
+        into[r * w + x] = 0xFF shl 24 or ((128 + 90 * s).toInt() + spot shl 16) or ((u / 16 + spot) shl 8) or (if (u / 160 + v / 160 and 1 == 0) 50 else 200)
     }
 }
 private val SINES = FloatArray(4096) { sin(it * Math.PI / 2048).toFloat() }
 
-private fun draw(w: Int, h: Int) = { s: JpegStyle -> JpegWriter.write(s, w, h) { y, count, into -> scene(w, h, y, count, w < 1000, into) } }
+private fun draw(w: Int, h: Int, grain: Int = 0) = { s: JpegStyle -> JpegWriter.write(s, w, h) { y, count, into -> scene(w, h, y, count, grain, into) } }
 
 fun main(args: Array<String>) {
     val all = sources(File(args[0], "sources.tsv")); val out = File(args[1]); out.deleteRecursively()
@@ -59,7 +59,7 @@ fun main(args: Array<String>) {
         IntStream.range(0, some.size).parallel().forEach { n ->
             val (t, f) = some[n]; val (w, h) = Camera.small(f.phone, f.width, f.height); val mw = (f.width + 2) / 4; val mh = (f.height + 2) / 4
             val map = if (f.bright && t.bright) BrightMap(mw, mh, ByteArray(mw * mh) { (it % mw * 200 / mw).toByte() }, BrightMap.SAMSUNG_STOPS) else null
-            save("whole", n, t, f.file(map, draw(w, h)) { draw(f.width, f.height)(it!!) })
+            save("whole", n, t, f.file(map, draw(w, h, 3 + n)) { draw(f.width, f.height)(it!!) })
         }
         println("${phone.written}: ${made.size} copies, ${some.size} whole")
     }
