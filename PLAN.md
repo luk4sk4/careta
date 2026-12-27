@@ -2,6 +2,10 @@
 
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
+**Hecho en la 1.5:** guardar la copia sin compartirla, un editor para tapar cualquier parte de una foto (cuadro, óvalo, pincel,
+careta y difuminado, con deshacer y rehacer), carpetas vigiladas a medida, mover la hora lo que quieras, y GIF, WebP y PNG
+animados que siguen moviéndose.
+
 **Hecho en la 1.4.1:** código abierto con licencia AGPL 3.0, [demo en el navegador](https://luk4sk4.github.io/careta/) y vídeo. Dos
 fallos que salieron al grabarlo: una foto podía quedarse sin copia si la cámara la guardaba mientras se acababa otra, e Inicio repetía la
 última foto en vez de enseñar la nueva.
