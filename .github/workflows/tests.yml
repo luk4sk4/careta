@@ -12,3 +12,17 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: sh gradlew -p core-tests test
+  # How well copies pass for real photos. Fails when they do it worse than before: lab/LABORATORIO.md.
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: lab/requirements.txt }
+      - run: pip install -r lab/requirements.txt
+      - run: sh gradlew -p core-tests copies
+      - run: python tools/lab.py score
+      - run: python tools/test_lab.py
