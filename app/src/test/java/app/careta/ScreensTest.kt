@@ -1,10 +1,13 @@
 package app.careta
 
 import android.net.Uri
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.careta.core.Generator
@@ -60,6 +63,20 @@ class ScreensTest {
 
     @Test fun home() { app(Screen.Home); save("home")
         ui.onNodeWithText("Change new photos").performClick(); assertFalse(store.now.settings.auto); save("home-paused") }
+    @Test fun `a new photo in the same place shows itself, not the last one`() {
+        val colours = listOf(android.graphics.Color.RED, android.graphics.Color.GREEN)
+        loadThumb = { _, uri, _ -> android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(colours[uri.lastPathSegment!!.toInt() - 1]) }.asImageBitmap() }
+        var id by mutableStateOf(1)
+        ui.setContent { Photo(Uri.parse("content://media/new/$id"), Modifier.size(40.dp), "It") }
+        /** Which of the two colours is on screen. */
+        fun seen(): List<Int> {
+            ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle()
+            val v = ui.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b))
+            val all = IntArray(v.width * v.height).also { b.getPixels(it, 0, v.width, 0, 0, v.width, v.height) }
+            return colours.filter { it in all }
+        }
+        assertEquals(colours.take(1), seen()); id = 2; assertEquals(colours.drop(1), seen())
+    }
     @Test fun identities() { app(Screen.Identities); save("identities") }
     @Test fun edit() {
         val slot = store.now.today().slot; app(Screen.Edit(slot)); save("edit")

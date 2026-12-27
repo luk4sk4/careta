@@ -298,6 +298,7 @@ fun Photo(uri: Uri?, modifier: Modifier, description: String?, side: Int = 384) 
     val context = LocalContext.current
     val key = "$uri@$side"
     val picture by produceState(thumbs[key], key) {
+        value = thumbs[key] // when this place in a row gets another photo, the last one mustn't stay
         if (uri != null && value == null) value = withContext(Dispatchers.IO) { loadThumb(context, uri, side) }?.also { thumbs.put(key, it) }
     }
     val p = picture
