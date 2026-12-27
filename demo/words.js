@@ -37,6 +37,7 @@ export const WORDS = {
     videoTitle: "El vídeo, en 40 segundos", videoAlt: "Vídeo de presentación de Careta, con música y sin voz",
     factsTitle: "Antes de fiarte",
     facts: [["No tiene permiso de internet", "Android no la deja conectarse a nada. Puedes comprobarlo en la ficha de la app, dentro de los ajustes del móvil."], ["El código está abierto", "Se puede leer, compilar y cambiar con la licencia AGPL 3.0."], ["Tiene límites", "Se le puede escapar una cara y no reconoce lugares, así que mira la foto antes de enviarla. Lo que se ve en ella sigue ahí."]],
+    getTitle: "Instálala", getHow: "Necesitas Android 10 o posterior. Abre el archivo en el móvil y permite instalar apps de fuera de la tienda cuando Android lo pregunte.", get: "Descargar la APK",
     credits: "Los nombres y los datos de esta página son inventados. Fotos de Unsplash con licencia CC0:",
   },
   en: {
@@ -76,6 +77,7 @@ export const WORDS = {
     videoTitle: "The video, in 40 seconds", videoAlt: "Careta’s promo video, with music and no voice",
     factsTitle: "Before you trust it",
     facts: [["It has no internet permission", "Android won’t let it connect to anything. You can check it on the app’s page in your phone’s settings."], ["The code is open", "Anyone can read it, build it and change it under the AGPL 3.0 licence."], ["It has limits", "It can miss a face and it doesn’t recognise places, so look at the photo before you send it. What it shows is still there."]],
+    getTitle: "Install it", getHow: "You need Android 10 or newer. Open the file on your phone and allow apps from outside the store when Android asks.", get: "Download the APK",
     credits: "The names and details on this page are made up. Photos from Unsplash under the CC0 licence:",
   },
 };

@@ -7,6 +7,11 @@ another city, another time. You get a new identity each month. Originals are nev
 
 [![Careta’s promo video](demo/video/poster-en-wide.jpg)](https://luk4sk4.github.io/careta/)
 
+## Install
+
+Download the APK from the [latest release](https://github.com/luk4sk4/careta/releases/latest) and open it on a phone with Android 10
+or newer. Android asks you to allow apps from outside its store. Careta doesn't update itself: new versions appear on that page.
+
 ## Photos
 
 1. Android wakes the app when a new photo appears (`work/Watcher.kt`).

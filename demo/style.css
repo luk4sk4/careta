@@ -86,7 +86,7 @@ video { display: block; width: 100%; max-width: 1100px; aspect-ratio: 16/9; marg
 dl > div { padding: 24px 0; border-top: 2px solid var(--line); } dl > div:first-child { border: 0; padding-top: 6px; }
 dt { font-size: 1.5rem; margin-bottom: 8px; } dd { color: var(--muted); max-width: 34em; }
 footer { background: var(--yellow); padding: 70px var(--side); display: grid; gap: 28px; justify-items: start; }
-footer p { font-size: .95rem; max-width: 62em; } footer p a { display: inline-block; padding: 3px 0; }
+footer p { font-size: .95rem; max-width: 62em; } footer .get { font-size: 1.15rem; max-width: 32em; margin-top: -10px; } footer .main { margin-bottom: 20px; } footer p a { display: inline-block; padding: 3px 0; }
 
 @media (max-width: 860px) {
   .hero, .facts { grid-template-columns: minmax(0, 1fr); }
