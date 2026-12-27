@@ -81,6 +81,17 @@ class PhotoTest {
         }
     }
 
+    @Test fun `Samsungs note what their Android noted then`() {
+        fun made(key: String, stamp: String): ExifInterface {
+            val id = media.add("PXL_${stamp.filter(Char::isDigit)}.jpg", "DCIM/Camera/", nastyPhoto(stamp = stamp))
+            return ExifInterface(ByteArrayInputStream(Processor(app).make(uri(id), id, Generator.year(77)[0].copy(phoneKey = key), DateMode.SHIFT, 77, now = now).bytes))
+        }
+        // Android 12: no parts of a second, and the speed as a logarithm. Later the speed is a fraction without a sign, which this reader leaves out, also in real photos.
+        made("s22", "2022:06:10 12:00:00").let { e -> assertNull(e.getAttribute("SubSecTimeOriginal")); assertTrue(e.getAttribute("ShutterSpeedValue")!!.matches(Regex("\\d{3,4}/100"))) }
+        made("s22", "2023:06:10 12:00:00").let { e -> assertEquals(3, e.getAttribute("SubSecTimeOriginal")!!.length); assertNull(e.getAttribute("ShutterSpeedValue")) }
+        assertEquals(3, made("s24", "2026:12:20 12:00:00").getAttribute("SubSecTimeOriginal")!!.length)
+    }
+
     @Test fun `an old photo is written the way Pixels did then`() {
         val old = String(nastyPhoto(), Charsets.ISO_8859_1).replace("2026:12:24", "2023:05:20").toByteArray(Charsets.ISO_8859_1)
         val id = media.add("PXL_20230520_133207.jpg", "DCIM/Camera/", old)

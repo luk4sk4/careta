@@ -12,7 +12,7 @@ data class JpegStyle(
     val halfHeight: Boolean = true,
     /** Such as "QQFHHHH", with a capital letter per block. "qFh" puts all tables of a kind in one block, and "g" does so in another order. */
     val order: String = "QQFHHHH",
-    /** With an R in [order]: how many squares of the picture go between marks from which a decoder can pick up again, or [QUARTER]. */
+    /** With an R in [order]: how many squares of the picture go between marks from which a decoder can pick up again, or [QUARTER], [EVEN] or [ROW]. */
     val restart: Int = 0,
     /** Without colour, so with one table of each kind. */
     val grey: Boolean = false,
@@ -22,6 +22,8 @@ data class JpegStyle(
     companion object {
         /** Marks that split the picture in four, for phones that compress it with four cores. */
         const val QUARTER = -4
+        /** The same without the extra square that [QUARTER] gives to each part. */
+        const val EVEN = -5
         /** A mark at the end of every line of squares. */
         const val ROW = -1
 
@@ -54,7 +56,7 @@ object JpegWriter {
         val perUnit = if (style.grey) 1 else if (style.halfHeight) 6 else 4
         val q = arrayOf(natural(style.luma), natural(style.chroma))
 
-        val every = when (style.restart) { JpegStyle.QUARTER -> across * down / 4 + 1; JpegStyle.ROW -> across; else -> style.restart }
+        val every = when (style.restart) { JpegStyle.QUARTER -> across * down / 4 + 1; JpegStyle.EVEN -> (across * down + 3) / 4; JpegStyle.ROW -> across; else -> style.restart }
 
         val out = Bits(max(1 shl 16, w * h / 3))
         head(out, style, w, h, every)

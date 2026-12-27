@@ -61,6 +61,8 @@ class FakeFilm(val name: String, val made: Instant?, val label: Label)
 object Faker {
     /** How far copies move in time unless the person chooses something else, in minutes: 3 days, 1 hour and 27 minutes earlier. */
     const val USUAL = -(3 * 1440 + 60 + 27)
+    /** So that chance picks the light on its own, apart from the place and the time. */
+    private const val LIGHT = 1L
 
     /**
      * When a copy says it was made. [by] is how many minutes to move it, earlier when negative. Everything moves by the same amount,
@@ -138,14 +140,19 @@ object Faker {
         // Only a whole photo straight from the camera has the camera's own layout. A smaller one was saved again by some app.
         val long = max(w, h) to min(w, h)
         val whole = id.editor.software == null && (long == phone.width to phone.height || long == phone.wide)
+        val day = if (dated) wall.toLocalDate() else null
+        val android = phone.update(day)?.android ?: phone.android
+        val reading = Meter.read(
+            phone, (source.exposure ?: if (wall.hour in 8..18) 1 / 120.0 else 1 / 30.0).coerceIn(1 / 16000.0, 30.0), (source.iso ?: if (wall.hour in 8..18) 50 else 800).coerceIn(1, 65535),
+            android, phone.fresh(day), Random(mix(seed, source.key, id.slot.toLong(), LIGHT)),
+        )
         val shot = Shot(
             w, h, if (upright) 1 else source.orientation, wall, moment, dated, lat, lon, id.city.altitude + Random(source.key).nextDouble() * 12,
-            (source.exposure ?: if (wall.hour in 8..18) 1 / 120.0 else 1 / 30.0).coerceIn(1 / 16000.0, 30.0),
-            (source.iso ?: if (wall.hour in 8..18) 50 else 800).coerceIn(1, 65535), whole, id.editor.software, plain(id.author), random,
+            reading, android, whole, id.editor.software, plain(id.author), random,
         )
         val name = name(phone.names, wall, moment.toInstant(), dated, random, video = false)
         val bright = whole && phone.bright?.let { !dated || wall.toLocalDate().toString() >= it } == true
-        return Fake(phone, w, h, upright, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null, Camera.look(phone, if (dated) wall.toLocalDate() else null)) { Camera.exif(phone, shot, it) }
+        return Fake(phone, w, h, upright, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null, Camera.look(phone, day)) { Camera.exif(phone, shot, it) }
     }
 
     /** Old software reads this field as plain ASCII, so accents are dropped rather than garbled. */

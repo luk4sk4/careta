@@ -14,7 +14,9 @@ import kotlin.random.Random
 /** Everything about one made-up photo that ends up in its metadata. [wall] is local time; [dated] says whether to write it. */
 class Shot(
     val width: Int, val height: Int, val orientation: Int, val wall: LocalDateTime, val moment: ZonedDateTime, val dated: Boolean,
-    val lat: Double, val lon: Double, val altitude: Double, val exposure: Double, val iso: Int,
+    val lat: Double, val lon: Double, val altitude: Double, val reading: Reading,
+    /** The Android the phone had that day. */
+    val android: Int,
     /** The file as the camera wrote it, not saved again by an app. */
     val whole: Boolean,
     /** An app that changed the photo afterwards, which signs in place of the camera. */
@@ -68,35 +70,28 @@ object Camera {
         }
 
         val apex = phone.apex.toLong() to 100L
-        // How bright the scene was follows from the other three. Samsung measures it on its own, so it's never exact.
-        val bright = phone.apex / 100.0 - log2(s.exposure) - log2(s.iso / 3.125) + if (samsung) s.random.nextDouble(-0.3, 0.3) else 0.0
-        val one = 1L to (1 / s.exposure).roundToLong().coerceAtLeast(1)
-        val time = when {
-            pixel -> (s.exposure * 1_000_000).roundToLong() to 1_000_000L
-            other -> (s.exposure * 1e9).roundToLong().let { n -> var a = n; var b = 1_000_000_000L; while (b != 0L) { val r = a % b; a = b; b = r }; n / a to 1_000_000_000L / a }
-            s.exposure <= 0.3 -> one
-            else -> (s.exposure * 10).roundToLong() to 10L
-        }
-        // Pixels say how far they focused. The largest number means very far.
-        val far = if (s.random.nextInt(3) == 0) 4294967295L to 1L else s.random.nextLong(900, 9000) to 1000L
+        val time = s.reading.time; val seconds = s.reading.seconds
 
         val exif = buildList {
             add(Tag.rational(0x829A, time))
             add(Tag.decimal(0x829D, phone.fNumber))
-            add(Tag.short(0x8822, 2)); add(Tag.short(0x8827, s.iso))
+            add(Tag.short(0x8822, 2)); add(Tag.short(0x8827, s.reading.iso))
             add(if (other) Tag(0x9000, 2, 4, "0220".toByteArray()) else Tag.undefined(0x9000, (if (pixel && phone.lens) "0232" else "0220").toByteArray()))
             if (s.dated) {
                 add(Tag.ascii(0x9003, stamp)); add(Tag.ascii(0x9004, stamp))
                 if (phone.lens || !pixel) { add(Tag.ascii(0x9010, offset)); add(Tag.ascii(0x9011, offset)); if (pixel) add(Tag.ascii(0x9012, offset)) }
                 val part = if (pixel && !phone.lens || other && !mi) milli + "%03d".format(Locale.ROOT, s.random.nextInt(1000)) else milli
-                add(Tag.ascii(0x9290, part)); add(Tag.ascii(0x9291, part)); add(Tag.ascii(0x9292, part))
+                // Samsungs didn't note parts of a second before Android 13.
+                if (!samsung || s.android >= 13) { add(Tag.ascii(0x9290, part)); add(Tag.ascii(0x9291, part)); add(Tag.ascii(0x9292, part)) }
             }
             add(when {
+                // Every maker but Samsung writes the logarithm here. With Android 12, Samsung did too.
+                samsung && s.android == 12 -> Tag.signed(0x9201, hundredths(-log2(seconds)), 100)
                 samsung -> if (fresh) Tag(0x9201, 10, 1, Tag.rational(0x9201, time).data) else Tag.rational(0x9201, time)
-                pixel -> Tag.signed(0x9201, hundredths(-log2(s.exposure)), 100)
-                else -> Tag.signed(0x9201, (-log2(s.exposure) * 1000).roundToLong(), 1000)
+                pixel -> Tag.signed(0x9201, hundredths(-log2(seconds)), 100)
+                else -> Tag.signed(0x9201, (-log2(seconds) * 1000).roundToLong(), 1000)
             })
-            add(Tag.rational(0x9202, apex)); add(Tag.signed(0x9203, hundredths(bright), 100))
+            add(Tag.rational(0x9202, apex)); if (s.reading.bright != null) add(Tag.signed(0x9203, s.reading.bright, 100))
             add(Tag.signed(0x9204, 0, if (samsung) 100 else 6)); add(Tag.rational(0x9205, apex))
             add(Tag.short(0x9207, if (other && !mi) 1 else 2)); add(Tag.short(0x9209, if (samsung) 0 else 16))
             add(Tag.decimal(0x920A, phone.focal, if (samsung) 100 else 1000))
@@ -112,8 +107,10 @@ object Camera {
                 add(Tag.undefined(0x9101, byteArrayOf(1, 2, 3, 0))); add(Tag.undefined(0xA000, "0100".toByteArray()))
                 add(Tag.short(0xA217, if (pixel) 2 else 1)); add(if (other) Tag.bytes(0xA301, 1) else Tag.undefined(0xA301, byteArrayOf(1)))
             }
+            if (pixel) s.reading.far?.let { far ->
+                add(Tag.rational(0x9206, far)); add(Tag.short(0xA40C, if (far.first < 1000) 1 else if (far.first < 3000) 2 else 3))
+            }
             if (pixel) {
-                add(Tag.rational(0x9206, far)); add(Tag.short(0xA40C, if (far.first > 3000) 3 else 2))
                 add(Tag.short(0xA401, 1)); add(Tag.rational(0xA404, 0L to 1L))
                 add(Tag.short(0xA408, 0)); add(Tag.short(0xA409, 0)); add(Tag.short(0xA40A, 0))
                 if (phone.lens) {
@@ -185,11 +182,15 @@ object Camera {
 
     /** For a photo as it left the camera on [day]. */
     fun look(phone: Phone, day: LocalDate?): Look {
-        val style = Layout.camera(phone, day)
+        // Until Android 12, Samsungs split pictures in four equal parts. Later the first three got one square more.
+        val even = phone.names == NameStyle.SAMSUNG && (phone.update(day)?.android ?: phone.android) < 13
+        fun JpegStyle.split() = if (even && restart == JpegStyle.QUARTER) copy(restart = JpegStyle.EVEN) else this
+        val style = Layout.camera(phone, day).split()
         val small = listOf(Layout.small(phone), JpegStyle.quality(70), JpegStyle.quality(30)); val saved = resaved(phone)
         if (phone.names == NameStyle.SAMSUNG) {
             val colours = phone.vivid?.invoke()?.let(Profiles::block); val marks = listOfNotNull(colours)
-            if (!phone.fresh(day)) return Look(style, marks, vivid = colours != null, small = small, smallMarks = saved)
+            // One that doesn't fit is left out: some real photos have none, and none has one written in another way.
+            if (!phone.fresh(day)) return Look(style, marks, vivid = colours != null, small = small.take(1).map { it.split() }, smallMarks = saved)
             // One UI 6.1 lowers the quality of the small picture until it fits. The largest one seen took 59 KB.
             return Look(style, marks, vivid = colours != null, small = Layout.smaller, smallMarks = listOf(colours ?: GALAXY_MARK), room = 60_000)
         }

@@ -12,7 +12,7 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 sourceSets {
     main { kotlin.srcDir("../app/src/main/java/app/careta/core") }
     test {
-        kotlin.srcDir("../app/src/test/java"); kotlin.include("**/CoreTest.kt", "**/VideoTest.kt", "**/WordsTest.kt", "**/JpegTest.kt", "**/VisionTest.kt", "**/HiddenTest.kt", "**/MovingTest.kt", "**/FacesMissed.kt", "**/Copies.kt") // JpegTest, VisionTest and FacesMissed need a decoder only desktop Java has, so they live here
+        kotlin.srcDir("../app/src/test/java"); kotlin.include("**/CoreTest.kt", "**/MeterTest.kt", "**/VideoTest.kt", "**/WordsTest.kt", "**/JpegTest.kt", "**/VisionTest.kt", "**/HiddenTest.kt", "**/MovingTest.kt", "**/FacesMissed.kt", "**/Copies.kt") // JpegTest, VisionTest and FacesMissed need a decoder only desktop Java has, so they live here
         resources.srcDir("../app/src/test/resources"); resources.include("videos/**", "heic/**", "moving/**", "crew.jpg", "signs.png")
     }
 }
