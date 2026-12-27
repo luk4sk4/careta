@@ -118,6 +118,14 @@ class ScreensTest {
         type("Hours", ""); type("Minutes", "0"); assertEquals(0, by)
     }
     @Test fun movedTime() { store.update { it.copy(settings = it.settings.copy(shift = -1501)) }; app(Screen.Rules); ui.onNodeWithText("1 day, 1 hour and 1 minute earlier").performScrollTo().assertExists(); save("rules-shift") }
+    @Test fun ownFolders() {
+        val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
+        repeat(3) { media.add("a.jpg", "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/", ByteArray(1)) }; media.add("b.jpg", "Pictures/Trips/", ByteArray(1)); media.add("c.jpg", "DCIM/Camera/", ByteArray(1)); media.add("d.jpg", Library.ALBUM, ByteArray(1))
+        app(Screen.Rules); ui.onNodeWithText("Add a folder").performScrollTo().performClick(); ui.waitUntil(10_000) { ui.onAllNodesWithText("Trips").fetchSemanticsNodes().isNotEmpty() }; save("folders")
+        ui.onNodeWithText("Another folder…").assertExists(); ui.onNodeWithText("Pictures/Safe", substring = true).assertDoesNotExist(); ui.onNodeWithText("DCIM/Camera", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("WhatsApp Images").performClick(); assertEquals(setOf("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/"), store.now.settings.own); ui.waitForIdle(); save("rules-folders")
+        ui.onNodeWithContentDescription("Stop watching WhatsApp Images").performScrollTo().performClick(); assertEquals(emptySet<String>(), store.now.settings.own)
+    }
     @Test fun settings() { app(Screen.Settings); save("settings"); ui.onNodeWithText("30 days").performScrollTo().performClick(); assertEquals(30, store.now.settings.keepDays) }
     @Test fun setup1() { shot("setup1") { Setup(store, store.now, 1) } }
     @Test fun setup2() { shot("setup2") { Setup(store, store.now, 2) } }

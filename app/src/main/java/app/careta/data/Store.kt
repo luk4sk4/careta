@@ -28,6 +28,8 @@ enum class Folder {
 data class Settings(
     val auto: Boolean = true,
     val folders: Set<Folder> = setOf(Folder.CAMERA),
+    /** Other folders to watch, with everything inside them, written as Android does: "Pictures/Trips/". */
+    val own: Set<String> = emptySet(),
     val dates: DateMode = DateMode.SHIFT,
     /** How many minutes to move the time, earlier when negative. */
     val shift: Int = Faker.USUAL,

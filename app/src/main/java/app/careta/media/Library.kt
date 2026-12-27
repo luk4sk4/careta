@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import app.careta.data.Folder
+import app.careta.data.Settings
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -36,10 +37,15 @@ class Library(private val context: Context) {
         ?.use { if (it.moveToFirst()) it.getLong(0) else 0 } ?: 0
 
     /** Photos and videos newer than [cursor], oldest first. */
-    fun newSince(cursor: Long, folders: Set<Folder>): List<Arrival> = resolver.query(
+    fun newSince(cursor: Long, wanted: Settings): List<Arrival> = resolver.query(
         both, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, kind, MediaStore.MediaColumns.DATE_ADDED),
         "${MediaStore.MediaColumns._ID} > ? AND $either", arrayOf("$cursor"), "${MediaStore.MediaColumns._ID} ASC",
-    )?.use { c -> buildList { while (c.moveToNext()) add(Arrival(c.getLong(0), folderOf(c.getString(1) ?: "") in folders, c.getInt(2) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, c.getLong(3))) } } ?: emptyList()
+    )?.use { c -> buildList { while (c.moveToNext()) add(Arrival(c.getLong(0), watched(c.getString(1) ?: "", wanted), c.getInt(2) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, c.getLong(3))) } } ?: emptyList()
+
+    /** The folders with photos or videos in them and how many each has, the fullest first. */
+    fun folders(): List<Pair<String, Int>> = (resolver.query(both, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), either, null, null)
+        ?.use { c -> buildList { while (c.moveToNext()) c.getString(0)?.takeIf { it.length > 1 && it != ALBUM && it != FILMS }?.let(::add) } } ?: emptyList())
+        .groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
 
     fun recent(limit: Int): List<Long> = resolver.query(
         images, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH), null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC",
@@ -130,13 +136,16 @@ class Library(private val context: Context) {
         const val DOCUMENTS = "Download/Safe/"
 
         fun folderOf(path: String): Folder? = when {
-            path == ALBUM -> null
+            path == ALBUM || path == FILMS -> null
             path.contains("screenshot", ignoreCase = true) -> Folder.SCREENSHOTS
             // Some cameras, such as the one that comes with plain Android, save straight into Pictures and Movies.
             path.startsWith("DCIM/") || path == "Pictures/" || path == "Movies/" || path.contains("/camera/", ignoreCase = true) -> Folder.CAMERA
             path.startsWith("Download/") -> Folder.DOWNLOADS
             else -> null
         }
+
+        /** Whether new things in [path] get a copy. Never those in Careta's own folders, or each copy would get another one. */
+        fun watched(path: String, s: Settings) = !path.startsWith(ALBUM) && !path.startsWith(FILMS) && (folderOf(path) in s.folders || s.own.any { path.startsWith(it, ignoreCase = true) })
 
         val permissions: Array<String> = buildList {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_IMAGES) else add(Manifest.permission.READ_EXTERNAL_STORAGE)

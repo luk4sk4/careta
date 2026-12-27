@@ -16,6 +16,7 @@ import app.careta.data.*
 import app.careta.media.*
 import app.careta.work.Copier
 import app.careta.share.ShareActivity
+import app.careta.ui.folderPath
 import app.careta.ui.shareIntent
 import app.careta.work.Watcher
 import androidx.compose.ui.test.performClick
@@ -157,6 +158,20 @@ class PhotoTest {
     @Test fun `photos of cameras that save outside DCIM count too`() {
         for (p in listOf("DCIM/Camera/", "DCIM/OpenCamera/", "Pictures/", "Movies/", "Pictures/Camera/")) assertEquals(p, Folder.CAMERA, Library.folderOf(p))
         for (p in listOf(Library.ALBUM, Library.FILMS, "Pictures/Instagram/", "Music/")) assertNull(p, Library.folderOf(p))
+    }
+
+    @Test fun `folders the person added are watched with what is inside them, but never Careta's own`() = runBlocking {
+        val store = readyStore(emptySet()); store.update { it.copy(settings = it.settings.copy(own = setOf("Pictures/Trips/", "Pictures/"))) }
+        val s = store.now.settings.copy(own = setOf("Pictures/Trips/"))
+        for (p in listOf("Pictures/Trips/", "Pictures/Trips/Rome/", "pictures/trips/")) assertTrue(p, Library.watched(p, s))
+        for (p in listOf("Pictures/", "Pictures/Trips2/", "DCIM/Camera/")) assertFalse(p, Library.watched(p, s))
+        val photo = media.add("a.jpg", "Pictures/Trips/Rome/", nastyPhoto(1200, 900)); media.add("b.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))
+        repeat(3) { Copier(app).catchUp() } // even with all of Pictures watched, a copy doesn't get a copy
+        assertEquals(listOf(photo), store.now.copies.map { it.sourceId }); assertEquals(3, media.rows.size)
+        assertEquals(listOf("Pictures/Trips/Rome/" to 1, "DCIM/Camera/" to 1), Library(app).folders())
+        fun tree(id: String, by: String = "com.android.externalstorage.documents") = folderPath(android.provider.DocumentsContract.buildTreeDocumentUri(by, id))
+        assertEquals("Pictures/Trips/", tree("primary:Pictures/Trips")); assertEquals("DCIM/", tree("1A2B-3C4D:DCIM"))
+        for (bad in listOf(tree("primary:"), tree("primary:Pictures/Safe"), tree("downloads", "com.android.providers.downloads.documents"))) assertNull(bad)
     }
 
     @Test fun `screenshots are cleaned, not disguised`() = runBlocking {

@@ -9,11 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.provider.DocumentsContract
 import android.provider.Settings as Phone
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -76,6 +78,7 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
     val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var app by remember { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf(false) }
     var shifting by remember { mutableStateOf(false) }
     val who = state.today()
     val scope = rememberCoroutineScope()
@@ -97,6 +100,10 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
             for (f in Folder.entries) Item(f.label, f.note, checked = f in state.settings.folders, onToggle = { on ->
                 store.settings { it.copy(folders = if (on) it.folders + f else it.folders - f) }
             })
+            for (path in state.settings.own.sorted()) Item(folderName(path), path.trimEnd('/')) {
+                IconButton(Glyph.CLOSE, tr("Stop watching {0}", folderName(path))) { store.settings { it.copy(own = it.own - path) } }
+            }
+            SmallButton(tr("Add a folder"), Modifier.padding(vertical = 14.dp)) { choosing = true }
             Item(tr("Videos too"), tr("From the same folders. Each copy takes as much space as the video."), checked = state.settings.videos && Library(context).seesVideos(), onToggle = { on ->
                 if (!on) store.settings { it.copy(videos = false) } else if (Library(context).seesVideos()) scope.launch { watchVideos(context, store) } else ask.launch(Manifest.permission.READ_MEDIA_VIDEO)
             })
@@ -118,6 +125,7 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
             )
         }
     }
+    if (choosing) Folders(state.settings, { choosing = false }) { path -> choosing = false; store.settings { it.copy(own = it.own + path) } }
     if (shifting) ShiftDialog(state.settings.shift, { shifting = false }) { by -> shifting = false; store.settings { it.copy(shift = by) } }
     if (adding) Pick(tr("Which app?"), remember { (shareApps(context) + shareApps(context, "video/mp4") + DocKind.entries.flatMap { shareApps(context, it.mime) }).distinctBy { it.app }.sortedBy { it.label.lowercase() } }.filter { it.app !in state.rules }, { adding = false }, { adding = false; app = it.app }) {
         Text(appName(context, it.app), fontWeight = FontWeight.SemiBold)
@@ -133,6 +141,31 @@ fun Rules(store: Store, state: AppState, nav: Navigator) {
                 NOTHING -> WhoPill(null, tr("Nothing"))
                 else -> WhoPill(it, state.identity(it).cityName)
             }
+        }
+    }
+}
+
+private fun folderName(path: String) = path.trimEnd('/').substringAfterLast('/')
+
+/** The folder a person chose in Android's own screen, as the photo collection writes it, or null when it can't be watched. */
+internal fun folderPath(tree: Uri): String? = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull()
+    ?.takeIf { tree.authority == "com.android.externalstorage.documents" }?.substringAfter(':', "")?.trim('/')?.takeIf { it.isNotEmpty() }?.let { "$it/" }
+    ?.takeIf { !it.startsWith(Library.ALBUM) && !it.startsWith(Library.FILMS) }
+
+/** Folders that hold something and aren't watched yet. For any other there is Android's own screen. */
+@Composable
+private fun Folders(s: Settings, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val context = LocalContext.current
+    val found by produceState<List<Pair<String, Int>>?>(null) { value = withContext(Dispatchers.IO) { runCatching { Library(context).folders() }.getOrDefault(emptyList()).filter { !Library.watched(it.first, s) } } }
+    val other = rememberLauncherForActivityResult(OpenDocumentTree()) { tree ->
+        val path = tree?.let(::folderPath)
+        if (path != null) onPick(path) else if (tree != null) Toast.makeText(context, tr("Careta can’t watch that folder. Choose one with photos of this phone."), Toast.LENGTH_LONG).show()
+    }
+    Pick(tr("Which folder?"), found.orEmpty() + ("" to 0), onDismiss, { (path, _) -> if (path.isNotEmpty()) onPick(path) else { Away.leaving(); other.launch(null) } }) { (path, n) ->
+        if (path.isEmpty()) Text(tr("Another folder…"), color = Blue, fontWeight = FontWeight.Bold)
+        else Column {
+            Text(folderName(path), fontWeight = FontWeight.SemiBold)
+            Text("${path.trimEnd('/')} · $n", fontSize = 14.sp, lineHeight = 19.sp, color = Muted)
         }
     }
 }

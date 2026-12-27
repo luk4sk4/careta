@@ -34,7 +34,7 @@ class Copier(context: Context) {
     suspend fun catchUp(limit: Int = 25): Boolean = lock.withLock {
         val s = store.now
         if (!s.ready || !s.settings.auto || library.access() != Access.ALL) return false
-        val after = library.newSince(s.cursor, s.settings.folders)
+        val after = library.newSince(s.cursor, s.settings)
         val waiting = after.filter { it.id !in s.seen }
         for (new in waiting.take(limit)) {
             if (new.watched && (!new.video || s.settings.videos)) copy(new.id, new.video)
