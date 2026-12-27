@@ -49,9 +49,11 @@ import app.careta.media.Covers
 import app.careta.media.Fill
 import app.careta.media.Library
 import app.careta.media.Originals
+import app.careta.media.Output
 import app.careta.media.Processor
 import app.careta.media.Videos
 import app.careta.ui.*
+import app.careta.work.Copier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -74,7 +76,7 @@ class ShareActivity : ComponentActivity() {
             return
         }
         if (photos.isEmpty()) {
-            Toast.makeText(this, tr("Careta can’t open that. Try sharing a photo, a video or a document."), Toast.LENGTH_LONG).show()
+            say(tr("Careta can’t open that. Try sharing a photo, a video or a document."))
             finish(); return
         }
         val state = Store.get(this).now
@@ -99,6 +101,8 @@ class ShareActivity : ComponentActivity() {
         }
     }
 
+    private fun say(text: String) = runOnUiThread { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
+
     /** Other apps can start this screen, so only files they could hand over are accepted, never Careta's own files. */
     private fun photos(intent: Intent): List<Uri> {
         val many = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
@@ -108,26 +112,32 @@ class ShareActivity : ComponentActivity() {
 
     private fun dayOf(uri: Uri, video: Boolean): LocalDate = runCatching { (if (video) Videos(this).facts(uri) else Processor(this).facts(uri)).taken?.toLocalDate() }.getOrNull() ?: LocalDate.now()
 
-    /** Nothing leaves unless every photo and video passed its check. Returns what went wrong, or null. */
+    /** Nothing leaves, and nothing is saved, unless every photo and video passed its check. Returns what went wrong, or null. */
     private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, videos: Set<Uri>, covers: List<List<Cover>>, faces: Fill, app: ShareApp, nothing: Boolean, step: (Float) -> Unit): String? {
         var lost = 0.0
         val uris = try {
             withContext(Dispatchers.Default) {
                 val processor = Processor(this@ShareActivity); val films = Videos(this@ShareActivity); val library = Library(this@ShareActivity)
-                photos.mapIndexed { i, (uri, day) ->
+                fun make(i: Int): Output {
                     // The same key as the Safe album, so a photo tells the same story wherever it goes.
-                    val key = Originals.key(uri); val who = if (nothing) null else state.ruleFor(app.app, day)
+                    val (uri, day) = photos[i]; val key = Originals.key(uri); val who = if (nothing) null else state.ruleFor(app.app, day); val s = state.settings
                     ensureActive(); step(i / photos.size.toFloat())
                     // Leaving the screen stops a long video halfway.
-                    val o = if (uri in videos) films.make(uri, key, who, state.settings.dates, state.seed, by = state.settings.shift) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
-                    else processor.make(uri, key, who, state.settings.dates, state.seed, covers = Covers(covers[i], faces, (who ?: state.today()).slot), by = state.settings.shift)
-                    library.shareable(o) to o.mime
+                    return if (uri in videos) films.make(uri, key, who, s.dates, state.seed, by = s.shift) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
+                    else processor.make(uri, key, who, s.dates, state.seed, covers = Covers(covers[i], faces, (who ?: state.today()).slot), by = s.shift)
                 }
+                if (app.saves) { Copier(this@ShareActivity).keep(photos.map { it.first }, ::make); emptyList() }
+                else photos.indices.map { i -> make(i).let { library.shareable(it) to it.mime } }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return tr("Nothing was shared. {0}", e.message ?: "").trim()
+            return (if (app.saves) tr("Nothing was saved. {0}", e.message ?: "") else tr("Nothing was shared. {0}", e.message ?: "")).trim()
+        }
+        fun trimmed() { if (lost >= 0.1) say(tr("The copy starts %.1f s later, to leave out what you had trimmed off.").format(java.util.Locale.ROOT, lost)) }
+        if (app.saves) {
+            say(if (photos.size == 1) tr("Copy saved in the Safe album") else tr("{0} copies saved in the Safe album", photos.size))
+            trimmed(); finish(); return null
         }
         val list = ArrayList(uris.map { it.first })
         val intent = (if (list.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, list[0])
@@ -138,8 +148,7 @@ class ShareActivity : ComponentActivity() {
         return try {
             startActivity(intent)
             Store.get(this).update { it.sharedTo(app.app) }
-            if (lost >= 0.1) Toast.makeText(this, tr("The copy starts %.1f s later, to leave out what you had trimmed off.").format(java.util.Locale.ROOT, lost), Toast.LENGTH_LONG).show()
-            finish(); null
+            trimmed(); finish(); null
         } catch (_: ActivityNotFoundException) {
             tr("{0} can’t take {1}.", app.label, if (list.size == 1) tr("this {0}", things(1, videos.size)) else tr("several {0} at once", things(list.size, videos.size)))
         } catch (_: SecurityException) {
@@ -156,12 +165,13 @@ class ShareActivity : ComponentActivity() {
 fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, videos: Int = 0, progress: () -> Float = { 0f },
     sights: List<Sights?> = photos.map { null }, faces: Fill = Fill.MASK, onFaces: (Fill) -> Unit = {}, cover: Boolean = false, onSend: suspend (ShareApp, Boolean) -> String?,
 ) {
-    var app by remember { mutableStateOf(apps.firstOrNull()) }
+    val safe = remember { justCopy() }
+    var app by remember { mutableStateOf(apps.firstOrNull() ?: safe) }
     var working by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val day = days?.firstOrNull() ?: LocalDate.now()
-    val who = app?.let { state.ruleFor(it.app, day) }
+    val who = state.ruleFor(app.app, day)
     val mixed = days.orEmpty().map { state.today(it).slot }.distinct().size > 1
     val ready = days != null && !working
     val many = when (videos) { 0 -> "photos"; photos.size -> "videos"; else -> "files" }
@@ -170,9 +180,8 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     val maskSlot = (who ?: state.today()).slot
     if (covering) { sights[pages.currentPage]?.let { CoverScreen(it, maskSlot, faces, onFaces) { covering = false } }; return }
     fun go(nothing: Boolean) {
-        val to = app ?: return
         working = true; problem = null
-        scope.launch { problem = onSend(to, nothing); working = false }
+        scope.launch { problem = onSend(app, nothing); working = false }
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
       Column(Modifier.fillMaxSize()) {
@@ -195,22 +204,27 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
         ) {
             Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are these {0} going?", photos.size), 28.sp, Modifier.padding(horizontal = 20.dp), FontWeight.Bold)
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
+                item { AppChoice(safe, app == safe) { app = safe; problem = null } }
                 items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a; problem = null } }
             }
             Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
-                val chosen = app
-                if (chosen == null) Text(tr("No app on this phone accepts {0}.", many)) else {
-                    WhoCard(who, when {
-                        chosen.app !in state.rules && mixed -> tr("{0} from other months get that month’s identity", many.replaceFirstChar(Char::uppercase))
-                        chosen.app !in state.rules -> if (who == state.today()) tr("This month’s identity") else tr("Your identity when this was taken")
-                        who == null -> tr("All metadata is removed")
-                        else -> tr("{0} always gets {1}", appName(LocalContext.current, chosen.app), who.cityName)
-                    })
-                    problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                    BigButton(if (working) progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") } else if (who == null) tr("Share with nothing") else if (mixed && chosen.app !in state.rules) tr("Share as each month") else tr("Share as {0}", who.cityName), enabled = ready) { go(who == null) }
-                    if (who != null) BigButton(tr("Share with nothing"), light = true, enabled = ready) { go(true) }
-                }
-                Note(tr("Your original stays on this phone."), Modifier.fillMaxWidth(), TextAlign.Center)
+                val chosen = app; val each = mixed && chosen.app !in state.rules
+                if (apps.isEmpty()) Text(tr("No app on this phone accepts {0}.", many))
+                WhoCard(who, when {
+                    each -> tr("{0} from other months get that month’s identity", many.replaceFirstChar(Char::uppercase))
+                    chosen.app !in state.rules -> if (who == state.today()) tr("This month’s identity") else tr("Your identity when this was taken")
+                    who == null -> tr("All metadata is removed")
+                    else -> tr("{0} always gets {1}", appName(LocalContext.current, chosen.app), who.cityName)
+                })
+                problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                BigButton(when {
+                    working -> progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") }
+                    who == null -> if (chosen.saves) tr("Save with nothing") else tr("Share with nothing")
+                    chosen.saves -> if (each) tr("Save as each month") else tr("Save as {0}", who.cityName)
+                    else -> if (each) tr("Share as each month") else tr("Share as {0}", who.cityName)
+                }, enabled = ready) { go(who == null) }
+                if (who != null) BigButton(if (chosen.saves) tr("Save with nothing") else tr("Share with nothing"), light = true, enabled = ready) { go(true) }
+                Note(if (chosen.saves) tr("It goes to the Safe album and stays there until you delete it. Your original doesn’t change.") else tr("Your original stays on this phone."), Modifier.fillMaxWidth(), TextAlign.Center)
             }
         }
       }
@@ -240,7 +254,7 @@ internal fun AppChoice(a: ShareApp, on: Boolean, onPick: () -> Unit) {
     }
     Column(Modifier.width(86.dp).selectable(on, role = Role.RadioButton, onClick = onPick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.ring(on, 26.dp).size(58.dp).clip(RoundedCornerShape(20.dp)).background(Color.White), Alignment.Center) {
-            picture?.let { Image(it, null, Modifier.size(46.dp)) } ?: Title(a.label.take(1), 24.sp)
+            if (a.saves) Icon(Glyph.SAVE, 30.dp) else picture?.let { Image(it, null, Modifier.size(46.dp)) } ?: Title(a.label.take(1), 24.sp)
         }
         Text(a.label, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

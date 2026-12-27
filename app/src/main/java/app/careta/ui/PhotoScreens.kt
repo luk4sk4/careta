@@ -2,10 +2,12 @@ package app.careta.ui
 
 import app.careta.core.spoken
 import app.careta.core.tr
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -78,7 +80,7 @@ fun Photos(store: Store, state: AppState, nav: Navigator) {
             Column {
                 Title(tr("Safe copies"), 34.sp)
                 val days = state.settings.keepDays
-                Note(tr("Share these instead of your originals. Copies are deleted after {0}. Originals are never touched.", if (days == 1) tr("1 day") else tr("{0} days", days)), Modifier.padding(top = 6.dp, bottom = 10.dp))
+                Note(tr("Share these instead of your originals. Copies are deleted after {0}, except the ones you saved yourself. Originals are never touched.", if (days == 1) tr("1 day") else tr("{0} days", days)), Modifier.padding(top = 6.dp, bottom = 10.dp))
             }
         }
         items(state.problems, span = { full(it) }, key = { "p${it.sourceId}" }) { p ->
@@ -134,7 +136,7 @@ fun Compare(store: Store, state: AppState, copy: Copy, nav: Navigator) {
     val scope = rememberCoroutineScope()
     val library = remember { Library(context) }
     // Redoing a copy replaces it, so follow the original rather than the copy.
-    val c = state.copies.firstOrNull { it.sourceId == copy.sourceId } ?: copy
+    val c = if (copy.kept) copy else state.copies.firstOrNull { it.sourceId == copy.sourceId && !it.kept } ?: copy
     var deleting by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     val facts by produceState<Pair<Facts?, Facts?>?>(null, c.id) {
@@ -151,7 +153,7 @@ fun Compare(store: Store, state: AppState, copy: Copy, nav: Navigator) {
                     if (who == null) Icon(Glyph.CLOSE, 36.dp) else Mask(who.slot, 48.dp)
                 }
             }
-            Note(tr("The picture looks the same. This is what changed underneath."), Modifier.padding(top = 4.dp, end = 110.dp, bottom = 12.dp))
+            Note(if (c.kept) tr("You saved this copy, so Careta won’t delete it.") else tr("The picture looks the same. This is what changed underneath."), Modifier.padding(top = 4.dp, end = 110.dp, bottom = 12.dp))
             val (real, fake) = facts ?: (null to null)
             Line3("", tr("Original"), if (who == null) tr("Copy") else tr("As {0}", who.cityName), head = true)
             if (facts != null && real == null) Note(tr("The original was moved or deleted, so only the copy is shown."), Modifier.padding(vertical = 10.dp))
@@ -167,9 +169,13 @@ fun Compare(store: Store, state: AppState, copy: Copy, nav: Navigator) {
             Spacer(Modifier.height(20.dp))
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(), Arrangement.spacedBy(10.dp)) {
-            BigButton(tr("Share")) { context.startActivity(shareIntent(context, if (library.exists(c.sourceId, c.video)) c.sourceId else c.id, video = c.video)) }
+            BigButton(if (working && c.kept) tr("Working…") else tr("Share"), enabled = !working) {
+                // One the person saved may have covers the original doesn't, so it goes out as it is.
+                if (!c.kept) context.startActivity(shareIntent(context, if (library.exists(c.sourceId, c.video)) c.sourceId else c.id, video = c.video))
+                else { working = true; scope.launch { shareAsIs(context, library, c); working = false } }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton(if (working) tr("Working…") else tr("Redo"), Modifier.weight(1f), light = true, enabled = !working) {
+                if (!c.kept) BigButton(if (working) tr("Working…") else tr("Redo"), Modifier.weight(1f), light = true, enabled = !working) {
                     working = true
                     scope.launch { withContext(Dispatchers.Default) { Copier(context).redo(c.sourceId, c.video) }; working = false }
                 }
@@ -178,6 +184,14 @@ fun Compare(store: Store, state: AppState, copy: Copy, nav: Navigator) {
         }
     }
     if (deleting) Ask(tr("Delete this copy?"), tr("Your original {0} stays where it is.", things(1, if (c.video) 1 else 0)), tr("Delete"), { deleting = false }) { Copier(context).delete(c); nav.back() }
+}
+
+private suspend fun shareAsIs(context: Context, library: Library, c: Copy) {
+    val uri = withContext(Dispatchers.IO) { runCatching { library.again(c.id, c.video, c.name) }.getOrNull() }
+    if (uri == null) { Toast.makeText(context, tr("This copy can’t be opened. It may have been deleted."), Toast.LENGTH_LONG).show(); return }
+    val send = Intent(Intent.ACTION_SEND).setType(if (c.video) "video/mp4" else context.contentResolver.getType(uri) ?: "image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        .apply { clipData = ClipData.newRawUri(null, uri) }
+    context.startActivity(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, ShareActivity::class.java))))
 }
 
 @Composable

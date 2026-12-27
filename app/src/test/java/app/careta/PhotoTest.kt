@@ -174,6 +174,24 @@ class PhotoTest {
         for (bad in listOf(tree("primary:"), tree("primary:Pictures/Safe"), tree("downloads", "com.android.providers.downloads.documents"))) assertNull(bad)
     }
 
+    @Test fun `a copy the person saves takes the place of the automatic one and stays`() = runBlocking {
+        val store = readyStore(); val photo = media.add("PXL_2.jpg", "DCIM/Camera/", nastyPhoto(1200, 900)); val copier = Copier(app); copier.catchUp()
+        val auto = store.now.copies.single(); val who = store.now.identity(auto.slot)
+        fun make(o: Long) = Processor(app).make(uri(o), o, who, DateMode.SHIFT, store.now.seed)
+        copier.keep(listOf(uri(photo))) { make(photo) }
+        val kept = store.now.copies.single(); assertTrue(kept.kept); assertEquals(photo, kept.sourceId); assertNotEquals(auto.id, kept.id)
+        assertEquals(setOf(photo, kept.id), media.rows.keys); assertEquals(auto.name, media.rows[kept.id]!!.name); assertEquals(Library.ALBUM, media.rows[kept.id]!!.path)
+        copier.tidy(System.currentTimeMillis() + 400 * 86_400_000L); assertEquals(listOf(kept), store.now.copies)
+        // An automatic one would show again what was covered in this one.
+        copier.redo(photo); store.update { it.copy(cursor = 0, seen = emptySet()) }; copier.catchUp(); assertEquals(listOf(kept), store.now.copies); assertEquals(setOf(photo, kept.id), media.rows.keys)
+        // All or nothing.
+        val before = media.rows.keys.toSet(); val second = media.add("b.jpg", "DCIM/Camera/", ByteArray(500) { 7 })
+        assertThrows(NotSafe::class.java) { runBlocking { copier.keep(listOf(uri(photo), uri(second))) { make(if (it == 0) photo else second) } } }
+        assertEquals(before + second, media.rows.keys); assertEquals(listOf(kept), store.now.copies)
+        // Other apps number their files too, and that number means something else here.
+        assertNull(Originals.id(Uri.parse("content://com.whatsapp.provider.media/item/$photo"))); assertEquals(photo, Originals.id(uri(photo)))
+    }
+
     @Test fun `the choice between masks and plain shapes survives the update`() {
         fun read(s: String) = json.decodeFromString(Settings.serializer(), s)
         assertEquals(Fill.PLAIN, read("""{"masks":false}""").faces); assertEquals(Fill.MASK, read("""{"masks":true}""").faces); assertEquals(Fill.BLUR, read("""{"masks":true,"faces":"BLUR"}""").faces)
@@ -235,6 +253,19 @@ class PhotoTest {
         fun waiting() = work.getWorkInfosForUniqueWork("photos").get().filter { it.state == WorkInfo.State.ENQUEUED && it.constraints.hasContentUriTriggers() }
         while (waiting().isEmpty() && System.currentTimeMillis() < end) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(50) }
         assertEquals(1, waiting().size); assertEquals(1, Store.get(app).now.copies.size)
+    }
+
+    @Test fun `the share menu can just save the copy, with what was covered`() {
+        val store = readyStore(emptySet())
+        val photo = media.add("PXL_3.jpg", "DCIM/Camera/", nastyPhoto(1200, 900, stamp = "2026:06:20 12:00:00"))
+        val screen = org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, shareIntent(app, photo)).setup()
+        val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed)); val save = androidx.compose.ui.test.hasText("Save as ${who.cityKey}")
+        // No app takes photos on this phone, so it is already chosen.
+        compose.waitUntil(10_000) { compose.onAllNodes(save and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(save).performClick(); compose.waitUntil(15_000) { screen.get().isFinishing }
+        val copy = store.now.copies.single(); assertTrue(copy.kept); assertEquals(photo, copy.sourceId); assertEquals(who.slot, copy.slot)
+        val row = media.rows[copy.id]!!; assertEquals(Library.ALBUM, row.path); assertFalse(row.pending); assertNoSecrets(row.file.readBytes(), who)
+        assertNull("Nothing goes to another app", shadowOf(app).nextStartedActivity)
     }
 
     /** The whole share menu: a photo from an earlier month goes out as that month, through our own file, with its fake place intact. */

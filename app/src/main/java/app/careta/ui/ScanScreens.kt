@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,6 +152,11 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
         }
     }
 
+    fun save(who: Identity?) = make(who) { m ->
+        val (at, called) = withContext(Dispatchers.IO) { Library(context).keep(m.file, doc!!.kind.mime) }
+        stage = Stage.Done(called, at, who, m.remains); null
+    }
+
     val back = { if (stage == Stage.Sending) { stage = Stage.Found; problem = null } else onClose() }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize().background(Ground)) {
@@ -165,13 +171,10 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
             }
             Stage.Found -> if (working != null) Waiting(doc?.name, tr("Making the copy and checking it…"), progress) else Findings(
                 state, doc!!, report!!, keep, { keep = it }, name, { name = it }, problem, sending,
-                onCopy = { who -> make(who) { m ->
-                    val (at, called) = withContext(Dispatchers.IO) { Library(context).keep(m.file, doc!!.kind.mime) }
-                    stage = Stage.Done(called, at, who, m.remains); null
-                } },
+                onCopy = ::save,
                 onSend = { problem = null; stage = Stage.Sending },
             )
-            Stage.Sending -> if (working != null) Waiting(doc?.name, tr("Making the copy and checking it…"), progress) else Send(state, doc!!.kind, Documents.owner(state, report!!), problem) { app, who -> make(who) { m ->
+            Stage.Sending -> if (working != null) Waiting(doc?.name, tr("Making the copy and checking it…"), progress) else Send(state, doc!!.kind, Documents.owner(state, report!!), problem) { app, who -> if (app.saves) save(who) else make(who) { m ->
                 val shared = withContext(Dispatchers.IO) { Library(context).shareable(m.file) }
                 try { context.startActivity(send(shared, doc!!.kind.mime).setComponent(ComponentName(app.app, app.activity))); if (sending) onClose() else stage = Stage.Found; null }
                 catch (_: ActivityNotFoundException) { tr("{0} can’t take this document.", app.label) } catch (_: SecurityException) { tr("{0} didn’t accept the document.", app.label) }
@@ -268,23 +271,24 @@ private fun Option(title: String, note: String, on: Boolean, onPick: () -> Unit)
 private fun Send(state: AppState, kind: DocKind, owner: Identity, problem: String?, onSend: (ShareApp, Identity?) -> Unit) {
     val context = LocalContext.current
     val apps = remember { state.byUse(shareApps(context, kind.mime)) { it.app } }
-    var app by remember { mutableStateOf(apps.firstOrNull()) }
+    val safe = remember { justCopy() }
+    var app by remember { mutableStateOf(apps.firstOrNull() ?: safe) }
     Column(Modifier.fillMaxSize()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) { items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a } } }
+        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) { item { AppChoice(safe, app == safe) { app = safe } }; items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a } } }
         Column(Modifier.padding(20.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             val chosen = app
-            if (chosen == null) Text(tr("No app on this phone accepts {0} files.", kind.label)) else {
-                val who = when (val slot = state.rules[chosen.app]) { null -> owner; NOTHING -> null; else -> state.identity(slot) }
-                WhoCard(who, when {
-                    who == null -> tr("All metadata is removed")
-                    chosen.app in state.rules -> tr("{0} always gets {1}", appName(context, chosen.app), who.cityName)
-                    who == state.today() -> tr("{0}, this month’s identity", who.name)
-                    else -> tr("{0}, your identity when this was made", who.name)
-                })
-                problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                BigButton(if (who == null) tr("Share with nothing") else tr("Share as {0}", who.cityName)) { onSend(chosen, who) }
-                if (who != null) BigButton(tr("Share with nothing"), light = true) { onSend(chosen, null) }
-            }
+            if (apps.isEmpty()) Text(tr("No app on this phone accepts {0} files.", kind.label))
+            val who = when (val slot = state.rules[chosen.app]) { null -> owner; NOTHING -> null; else -> state.identity(slot) }
+            WhoCard(who, when {
+                who == null -> tr("All metadata is removed")
+                chosen.app in state.rules -> tr("{0} always gets {1}", appName(context, chosen.app), who.cityName)
+                who == state.today() -> tr("{0}, this month’s identity", who.name)
+                else -> tr("{0}, your identity when this was made", who.name)
+            })
+            problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+            BigButton(if (chosen.saves) tr("Save as {0}", who!!.cityName) else if (who == null) tr("Share with nothing") else tr("Share as {0}", who.cityName)) { onSend(chosen, who) }
+            if (who != null) BigButton(if (chosen.saves) tr("Save with nothing") else tr("Share with nothing"), light = true) { onSend(chosen, null) }
+            if (chosen.saves) Note(tr("It goes to the Safe folder, inside Download."), Modifier.fillMaxWidth(), TextAlign.Center)
         }
     }
 }

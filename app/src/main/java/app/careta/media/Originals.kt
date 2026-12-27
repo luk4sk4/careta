@@ -40,7 +40,12 @@ class Originals(context: Context) {
     fun number(seed: Long, key: Long) = 1 + Math.floorMod(mix(seed, key, 99), 999_999)
 
     companion object {
+        /** The number of a file in the phone's collection, or null when it comes from somewhere else: other apps number their files too. */
+        fun id(uri: Uri): Long? = if (uri.authority in listOf(MediaStore.AUTHORITY, "com.android.providers.media.documents") && "picker" !in uri.pathSegments) digits(uri) else null
+
+        private fun digits(uri: Uri) = uri.lastPathSegment?.substringAfterLast(':')?.toLongOrNull()
+
         /** The number the photo collection gives a file, so it tells the same story wherever it goes and however it was chosen. */
-        fun key(uri: Uri): Long = uri.lastPathSegment?.substringAfterLast(':')?.toLongOrNull() ?: uri.toString().hashCode().toLong()
+        fun key(uri: Uri): Long = digits(uri) ?: uri.toString().hashCode().toLong()
     }
 }

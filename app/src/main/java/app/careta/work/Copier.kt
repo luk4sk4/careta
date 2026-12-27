@@ -2,15 +2,19 @@ package app.careta.work
 
 import app.careta.core.tr
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import app.careta.core.Rotation
 import app.careta.data.Copy
 import app.careta.data.NOTHING
 import app.careta.data.Problem
 import app.careta.data.Store
+import app.careta.data.UNKNOWN
 import app.careta.media.Access
 import app.careta.media.Library
 import app.careta.media.NotSafe
+import app.careta.media.Originals
+import app.careta.media.Output
 import app.careta.media.Processor
 import app.careta.media.VideoOutput
 import app.careta.media.Videos
@@ -51,6 +55,9 @@ class Copier(context: Context) {
     suspend fun redo(sourceId: Long, video: Boolean = false) = lock.withLock { copy(sourceId, video) }
 
     private suspend fun copy(id: Long, video: Boolean): Boolean {
+        // One the person saved may have something covered. An automatic one next to it would show it again.
+        fun kept() = store.now.copies.any { it.kept && it.sourceId == id && it.video == video }
+        if (kept()) return true
         val here = currentCoroutineContext()
         val s = store.now
         try {
@@ -61,6 +68,7 @@ class Copier(context: Context) {
             val out = if (video) videos.make(uri, id, identity, s.settings.dates, s.seed, onlyCamera = true, by = s.settings.shift) { here.ensureActive() }
             else processor.make(uri, id, identity, s.settings.dates, s.seed, onlyCameraPhotos = true, by = s.settings.shift)
             val saved = try { library.save(out) } finally { (out as? VideoOutput)?.discard() }
+            if (kept()) { library.deleteCopy(saved, video); return true }
             val made = Copy(saved, id, out.identity?.slot ?: NOTHING, out.name, Instant.now().toEpochMilli(), video)
             val old = s.copies.filter { it.sourceId == id }
             old.forEach { library.deleteCopy(it.id, it.video) }
@@ -82,15 +90,40 @@ class Copier(context: Context) {
         }
     }
 
+    /**
+     * Saves copies the person asked for in the Safe album, where they stay. [make] makes the one of each original. It's all or
+     * nothing: if one fails, those already saved go again.
+     */
+    suspend fun keep(originals: List<Uri>, make: suspend (Int) -> Output) {
+        val done = mutableListOf<Copy>()
+        try {
+            originals.forEachIndexed { i, uri ->
+                val out = make(i)
+                val id = try { library.save(out) } finally { (out as? VideoOutput)?.discard() }
+                done += Copy(id, Originals.id(uri) ?: UNKNOWN, out.identity?.slot ?: NOTHING, out.name, Instant.now().toEpochMilli(), out is VideoOutput, kept = true)
+            }
+        } catch (e: Throwable) {
+            done.forEach { library.deleteCopy(it.id, it.video) }
+            throw e
+        }
+        // These take the place of the automatic copies. Both have the same name, and Android would call the second one "… (1)".
+        for (c in done) {
+            val old = store.now.copies.filter { !it.kept && it.sourceId == c.sourceId && it.video == c.video }
+            old.forEach { library.deleteCopy(it.id, it.video) }
+            if (old.isNotEmpty()) library.rename(c.id, c.name, c.video)
+            store.update { s -> s.copy(copies = listOf(c) + (s.copies - old.toSet()), problems = s.problems.filter { it.sourceId != c.sourceId }) }
+        }
+    }
+
     fun delete(copy: Copy) {
         library.deleteCopy(copy.id, copy.video)
         store.update { it.copy(copies = it.copies.filter { c -> c.id != copy.id }) }
     }
 
-    /** Removes old copies, and forgets ones the person deleted in their gallery. */
+    /** Removes old copies unless the person asked for them, and forgets ones the person deleted in their gallery. */
     suspend fun tidy(now: Long = System.currentTimeMillis()) = lock.withLock {
         val limit = now - store.now.settings.keepDays * 86_400_000L
-        val (old, kept) = store.now.copies.partition { it.made < limit }
+        val (old, kept) = store.now.copies.partition { it.made < limit && !it.kept }
         old.forEach { library.deleteCopy(it.id, it.video) }
         val gone = (old + kept.filter { !library.exists(it.id, it.video) }).map { it.id }.toSet()
         store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems.filter { p -> library.exists(p.sourceId, p.video) }) }

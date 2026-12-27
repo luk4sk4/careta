@@ -57,7 +57,12 @@ fun openAppSettings(context: Context) =
     context.startActivity(Intent(Phone.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
 
 /** An app that accepts photos, videos or documents. One app can offer several targets, such as Instagram's feed and stories. */
-data class ShareApp(val app: String, val activity: String, val label: String)
+data class ShareApp(val app: String, val activity: String, val label: String) {
+    /** Not an app: the copy stays on this phone. */
+    val saves get() = app.isEmpty()
+}
+
+fun justCopy() = ShareApp("", "", tr("Just copy"))
 
 fun shareApps(context: Context, mime: String = "image/jpeg"): List<ShareApp> {
     val pm = context.packageManager

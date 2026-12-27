@@ -19,7 +19,8 @@ or newer. Android asks you to allow apps from outside its store. Careta doesn't 
 3. Metadata is written from scratch for the identity of the month the photo was taken (`core/Faker.kt`, `core/ExifWriter.kt`).
    The file is laid out and compressed the way that phone's camera does it (`core/Camera.kt`, `core/JpegWriter.kt`).
 4. The copy is read back and checked. If anything is off, it is thrown away and the photo is listed as a problem.
-5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app.
+5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app. Its first
+   choice, "Just copy", saves the copy in `Pictures/Safe` instead of sending it. Copies saved that way are never deleted on their own.
 
 New photos are looked for in the camera's folders, Download and Screenshots, and in any other folder you add in Rules, with
 everything inside it. The time moves 3 days, 1 hour and 27 minutes earlier, or by as much as you choose, always the same for every
@@ -45,7 +46,7 @@ updating.
 
 ### Covering what can be seen
 
-Before you share a photo, Careta looks for faces and writing and offers to cover them. You can tap each one or draw over
+Before you share or save a photo, Careta looks for faces and writing and offers to cover them. You can tap each one or draw over
 anything else with a box, an oval, a brush, a mask or a blur, and undo and redo each step. Covers are painted into the pixels
 before the copy is made, so nothing is left underneath.
 

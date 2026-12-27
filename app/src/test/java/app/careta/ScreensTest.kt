@@ -104,6 +104,11 @@ class ScreensTest {
         shot("photos") { App(store, Navigator(Screen.Photos)) }
     }
     @Test fun compare() { app(Screen.Compare(store.now.copies[0])); save("compare") }
+    @Test fun compareKept() {
+        val kept = store.now.copies[0].copy(id = 50, kept = true); store.update { it.copy(copies = it.copies + kept) }
+        app(Screen.Compare(kept)); save("compare-kept"); ui.onNodeWithText("You saved this copy, so Careta won’t delete it.").assertExists(); ui.onNodeWithText("Redo").assertDoesNotExist()
+        ui.onNodeWithText("Delete copy").performClick(); ui.onNodeWithText("Delete").performClick(); assertTrue(store.now.copies.none { it.id == 50L }); assertEquals(9, store.now.copies.size)
+    }
     @Test fun inspector() {
         shot("inspector") { Inspector(store, store.now, Navigator(), 100) }
         ui.onNodeWithText("Cover sensitive parts").performClick()
@@ -140,11 +145,12 @@ class ScreensTest {
         val taken = java.time.LocalDate.now().minusMonths(3)
         ui.setContent { CaretaTheme { ShareSheet(store.now, listOf(Uri.parse("content://media/external/images/media/100")), listOf(taken), apps, {}) { a, nothing -> sent += "${a.label}:$nothing"; "Nothing was shared." } } }
         save("share")
+        ui.onNodeWithText("Just copy").performClick(); save("share-copy"); ui.onNode(hasText("Save as", substring = true)).performClick(); ui.onNodeWithText("Save with nothing").performClick(); ui.onNodeWithText("Instagram").performClick()
         ui.onNode(hasText("Share as", substring = true)).performClick()
         ui.onNodeWithText("Wallapop").performClick(); save("share-nothing"); ui.onNodeWithText("Share with nothing").performClick()
         ui.onNodeWithText("Email").performClick(); ui.onNode(hasText("Share as", substring = true)).performClick(); ui.waitForIdle(); save("share-problem")
         ui.onNodeWithText("Share as ${store.now.today(taken).cityKey}").assertExists(); assertNotEquals(store.now.today(taken).slot, store.now.today().slot)
-        assertEquals(listOf("Instagram:false", "Wallapop:true", "Email:false"), sent)
+        assertEquals(listOf("Just copy:false", "Just copy:true", "Instagram:false", "Wallapop:true", "Email:false"), sent)
     }
     @Test fun shareVideo() {
         var go: ((Float) -> Unit)? = null

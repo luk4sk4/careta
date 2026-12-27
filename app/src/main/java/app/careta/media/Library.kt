@@ -84,6 +84,9 @@ class Library(private val context: Context) {
      */
     fun shareable(o: Output): Uri = address(if (o is VideoOutput) o.file else place(o.name).apply { outputStream().use(o::write) })
 
+    /** A copy that is already in the Safe album, to share as it is. */
+    fun again(id: Long, video: Boolean, name: String): Uri = address(place(name).apply { (resolver.openInputStream(uri(id, video)) ?: throw IOException("Can't open the copy")).use { i -> outputStream().use(i::copyTo) } })
+
     fun shareable(made: File): Uri = address(made.copyTo(place(made.name)))
 
     private fun address(file: File) = FileProvider.getUriForFile(context, "${context.packageName}.files", file)

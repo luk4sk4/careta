@@ -44,9 +44,12 @@ data class Settings(
     val faces: Fill = if (masks) Fill.MASK else Fill.PLAIN,
 )
 
-/** A photo or video in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. */
+/**
+ * A photo or video in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. When the person
+ * asked for it, it is [kept] until they delete it, and [sourceId] is [UNKNOWN] if the original isn't in the phone's collection.
+ */
 @Serializable
-data class Copy(val id: Long, val sourceId: Long, val slot: Int, val name: String, val made: Long, val video: Boolean = false)
+data class Copy(val id: Long, val sourceId: Long, val slot: Int, val name: String, val made: Long, val video: Boolean = false, val kept: Boolean = false)
 
 @Serializable
 data class Problem(val sourceId: Long, val reason: String, val video: Boolean = false)
@@ -85,6 +88,7 @@ data class AppState(
 }
 
 const val NOTHING = -1
+const val UNKNOWN = -1L
 
 val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
