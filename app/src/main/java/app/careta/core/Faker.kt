@@ -41,7 +41,19 @@ data class Fake(
     /** How the file is laid out when it is [whole]. */
     val look: Camera.Look,
     val exif: (thumbnail: ByteArray?) -> ByteArray,
-)
+) {
+    /**
+     * The whole file, put together as this phone does. [picture] draws the photo in the style asked for, or in Android's own when that is
+     * null, and [small] draws the small one inside the metadata. The lab (lab/LABORATORIO.md) makes its copies here too, so it attacks what the app writes.
+     */
+    fun file(map: BrightMap?, small: ((JpegStyle) -> ByteArray)?, picture: (JpegStyle?) -> ByteArray): ByteArray {
+        val saved = Camera.resaved(phone)
+        // The metadata block can't hold more than 64 KB. Few small pictures come near.
+        val thumbnail = small?.let { draw -> look.small.asSequence().map { Jpeg.rebuild(draw(it), null, if (look.vivid && !whole) saved else look.smallMarks) }.firstOrNull { it.size < look.room } }
+        val plain = if (whole) Jpeg.rebuild(picture(look.style), exif(thumbnail), look.marks, look.late) else Jpeg.rebuild(picture(null), exif(thumbnail), saved)
+        return map?.let { BrightMap.join(plain, it, samsung = phone.names == NameStyle.SAMSUNG) } ?: plain
+    }
+}
 
 /** What a video's copy will be called and say. */
 class FakeFilm(val name: String, val made: Instant?, val label: Label)

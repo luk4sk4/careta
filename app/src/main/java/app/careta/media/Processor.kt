@@ -126,11 +126,7 @@ class Processor(context: Context) {
         if (vivid) picture.setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
         val (tw, th) = Camera.small(fake.phone, fake.width, fake.height)
         val thumb = if (tw < fake.width) fill(picture, tw, th, keep = true) else null
-        val saved = Camera.resaved(fake.phone)
-        // The metadata block can't hold more than 64 KB. Few small pictures come near.
-        val thumbnail = thumb?.let { t -> fake.look.small.asSequence().map { Jpeg.rebuild(jpeg(t, it), null, if (fake.look.vivid && !vivid) saved else fake.look.smallMarks) }.firstOrNull { it.size < fake.look.room } }
-        val plain = if (fake.whole) Jpeg.rebuild(jpeg(picture, fake.look.style), fake.exif(thumbnail), fake.look.marks, fake.look.late) else Jpeg.rebuild(jpeg(picture, 95), fake.exif(thumbnail), saved)
-        val bytes = map?.let { BrightMap.join(plain, it, samsung = fake.phone.names == NameStyle.SAMSUNG) } ?: plain
+        val bytes = fake.file(map, thumb?.let { t -> { style -> jpeg(t, style) } }) { style -> if (style != null) jpeg(picture, style) else jpeg(picture, 95) }
         picture.recycle(); thumb?.recycle()
         checkDisguise(bytes, fake, identity)
         return PhotoOutput(bytes, fake.name, "image/jpeg", identity, fake.taken)
