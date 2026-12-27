@@ -19,7 +19,9 @@ MODELS = {
 }
 AGENT = {"User-Agent": "metadata-test-fetcher/1.0 (offline metadata tests)"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pruebas", "fotos")
-HEAD, PAUSE, PAGES = 256 * 1024, 8, 8
+HEAD, PAUSE = 256 * 1024, 8
+# Commons lists by title, and one person gives many alike. Starting at many letters finds more people than reading on.
+LETTERS = ["", "2", "5", "A", "B", "C", "D", "F", "G", "I", "K", "L", "M", "O", "P", "R", "S", "T", "V", "W"]
 
 def get(url, span=None):
     for attempt in range(3):
@@ -31,16 +33,14 @@ def get(url, span=None):
 
 def listing(category):
     """Original files only, taking turns between photographers so one person's habits don't stand for a phone."""
-    found, more = collections.defaultdict(list), {}
-    for _ in range(PAGES):
+    found, seen = collections.defaultdict(list), set()
+    for letter in LETTERS:
         q = dict(action="query", format="json", formatversion=2, generator="categorymembers", gcmtitle=f"Category:Taken with {category}", gcmtype="file", gcmlimit=50,
-                 prop="imageinfo", iiprop="url|size|user|extmetadata|mime|metadata", iiextmetadatafilter="LicenseShortName", **more)
+                 prop="imageinfo", iiprop="url|size|user|extmetadata|mime|metadata", iiextmetadatafilter="LicenseShortName", gcmstartsortkeyprefix=letter)
         r = json.loads(get("https://commons.wikimedia.org/w/api.php?" + P.urlencode(q)))
         for p in r.get("query", {}).get("pages", []):
-            i = p.get("imageinfo", [{}])[0]
-            if i.get("mime") == "image/jpeg" and i["size"] > 700_000: found[i["user"]].append((p["title"], i))
-        more = r.get("continue")
-        if not more: break
+            i = p.get("imageinfo", [{}])[0]; new = p["title"] not in seen; seen.add(p["title"])
+            if new and i.get("mime") == "image/jpeg" and i["size"] > 700_000: found[i["user"]].append((p["title"], i))
     people = list(found.values())
     while people:
         for files in list(people):
