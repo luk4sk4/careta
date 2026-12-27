@@ -2,7 +2,8 @@
 
 What a photo says comes from the API, fifty at a time (datos.json). Only a few files come from the servers that keep them, one by one
 and slowly, because they ask for that: the first is whole and of the rest just the first 256 KB. If they still say no, this stops.
-fuentes.tsv says who made each one and under which licence. Nothing here is part of the app.
+fuentes.tsv says who made each one and under which licence. Nothing here is part of the app. Asking again for more files keeps the ones
+there are, with their numbers. With 0 files it only renews the descriptions.
 
     python tools/fetch_samples.py [files per model] [model ...]
 """
@@ -18,7 +19,7 @@ MODELS = {
 }
 AGENT = {"User-Agent": "metadata-test-fetcher/1.0 (offline metadata tests)"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pruebas", "fotos")
-HEAD, PAUSE = 256 * 1024, 8
+HEAD, PAUSE, PAGES = 256 * 1024, 8, 8
 
 def get(url, span=None):
     for attempt in range(3):
@@ -31,7 +32,7 @@ def get(url, span=None):
 def listing(category):
     """Original files only, taking turns between photographers so one person's habits don't stand for a phone."""
     found, more = collections.defaultdict(list), {}
-    for _ in range(3):
+    for _ in range(PAGES):
         q = dict(action="query", format="json", formatversion=2, generator="categorymembers", gcmtitle=f"Category:Taken with {category}", gcmtype="file", gcmlimit=50,
                  prop="imageinfo", iiprop="url|size|user|extmetadata|mime|metadata", iiextmetadatafilter="LicenseShortName", **more)
         r = json.loads(get("https://commons.wikimedia.org/w/api.php?" + P.urlencode(q)))
@@ -52,19 +53,20 @@ def main():
         folder = os.path.join(OUT, model); os.makedirs(folder, exist_ok=True)
         items = list(listing(MODELS[model]))
         with open(os.path.join(folder, "datos.json"), "w", encoding="utf8") as f:
-            json.dump([{"title": t, "width": i["width"], "height": i["height"], "size": i["size"], "exif": {m["name"]: m["value"] for m in i.get("metadata") or []}} for t, i in items], f, ensure_ascii=False)
+            json.dump([{"title": t, "width": i["width"], "height": i["height"], "size": i["size"], "user": i["user"], "exif": {m["name"]: m["value"] for m in i.get("metadata") or []}} for t, i in items], f, ensure_ascii=False)
         # Untouched ones: the camera's own size, no editor.
         def plain(i):
             m = {x["name"]: x["value"] for x in i.get("metadata") or []}
             return m.get("Model") and not any(w in str(m.get("Software", "")).lower() for w in ("adobe", "gimp", "snapseed", "photo", "picasa", "lightroom"))
-        with open(os.path.join(folder, "fuentes.tsv"), "w", encoding="utf8") as f:
-            f.write("file\tsize\twidth\theight\tauthor\tlicence\ttitle\turl\n")
-            for n, (title, i) in enumerate([x for x in items if plain(x[1])][:many]):
-                url = i["url"].split("?")[0]; name = f"{n:03d}" + (".head" if n else ".jpg"); path = os.path.join(folder, name)
-                if not os.path.exists(path):
-                    data = get(url, f"0-{HEAD - 1}" if n else None); time.sleep(PAUSE)
-                    with open(path, "wb") as o: o.write(data)
-                f.write("\t".join(map(str, (name, i["size"], i["width"], i["height"], i["user"], i.get("extmetadata", {}).get("LicenseShortName", {}).get("value", "?"), title, url))) + "\n"); f.flush()
-        print(model, len(items), "described", flush=True)
+        # Those already here keep their number: a new photo on Commons would otherwise move the rest.
+        table = os.path.join(folder, "fuentes.tsv"); rows = open(table, encoding="utf8").read().splitlines()[1:] if os.path.exists(table) else []
+        here = {r.split("\t")[6] for r in rows}; number = max([int(r[:3]) for r in rows], default=-1) + 1
+        for title, i in [x for x in items if plain(x[1]) and x[0] not in here][:max(0, many - len(rows))]:
+            url = i["url"].split("?")[0]; name = f"{number:03d}" + (".head" if number else ".jpg")
+            data = get(url, f"0-{HEAD - 1}" if number else None); time.sleep(PAUSE); number += 1
+            with open(os.path.join(folder, name), "wb") as o: o.write(data)
+            rows.append("\t".join(map(str, (name, i["size"], i["width"], i["height"], i["user"], i.get("extmetadata", {}).get("LicenseShortName", {}).get("value", "?"), title, url))))
+            with open(table, "w", encoding="utf8") as f: f.write("\n".join(["file\tsize\twidth\theight\tauthor\tlicence\ttitle\turl", *rows]) + "\n")
+        print(model, len(items), "described by", len({i["user"] for _, i in items}), "people,", len(rows), "files", flush=True)
 
 if __name__ == "__main__": main()
