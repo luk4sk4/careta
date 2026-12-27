@@ -2,6 +2,10 @@
 
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
+**Hecho en la 1.4.1:** código abierto con licencia AGPL 3.0, [demo en el navegador](https://luk4sk4.github.io/careta/) y vídeo. Dos
+fallos que salieron al grabarlo: una foto podía quedarse sin copia si la cámara la guardaba mientras se acababa otra, e Inicio repetía la
+última foto en vez de enseñar la nueva.
+
 **Hecho en la 1.4:** fotos HEIC, con movimiento y HDR; de 10 a 15 móviles y de 16 a 44 ciudades, comprobadas en el mapa; y
 cada copia escrita como lo hacía ese móvil el día de la foto, no solo como lo hace un modelo. **Falta de esas etapas:** una semana de uso en
 tu móvil y medir cuántas caras se escapan.
@@ -106,14 +110,13 @@ frases que te señalan y propondría otras, sin salir del móvil. Es la apuesta 
 | **2.0 Lo que se ve** | Caras, matrículas, carteles y pistas del lugar, en fotos y luego en vídeo | El laboratorio mide cuánto baja el acierto |
 | **2.5 Identidades** | Rutinas, una por app, historial de lo que sabe cada una | Un año de copias sin contradicciones |
 | **3.0 Todo** | Voz y forma de escribir | |
-| **F-Droid** | Opcional, desde la 1.5: licencia libre, código público y compilación repetible | Tú decides si se publica |
+| **F-Droid** | Opcional, desde la 1.5: compilación repetible (la licencia libre y el código público ya están) | Tú decides si se publica |
 
 El laboratorio va antes que las funciones vistosas porque decide si lo demás funciona de verdad.
 
 No pongo fechas porque no sé cuántas horas le puedes dedicar.
 
-**Si llega a F-Droid** hay que elegir licencia, hacer público el código y que la
-[compilación se pueda repetir](https://f-droid.org/docs/Reproducible_Builds/) con el mismo resultado. Ojo con una fecha
+**Si llega a F-Droid** falta que la [compilación se pueda repetir](https://f-droid.org/docs/Reproducible_Builds/) con el mismo resultado. Ojo con una fecha
 externa: durante 2027 Google quiere [exigir desarrolladores verificados](https://support.google.com/android-developer-console/answer/16561738?hl=en)
 en los móviles certificados de todo el mundo. Las demás apps necesitarán un permiso especial en los ajustes o instalarse
 por cable. La cuenta gratuita de Google cubre hasta 50 dispositivos sin documento de identidad.

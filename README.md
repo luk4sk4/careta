@@ -3,6 +3,10 @@
 An Android app that makes copies of your photos, videos and documents with someone else's metadata: another name, another phone,
 another city, another time. You get a new identity each month. Originals are never changed, and the app has no internet permission.
 
+**[Try it in your browser](https://luk4sk4.github.io/careta/)**: real screens of the app you can press, and a video of 40 seconds.
+
+[![Careta’s promo video](demo/video/poster-en-wide.jpg)](https://luk4sk4.github.io/careta/)
+
 ## Photos
 
 1. Android wakes the app when a new photo appears (`work/Watcher.kt`).
@@ -122,6 +126,27 @@ The tests also run on Windows. The PDF ones draw pages with `tools/render_pdf.py
 `RENDER=android` to imitate the viewer on a phone. `tools/make_pdf_samples.py` and `tools/make_office_samples.py` make the
 sample files, and `tools/make_video_samples.py` the videos (needs ffmpeg); every hidden thing in them is a word starting
 with SECRET. With ffmpeg installed, the video tests also check that every frame and sound decodes the same as before.
+
+## Demo and video
+
+`demo/` is the page above, plain HTML, CSS and JavaScript. `.github/workflows/pages.yml` publishes it with each push that
+changes it. `node demo/check.mjs` checks that every button leads somewhere and nothing is missing. To see it, run
+`python -m http.server` inside `demo/`.
+
+`promo/` makes the video with [Remotion](https://www.remotion.dev) from the same screens, in Spanish and English, upright and wide:
+
+    npm install
+    npx remotion studio
+    npx remotion render en-wide out/careta-en-wide.mp4
+
+Every text is in `src/words.ts`. `make_music.py` writes the music with `numpy`, and it follows the same beats as `src/Story.tsx`, so
+move both together. Remotion has [its own licence](https://www.remotion.dev/license), free for individuals.
+
+The screens come from an emulator with invented data. The photos in them are from Unsplash under CC0; the page names who took each one.
+
+## Licence
+
+Careta is free software under the [GNU Affero General Public License 3.0](LICENSE).
 
 ## Libraries
 
