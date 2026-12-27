@@ -62,7 +62,7 @@ fun Scan(state: AppState, nav: Navigator) {
         Card(Color.White) {
             Icon(Glyph.PHOTOS, 40.dp)
             Section(tr("Photos"), Modifier.padding(top = 12.dp))
-            Text(tr("New photos already get a safe copy. Look inside any photo to see what the original says."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
+            Text(tr("New photos already get a safe copy. Look inside any photo to see what the original says, and cover what nobody should see."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
             BigButton(tr("Choose a photo"), light = true, back = Ground) { nav.open(Screen.Inspector) }
         }
         Spacer(Modifier.height(14.dp))

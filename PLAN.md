@@ -69,7 +69,8 @@ del código y da una puntuación, así que se ve si cada versión protege más o
 ### 2. Lo que se ve y lo que se oye
 
 Antes de compartir, Careta marca caras, matrículas, carteles, pantallas, documentos y pistas del lugar, y propone taparlos.
-Tú decides con un toque. Lo tapado se borra de los píxeles; un desenfoque a veces se puede deshacer.
+Tú decides con un toque. Lo tapado se borra de los píxeles; un desenfoque normal a veces se puede deshacer, así que el de Careta solo guarda
+  unos pocos colores medios con errores al azar.
 
 - Todo dentro del móvil, sin permiso de internet, y con modelos abiertos para poder estar en F-Droid.
 - Después, lo mismo en vídeo siguiendo cada cara entre fotogramas, y cambiar la voz.

@@ -9,6 +9,7 @@ import app.careta.core.Faker
 import app.careta.core.Generator
 import app.careta.core.Identity
 import app.careta.core.Rotation
+import app.careta.media.Fill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -38,8 +39,9 @@ data class Settings(
     val tell: Boolean = true,
     /** Copy new videos too. Off unless asked for, because each copy takes as much room as the video. */
     val videos: Boolean = false,
-    /** Cover faces with a mask rather than a plain shape. */
+    /** Until version 1.4, faces got a mask or, without this, a plain shape. */
     val masks: Boolean = true,
+    val faces: Fill = if (masks) Fill.MASK else Fill.PLAIN,
 )
 
 /** A photo or video in the Safe album. [slot] is the identity used, or [NOTHING] when metadata was only removed. */

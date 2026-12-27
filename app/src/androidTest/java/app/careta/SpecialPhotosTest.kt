@@ -11,7 +11,9 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.careta.core.*
+import app.careta.media.Cover
 import app.careta.media.Covers
+import app.careta.media.Fill
 import app.careta.media.Processor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -99,7 +101,7 @@ class SpecialPhotosTest {
         val file = File(app.cacheDir, "glowing.jpg").apply { writeBytes(glowing()) }
         try {
             val pixel = Generator.year(7).first().copy(phoneKey = "p8")
-            val face = Covers(listOf(Spot(Sight.FACE, 0.1f, 0.3f, 0.2f, 0.5f)), null)
+            val face = Covers(listOf(Cover.Found(Spot(Sight.FACE, 0.1f, 0.3f, 0.2f, 0.5f))), Fill.BLUR)
             fun light(who: Identity?, covers: Covers = Covers.NONE) = processor.make(Uri.fromFile(file), 5, who, DateMode.KEEP, 9, covers = covers).bytes.let { BitmapFactory.decodeByteArray(it, 0, it.size) }.gainmap
             val gain = light(pixel)!!; val map = gain.gainmapContents
             fun at(b: Bitmap, x: Float, y: Float) = b.copy(Bitmap.Config.ARGB_8888, false).getPixel((b.width * x).toInt(), (b.height * y).toInt()).let { if (b.config == Bitmap.Config.ALPHA_8) Color.alpha(it) else Color.red(it) }

@@ -104,7 +104,11 @@ class ScreensTest {
         shot("photos") { App(store, Navigator(Screen.Photos)) }
     }
     @Test fun compare() { app(Screen.Compare(store.now.copies[0])); save("compare") }
-    @Test fun inspector() { shot("inspector") { Inspector(store, store.now, Navigator(), 100) } }
+    @Test fun inspector() {
+        shot("inspector") { Inspector(store, store.now, Navigator(), 100) }
+        ui.onNodeWithText("Cover sensitive parts").performClick()
+        assertTrue(org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getBooleanExtra(app.careta.share.COVER, false))
+    }
     @Test fun rules() { app(Screen.Rules); save("rules")
         ui.onNodeWithText("Screenshots").performScrollTo().performClick(); assertTrue(Folder.SCREENSHOTS in store.now.settings.folders)
         ui.onNodeWithText("Remove").performScrollTo().performClick(); assertEquals(app.careta.core.DateMode.REMOVE, store.now.settings.dates); save("rules-end"); ui.onNodeWithText("How much").assertDoesNotExist() }

@@ -174,6 +174,11 @@ class PhotoTest {
         for (bad in listOf(tree("primary:"), tree("primary:Pictures/Safe"), tree("downloads", "com.android.providers.downloads.documents"))) assertNull(bad)
     }
 
+    @Test fun `the choice between masks and plain shapes survives the update`() {
+        fun read(s: String) = json.decodeFromString(Settings.serializer(), s)
+        assertEquals(Fill.PLAIN, read("""{"masks":false}""").faces); assertEquals(Fill.MASK, read("""{"masks":true}""").faces); assertEquals(Fill.BLUR, read("""{"masks":true,"faces":"BLUR"}""").faces)
+    }
+
     @Test fun `screenshots are cleaned, not disguised`() = runBlocking {
         val store = readyStore(setOf(Folder.SCREENSHOTS))
         media.add("Screenshot_1.jpg", "Pictures/Screenshots/", scene(300, 600).jpeg())

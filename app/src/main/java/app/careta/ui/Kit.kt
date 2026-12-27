@@ -169,6 +169,9 @@ enum class Glyph(d: String) {
     CLOCK("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 8v4l3 2"), CROP("M7 3v14h14 M3 7h14v14"), PEN("M4 20l1-5L16 4l4 4L9 19z"),
     FILE("M6 3h8l5 5v13H6z M14 3v5h5 M9 13h7 M9 17h5"), EYE("M2.5 12 Q12 2 21.5 12 Q12 22 2.5 12Z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5"),
     PLAY("M8 5 L19 12 L8 19Z"),
+    UNDO("M9 5 L4.5 9.5 L9 14 M5 9.5h9a5 5 0 0 1 0 10h-4"), REDO("M15 5 L19.5 9.5 L15 14 M19 9.5h-9a5 5 0 0 0 0 10h4"),
+    BOX("M4 6h16v12H4z"), OVAL("M12 5.5c5 0 8.5 3 8.5 6.5s-3.5 6.5-8.5 6.5s-8.5-3-8.5-6.5s3.5-6.5 8.5-6.5z"),
+    BRUSH("M3.5 17 C7 4 10.5 6 11 11 S14 20 20.5 7"), BLUR("M12 3.5 C16.5 9 18.5 12 18.5 14.5 a6.5 6.5 0 0 1-13 0 C5.5 12 7.5 9 12 3.5Z"),
     PERSON("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4.5 20.5 Q5 15 12 15 Q19 15 19.5 20.5"), INFO("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 11v5 M12 8v.5");
 
     val path by lazy { path(d) }
@@ -193,10 +196,10 @@ fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign? = null) 
     Text(text, modifier, fontSize = 15.sp, lineHeight = 21.sp, color = Muted, textAlign = align)
 
 @Composable
-fun IconButton(glyph: Glyph, label: String, back: Color = Color.Transparent, onClick: () -> Unit) = Box(
-    Modifier.size(48.dp).clip(CircleShape).background(back).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+fun IconButton(glyph: Glyph, label: String, back: Color = Color.Transparent, color: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit) = Box(
+    Modifier.size(48.dp).clip(CircleShape).background(back).clickable(enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
     Alignment.Center,
-) { Icon(glyph) }
+) { Icon(glyph, color = if (enabled) color else color.copy(alpha = 0.35f)) }
 
 @Composable
 fun Bar(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) = Row(

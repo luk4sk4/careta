@@ -41,6 +41,7 @@ import app.careta.media.Library
 import app.careta.media.Originals
 import app.careta.media.Processor
 import app.careta.media.Videos
+import app.careta.share.COVER
 import app.careta.share.ShareActivity
 import app.careta.work.Copier
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,8 @@ private fun dayName(d: LocalDate, today: LocalDate) = when (d) { today -> tr("To
 
 fun shareIntent(context: Context, vararg ids: Long, video: Boolean = false): Intent = shareIntent(context, ids.map { Library(context).uri(it, video) }, video)
 
-fun shareIntent(context: Context, uris: List<Uri>, video: Boolean): Intent = Intent(context, ShareActivity::class.java)
+/** With [cover], it starts with hiding what can be seen. */
+fun shareIntent(context: Context, uris: List<Uri>, video: Boolean, cover: Boolean = false): Intent = Intent(context, ShareActivity::class.java).putExtra(COVER, cover)
     .setAction(Intent.ACTION_SEND_MULTIPLE).setType(if (video) "video/*" else "image/*")
     .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
 
@@ -250,7 +252,10 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
             if (leaks != null && sights != null) sightsText(sights.faces, sights.texts)?.let { LeakRow(Leak(LeakKind.SEEN, tr("What can be seen"), tr("{0}. You can cover them before you share.", it))) }
             Text(if (video) tr("Careta can’t hide what’s visible or can be heard. Check for faces, street signs and voices yourself.") else if (sights?.looking == true) tr("Looking for faces and writing…") else tr("Careta looks for faces and writing, but it can miss some and it doesn’t recognise places. Have a look yourself too."), Modifier.padding(vertical = 16.dp), fontSize = 15.sp)
         }
-        if (leaks != null) BigButton(tr("Share it safely"), Modifier.padding(vertical = 12.dp).navigationBarsPadding()) { context.startActivity(shareIntent(context, listOf(uri), video)) }
+        if (leaks != null) Column(Modifier.padding(vertical = 12.dp).navigationBarsPadding(), Arrangement.spacedBy(10.dp)) {
+            BigButton(tr("Share it safely")) { context.startActivity(shareIntent(context, listOf(uri), video)) }
+            if (!video) BigButton(tr("Cover sensitive parts"), light = true) { context.startActivity(shareIntent(context, listOf(uri), video = false, cover = true)) }
+        }
     }
 }
 

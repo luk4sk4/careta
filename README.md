@@ -46,7 +46,13 @@ updating.
 ### Covering what can be seen
 
 Before you share a photo, Careta looks for faces and writing and offers to cover them. You can tap each one or draw over
-anything else. Covers are painted into the pixels before the copy is made, so nothing is left underneath.
+anything else with a box, an oval, a brush, a mask or a blur, and undo and redo each step. Covers are painted into the pixels
+before the copy is made, so nothing is left underneath.
+
+A usual blur can sometimes be undone: [this study](https://petsymposium.org/popets/2016/popets-2016-0047.php) read blurred and
+pixelated text. Careta's (`Smear` in `media/Covers.kt`) keeps only a few average colours, each a bit wrong at random, and paints a
+soft surface with them. A face comes down to about five by six colours. It still says a little, such as the colour of the hair, so
+the app recommends a box for names and numbers.
 
 Two small open models do the looking, on the phone (`core/Finder.kt`). `core/Net.kt` runs them, about 200 lines instead of a
 library of several megabytes. The photo is searched whole and then in four overlapping parts, for small faces
