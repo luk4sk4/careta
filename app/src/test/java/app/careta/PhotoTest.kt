@@ -242,6 +242,18 @@ class PhotoTest {
         assertEquals(3, media.rows.size)
     }
 
+    @Test fun `a RAW photo that says it is a JPEG is never opened`() = runBlocking {
+        val store = readyStore()
+        val raw = "II*\u0000".toByteArray(Charsets.ISO_8859_1) + byteArrayOf(8, 0, 0, 0) + ByteArray(500)
+        val id = media.add("IMG-20250120-WA0005.jpg", "DCIM/Camera/", raw)
+        Copier(app).catchUp()
+        assertTrue(store.now.copies.isEmpty()); assertTrue(store.now.problems.single().reason, store.now.problems.single().reason.contains("RAW"))
+        assertThrows(NotSafe::class.java) { Processor(app).facts(uri(id)) }; assertThrows(NotSafe::class.java) { Processor(app).upright(uri(id), 100) }
+        // The preview of what another app shares is drawn inside Careta, so it has to pass the same check.
+        fun shared(name: String, bytes: ByteArray) = Uri.parse("content://another.app/$name").also { shadowOf(app.contentResolver).registerInputStreamSupplier(it) { ByteArrayInputStream(bytes) } }
+        assertFalse(Originals(app).showable(shared("raw", raw))); assertTrue(Originals(app).showable(shared("good", scene(30, 30).jpeg())))
+    }
+
     @Test fun `pictures that move keep moving, without notes and never as a photo`() = runBlocking {
         val store = readyStore(); store.update { it.copy(settings = it.settings.copy(folders = it.settings.folders + Folder.DOWNLOADS)) }
         fun sample(k: String) = javaClass.getResourceAsStream("/moving/$k")!!.readBytes()

@@ -18,6 +18,7 @@ import app.careta.core.Camera
 import app.careta.core.DateMode
 import app.careta.core.Fake
 import app.careta.core.Faker
+import app.careta.core.Format
 import app.careta.core.Generator
 import app.careta.core.Geo
 import app.careta.core.Hidden
@@ -64,6 +65,9 @@ class Processor(context: Context) {
 
     /** A photo read into memory once, so everything after that looks at the same bytes. */
     private class Photo(val bytes: ByteArray) {
+        // Before anything else reads it: some files are made to break into the phone of whoever opens them.
+        init { if (Format.of(bytes) == null) throw NotSafe(tr("Careta doesn’t open this kind of file, such as RAW photos. Some are made to break into phones.")) }
+
         val hidden = Hidden.read(bytes)
         // Android's reader misses the metadata and the turn of some HEIC photos, so there it only gets the block Careta found.
         val exif = hidden.exif?.let { ExifInterface(ByteArrayInputStream("Exif\u0000\u0000".toByteArray() + it.ifEmpty()), ExifInterface.STREAM_TYPE_EXIF_DATA_ONLY) } ?: ExifInterface(ByteArrayInputStream(bytes))

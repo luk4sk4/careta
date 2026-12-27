@@ -1,6 +1,7 @@
 package app.careta.ui
 
 import app.careta.core.tr
+import app.careta.media.Originals
 import android.content.Context
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Animatable
@@ -300,7 +301,7 @@ private val thumbs = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
 
 /** Replaced in tests, where there is no photo collection. */
 var loadThumb: (Context, Uri, Int) -> ImageBitmap? = { context, uri, side ->
-    runCatching { context.contentResolver.loadThumbnail(uri, Size(side, side), null).asImageBitmap() }.getOrNull()
+    runCatching { if (Originals(context).showable(uri)) context.contentResolver.loadThumbnail(uri, Size(side, side), null).asImageBitmap() else null }.getOrNull()
 }
 
 @Composable

@@ -24,6 +24,21 @@ class HiddenTest {
         return out.toByteArray()
     }
 
+    @Test fun `only the kinds of picture Careta knows are opened, whatever the name says`() {
+        fun moving(name: String) = javaClass.getResourceAsStream("/moving/$name")!!.readBytes()
+        assertEquals(Format.JPEG, Format.of(picture(8, 8)))
+        assertEquals(Format.HEIF, Format.of(sample("turned1")))
+        for ((ending, format) in listOf("gif" to Format.GIF, "webp" to Format.WEBP, "png" to Format.PNG)) for (k in listOf("dot", "still")) assertEquals(format, Format.of(moving("$k.$ending")))
+        assertEquals(Format.BMP, Format.of("BM".toByteArray() + ByteArray(60)))
+        // A camera's RAW photo is a TIFF, in either byte order. Those of Canon come in boxes, like a video.
+        for (raw in listOf("II*\u0000", "MM\u0000*", "\u0000\u0000\u0000\u0018ftypcrx \u0000\u0000\u0000\u0001crx isom")) assertNull(raw, Format.of(raw.toByteArray(Charsets.ISO_8859_1) + ByteArray(60)))
+        assertNull("a format only Samsungs open", Format.of("QMG".toByteArray() + ByteArray(60)))
+        assertNull(Format.of(video("phone.mp4"))); assertNull(Format.of(ByteArray(0))); assertNull(Format.of(byteArrayOf(-1, 0xD8.toByte())))
+        // The first bytes are enough, however slowly they come.
+        val slow = object : java.io.FilterInputStream(sample("turned1").inputStream()) { override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, minOf(len, 7)) }
+        assertEquals(Format.HEIF, Format.of(slow))
+    }
+
     @Test fun `a HEIC says how it was held in every way there is`() {
         for (n in 1..8) assertEquals(n, Hidden.read(sample("turned$n")).orientation)
     }

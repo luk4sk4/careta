@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import app.careta.core.Format
 import app.careta.core.mix
 import java.io.IOException
 import java.time.Instant
@@ -26,6 +27,12 @@ class Originals(context: Context) {
     }
 
     fun isVideo(uri: Uri) = resolver.getType(uri)?.startsWith("video/") == true
+
+    /**
+     * Whether its preview may be shown. Android draws those of its own photo collection outside Careta, but a photo that another app
+     * shares is drawn in here, so it has to be of a kind Careta opens.
+     */
+    fun showable(uri: Uri): Boolean = uri.authority == MediaStore.AUTHORITY || isVideo(uri) || resolver.openInputStream(uri)?.use(Format::of) != null
 
     fun name(uri: Uri): String =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: ""

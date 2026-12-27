@@ -111,6 +111,9 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
   can tell a copy from a photo straight from the camera. For the newer format of the Galaxy S21, S22 and A54 there was no real photo
   of the same phone to compare with, only other Galaxys. The Xiaomi 13 puts such blocks inside its metadata, so new
   identities no longer get that phone, though you can still choose it.
+- It doesn't open RAW photos or any other kind of file it doesn't know (`core/Format.kt`), whatever their name says. Careta opens new
+  photos by itself, and [spyware has come into phones](https://unit42.paloaltonetworks.com/landfall-is-new-commercial-grade-android-spyware/) in a
+  RAW photo called `.jpg`. A flaw in how Android reads the usual kinds could still be used: keep your phone up to date.
 - Android can't open some HEIC photos, such as the 10-bit ones of Sony cameras. Careta says so and makes no copy.
 - Apps that can read your whole gallery still see the originals.
 - Many apps get no location at all when they read the Safe album, because Android blanks it. The share menu avoids that.

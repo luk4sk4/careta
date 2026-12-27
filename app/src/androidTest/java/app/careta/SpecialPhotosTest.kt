@@ -14,10 +14,12 @@ import app.careta.core.*
 import app.careta.media.Cover
 import app.careta.media.Covers
 import app.careta.media.Fill
+import app.careta.media.NotSafe
 import app.careta.media.Processor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -58,6 +60,31 @@ class SpecialPhotosTest {
                 assertEquals("$name $who", "red, green, blue, yellow", corners(copy.bytes)); assertEquals("image/jpeg", copy.mime)
             }
         }
+    }
+
+    /** A small RAW photo as a camera would save it: one grey for every point, and how to make colours out of them. */
+    private fun raw(): ByteArray {
+        val side = 256
+        fun words(id: Int, vararg v: Int) = Tag(id, 3, v.size, ByteArray(v.size * 2) { (v[it / 2] shr (it % 2 * 8)).toByte() })
+        fun tiff(at: Int) = ExifWriter.tiff(listOf(
+            Tag.long(0x00FE, 0), Tag.long(0x0100, side), Tag.long(0x0101, side), Tag.short(0x0102, 16), Tag.short(0x0103, 1), Tag.short(0x0106, 32803),
+            Tag.ascii(0x010F, "Google"), Tag.ascii(0x0110, "Pixel 7"), Tag.long(0x0111, at), Tag.short(0x0112, 1), Tag.short(0x0115, 1), Tag.long(0x0116, side),
+            Tag.long(0x0117, side * side * 2), Tag.short(0x011C, 1), words(0x828D, 2, 2), Tag.bytes(0x828E, 0, 1, 1, 2),
+            Tag.bytes(0xC612, 1, 4, 0, 0), Tag.bytes(0xC613, 1, 1, 0, 0), Tag.ascii(0xC614, "Google Pixel 7"), Tag.long(0xC61D, 65535),
+            Tag.rational(0xC621, *Array(9) { (if (it % 4 == 0) 1L else 0L) to 1L }).let { Tag(it.id, 10, 9, it.data) },
+            Tag.rational(0xC628, 1L to 1L, 1L to 1L, 1L to 1L), Tag.short(0xC65A, 21),
+        ), emptyList(), emptyList(), null)
+        return tiff(tiff(0).size) + ByteArray(side * side * 2) { 0x40 }
+    }
+
+    /** Spyware came into Samsungs in a RAW photo called .jpg, which Android opens as gladly as any other. */
+    @Test fun a_RAW_photo_with_another_name_never_reaches_Android() {
+        val file = File(app.cacheDir, "IMG-20250120-WA0005.jpg").apply { writeBytes(raw()) }
+        try {
+            assertNotNull("Android would open it", BitmapFactory.decodeFile(file.path))
+            for (open in listOf<() -> Any>({ processor.facts(Uri.fromFile(file)) }, { processor.upright(Uri.fromFile(file), 100) }, { processor.make(Uri.fromFile(file), 5, identity, DateMode.KEEP, 9) }))
+                assertTrue(assertThrows(NotSafe::class.java) { open() }.message!!.contains("RAW"))
+        } finally { file.delete() }
     }
 
     /** Galaxys write wide colours, which must look the same whatever the original was like and whoever the copy is from. */

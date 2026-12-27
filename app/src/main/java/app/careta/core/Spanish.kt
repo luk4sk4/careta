@@ -242,6 +242,7 @@ internal val SPANISH: Map<String, String> = mapOf(
     "Can’t save in Download" to "No se puede guardar en Descargas",
     "Careta isn’t allowed to open this photo." to "Careta no tiene permiso para abrir esta foto.",
     "The photo couldn’t be read. It may have been moved or deleted." to "No se pudo leer la foto. Puede que se haya movido o borrado.",
+    "Careta doesn’t open this kind of file, such as RAW photos. Some are made to break into phones." to "Careta no abre este tipo de archivo, como las fotos RAW. Algunos están hechos para colarse en el móvil.",
     "This file isn’t a picture Careta can read." to "Careta no puede leer esta imagen.",
     "This photo is too large for your phone’s free memory." to "Esta foto es demasiado grande para la memoria libre de tu móvil.",
     "Careta isn’t allowed to open this video." to "Careta no tiene permiso para abrir este vídeo.",
