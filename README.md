@@ -50,6 +50,10 @@ copy follows the version its phone had on the day of the photo. `core/Updates.kt
 `tools/fetch_updates.py` brings it up to date. Run it now and then: otherwise copies of new photos come from a phone that stopped
 updating.
 
+The numbers follow the phone too: time, ISO, brightness and focus. `core/Meter.kt` takes from the real photo only how much light
+there was, a little changed, and splits it as the fake phone's camera would. Your own numbers would give the copy away, and could
+lead back to the original.
+
 ### Covering what can be seen
 
 Before you share or save a photo, Careta looks for faces and writing and offers to cover them. You can tap each one or draw over

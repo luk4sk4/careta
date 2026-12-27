@@ -2,9 +2,9 @@
 
 Escrito el 26 de diciembre de 2026, con la versión 1.2.
 
-**Hecho, para la próxima versión:** [el laboratorio](lab/LABORATORIO.md) que ataca a Careta y le pone nota con cada cambio. **La 1.5 saca 9 de 100**, así que
-hoy un experto distingue casi siempre una copia de una foto real del mismo móvil. Lo siguiente es arreglar lo que más delata: el brillo y el ISO de cada
-móvil, las milésimas de segundo en fotos de antes de Android 13 y la exposición en nanosegundos desde One UI 7.
+**Hecho, para la próxima versión:** [el laboratorio](lab/LABORATORIO.md) que ataca a Careta y le pone nota con cada cambio, y arreglar lo que más delataba.
+**La 1.5 saca 7 de 100 y la próxima, 76 (con 10 de margen).** Las copias llevan ahora el ISO, la exposición, el brillo y el enfoque que habría puesto su móvil, no los
+de la foto original, y las verticales de Samsung se guardan tumbadas, como hace la cámara. Falta conseguir más fotos de los móviles con pocas.
 
 También para la próxima: medir cuántas caras se escapan, y que se escapen menos. En 538 fotos públicas difíciles, casi
 todas de grupos y multitudes, con 5.779 caras marcadas a mano:

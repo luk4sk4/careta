@@ -1,6 +1,6 @@
 # El laboratorio
 
-Escrito el 27 de diciembre de 2026, con la versión 1.5. Es la apuesta 1 de [PLAN.md](../PLAN.md).
+Escrito el 27 de diciembre de 2026. Es la apuesta 1 de [PLAN.md](../PLAN.md).
 
 ## Qué pregunta contesta
 
@@ -9,28 +9,57 @@ Escrito el 27 de diciembre de 2026, con la versión 1.5. Es la apuesta 1 de [PLA
 La respuesta es un número de 0 a 100 por versión. **100: acierta lo mismo que tirando una moneda. 0: acierta siempre.** Con él se ve
 si un cambio protege más o menos que antes, sin fiarse de la impresión de nadie.
 
-## Resultado de la 1.5
+## Resultado
 
-**9 de 100, con 3 de margen.** Un experto que compare los números de una copia con los de fotos reales del mismo móvil casi siempre acierta. La compara
-con 883 fotos reales descritas y 90 archivos, de 15 móviles; 1069 fotos de 194 personas sirven para hacer las copias.
+| Versión | Nota | Con qué se midió |
+|---|---|---|
+| 1.5 | 7 ± 2 | Este laboratorio. En su primera forma le ponía 9 ± 3 |
+| **La próxima** | **76 ± 10** | 839 fotos reales descritas y 85 archivos, de 15 móviles; copias a partir de 980 fotos de 183 personas |
+
+**Examen con gente nueva.** Las reglas de la app se aprendieron mirando casi las mismas fotos con las que se pone la nota, así que 76 puede ser optimista. Para
+comprobarlo se bajaron descripciones de fotógrafos que no se habían mirado. Solo salieron 21 fotos que sirvan, de 15 personas:
+
+- Las reglas se cumplen en 51 de 52 comprobaciones. Falla el brillo de un S22, que también entre las conocidas tiene alguna foto suelta así.
+- El ataque a los valores da 54 ± 17 con las 12 fotos de los tres móviles que tienen al menos tres personas nuevas (S24, S23 y A35). Son demasiado pocas para
+  confirmar el 76 o desmentirlo.
+- De los Pixel solo hay una foto nueva, así que sus reglas están casi sin examinar.
 
 | Control | Resultado |
 |---|---|
-| Fotos reales que se hacen pasar por copias (tendría que dar 100) | 99 en formato, 88 en valores |
-| Siete fallos de formato puestos a propósito (tendría que dar 0) | De 9 a 27 |
-| Cuatro fallos en los valores puestos a propósito | De 0 a 12 |
+| Fotos reales que se hacen pasar por copias (tendría que dar 100) | 99 en formato, 83 en valores |
+| Siete fallos de formato puestos a propósito (tendría que dar 0) | De 13 a 22 |
+| Cuatro fallos en los valores puestos a propósito | De 0 a 16 |
 
-Lo que más delata, comprobado foto a foto:
+El margen es ancho porque hay pocos fotógrafos por móvil. La nota de un móvil suelto (59 el A54, 100 el S23) dice poco; la media, bastante más.
 
-1. **El brillo.** Cada Samsung lo anota con su propia desviación: el A34 pone unos 2 puntos de más y el A35 uno de menos. Careta usa la misma en todos.
-2. **El ISO.** Sale de la foto original. Los Pixel ponen cualquier número y los Samsung solo unos cuantos, así que uno en el sitio del otro canta.
-3. **Las milésimas de segundo.** Los Samsung no las anotaban antes de Android 13, y las copias con fecha de entonces las llevan.
-4. **La exposición.** Desde One UI 7 (primavera de 2025), los Samsung la escriben en nanosegundos: `2296731/1000000000` en vez de `1/435`.
-5. **El enfoque.** Las copias de Pixel nunca dicen que algo estuviera a menos de 90 cm, y muchas fotos reales sí. El Pixel 6a nunca pone "infinito".
-6. **La miniatura.** El S21 la escribe con otro orden de bloques.
+## Qué delataba a la 1.5 y cómo escribe cada móvil
 
-Los formatos de los Pixel salen bien (de 50 a 100). El A34, el A35 y el S22 aún no tienen archivos de tres personas de la misma época, y el OnePlus 11 solo tiene
-fotos de dos personas: ahí falta esa parte de la nota.
+Las reglas están en `core/Meter.kt` y salen de miles de fotos con licencia libre. La copia solo toma de la original **cuánta luz había**, movida un poco al azar, y
+reparte el resto como lo haría su móvil. Así tampoco se puede volver a la original buscando sus mismos números.
+
+1. **ISO.** De día, cada móvil se queda en su ISO más bajo y solo cambia el tiempo: 25 en el S24 y el S23, 50 en el S21, 40 en el A54, 32 en el A35, 50 en el A34.
+   Los Pixel usan cualquier número entero de un margen propio, como de 18 a 27 en el 9. El S22 europeo dice 50 aunque usara 20, y se le nota en el brillo.
+2. **Brillo.** Cada Samsung lo anota con su desviación: el A34 unos 2 puntos de más y en décimas, el A35 entre medio punto y dos de menos. El S21 con Android 11 lo escribía
+   multiplicado por 2,56. En los Pixel cuadra a la centésima con el tiempo, el ISO y la apertura. Los Samsung lo dejan en blanco cuando saldría negativo.
+3. **Milésimas de segundo.** Los Samsung no las anotan hasta Android 13. En Android 12, además, escriben la velocidad como logaritmo.
+4. **Exposición.** Desde One UI 7 (primavera de 2025), los Samsung la escriben en nanosegundos: `2296731/1000000000` en vez de `1/435`. En los Pixel es siempre
+   un número entero de líneas del sensor, de 6,3 microsegundos en el 9 y 42,8 en el 6a.
+5. **Enfoque.** La lente de un Pixel se mueve a pasos, así que solo existen ciertas distancias. El 6a nunca dice "infinito".
+6. **Giro.** Un Samsung guarda la foto vertical tumbada y anota que hay que girarla. Las copias de fotos ya giradas por otro móvil salían de pie.
+7. **Miniatura.** Hasta Android 12 los Samsung parten las imágenes en cuatro partes iguales, y después la primera lleva un cuadro más. Si la miniatura no cabe, no la ponen;
+   Careta ponía una escrita de otra forma.
+
+**Una corrección.** La primera versión de este documento decía que la miniatura del S21 llevaba los bloques en otro orden. Era un fallo del laboratorio: su imagen de
+prueba tenía tanto grano que la miniatura no cabía. Ahora pesan de 37 a 62 KB, como las reales (de 25 a 64). También comparaba a los Galaxy europeos con los
+americanos, que llevan otro chip y otro ISO, y no miraba si una foto vertical estaba tumbada.
+
+## Qué falta
+
+- **Pocas fotos.** El A34, el A35 y el S22 aún no tienen archivos de tres personas de la misma época, y el OnePlus 11 solo tiene fotos de dos personas: ahí
+  falta esa parte de la nota.
+- **La miniatura de los Pixel.** En las fotos reales su lado largo va de 271 a 511 puntos y no sabemos de qué depende; en las copias es casi siempre 510.
+- **OnePlus y Xiaomi** siguen con las reglas de antes, porque no hay fotos de las que aprender. El Xiaomi saca 0 en formato y ya no se da a identidades nuevas.
+- **Los bloques privados** del fabricante. Sin ellos, quien los busque distingue todas las copias de Samsung y al menos la mitad de las de Pixel. Van fuera de la nota.
 
 ## Qué había y qué faltaba
 
@@ -116,7 +145,7 @@ pueden ver. Solo la usa el laboratorio; la app no cambia.
 3. La lista de pistas dice qué arreglar primero.
 
 El objetivo del plan (que un clasificador acierte poco más que una moneda) queda así: **80 puntos o más** en la nota, que es acertar 6 de cada 10 veces,
-con los bloques privados contados aparte. No es más porque las propias fotos reales se quedan en 88 en el ataque a los valores.
+con los bloques privados contados aparte. No es más porque las propias fotos reales se quedan entre 83 y 88 en el ataque a los valores.
 
 ## Referencias
 
