@@ -1,0 +1,106 @@
+{
+ "es": {
+  "time": "Era sábado, a las 12:18",
+  "table": [
+   540,
+   1559
+  ],
+  "photosTab": [
+   923,
+   2279
+  ],
+  "firstPhoto": [
+   208,
+   650
+  ],
+  "firstTile": [
+   165,
+   2007
+  ],
+  "tileWidth": 226,
+  "pill": [
+   279,
+   889
+  ],
+  "faces": [
+   [
+    158,
+    821
+   ],
+   [
+    644,
+    954
+   ]
+  ],
+  "done": [
+   790,
+   2211
+  ],
+  "cities": [
+   "Dijon",
+   "Módena",
+   "Niza",
+   "Padua",
+   "Forlì",
+   "Ferrara",
+   "Lille",
+   "Estrasburgo",
+   "Orleans",
+   "Montpellier",
+   "Lecce",
+   "Pisa"
+  ]
+ },
+ "en": {
+  "time": "It was Saturday, 12:18",
+  "table": [
+   540,
+   1559
+  ],
+  "photosTab": [
+   923,
+   2279
+  ],
+  "firstPhoto": [
+   208,
+   650
+  ],
+  "firstTile": [
+   165,
+   2007
+  ],
+  "tileWidth": 226,
+  "pill": [
+   281,
+   934
+  ],
+  "faces": [
+   [
+    158,
+    821
+   ],
+   [
+    644,
+    954
+   ]
+  ],
+  "done": [
+   790,
+   2211
+  ],
+  "cities": [
+   "Dijon",
+   "Modena",
+   "Nice",
+   "Padua",
+   "Forlì",
+   "Ferrara",
+   "Lille",
+   "Strasbourg",
+   "Orléans",
+   "Montpellier",
+   "Lecce",
+   "Pisa"
+  ]
+ }
+}

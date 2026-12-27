@@ -1,0 +1,21 @@
+{
+  "name": "careta-promo",
+  "private": true,
+  "description": "The promo video of Careta, made with Remotion from real screens of the app",
+  "scripts": {
+    "studio": "remotion studio",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "@remotion/fonts": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "typescript": "5.9.3"
+  }
+}
