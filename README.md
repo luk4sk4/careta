@@ -27,7 +27,7 @@ everything inside it. The time moves 3 days, 1 hour and 27 minutes earlier, or b
 copy. A copy never comes from the future: if your choice would put it there, it moves by the usual amount instead. Everyone who
 reads this knows that amount, so pick your own if someone might work out the real time from a copy.
 
-Copies are always JPEG files. Three kinds of photo need more care:
+Copies with an identity are always JPEG files. Four kinds of picture need more care:
 
 - **HEIC and AVIF.** `core/Hidden.kt` reads the turn, the metadata and the notes from the file's own container, because Android's
   reader misses some of them, such as those of recent Samsungs.
@@ -36,6 +36,12 @@ Copies are always JPEG files. Three kinds of photo need more care:
 - **HDR.** A photo may carry a second, grey picture that says how much brighter a screen may show each part. Copies keep it, drawn
   again and black under covers, when the fake phone writes it: Pixels since October 2023 and the Galaxy S24 (`core/BrightMap.kt`).
   This needs Android 14. Without it, and in HEIC photos from iPhones, the copy looks as it does on an ordinary screen.
+
+- **GIF, and WebP and PNG that move.** The copy keeps every frame as it is and stays the same kind of file (`core/Moving.kt`).
+  Only the parts needed to play it are copied, so comments, editing notes, metadata, colour profiles and anything after the end
+  stay behind. It gets no identity: a GIF that says it comes from a camera would stand out. Covering something makes a photo of
+  its first moment instead. The share menu plays it, because faces and writing are only looked for in that first moment. AVIF
+  that moves becomes a photo.
 
 ### Phones and time
 
@@ -92,7 +98,7 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
 ## Limits
 
 - It can cover faces and writing in photos, but it may miss some, and it can't tell which landmarks give a place away. In
-  videos it covers nothing.
+  videos, and in pictures that keep moving, it covers nothing.
 - It can't hide the sensor noise pattern experts can use to match photos to a camera.
 - Makers add private blocks and notes to their photos. Careta doesn't invent those, so an expert
   can tell a copy from a photo straight from the camera. For the newer format of the Galaxy S21, S22 and A54 there was no real photo

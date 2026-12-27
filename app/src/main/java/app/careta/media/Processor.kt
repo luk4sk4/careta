@@ -25,6 +25,7 @@ import app.careta.core.Identity
 import app.careta.core.Jpeg
 import app.careta.core.JpegStyle
 import app.careta.core.JpegWriter
+import app.careta.core.Moving
 import app.careta.core.NameStyle
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -54,7 +55,8 @@ class NotSafe(message: String, cause: Throwable? = null) : IOException(message, 
 
 /**
  * Turns a photo into a copy. The picture is always drawn again from its pixels, so nothing hidden in the original
- * file can come along, and the result is read back and checked before anyone gets it.
+ * file can come along, and the result is read back and checked before anyone gets it. Only pictures that move keep
+ * their frames as they are, see [Moving].
  */
 class Processor(context: Context) {
     private val resolver = context.contentResolver
@@ -72,6 +74,9 @@ class Processor(context: Context) {
             if (outWidth <= 0 || outHeight <= 0) throw NotSafe(tr("This file isn’t a picture Careta can read."))
         }
 
+        /** What a copy that still moves would be, or null for a picture that stands still. A damaged one stands still too. */
+        fun moving() = runCatching { Moving.read(bytes) }.getOrNull()
+
         private fun ByteArray.ifEmpty() = if (isEmpty()) byteArrayOf(0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0) else this
     }
 
@@ -81,14 +86,17 @@ class Processor(context: Context) {
 
     /**
      * [identity] null means remove everything. With [onlyCameraPhotos], pictures that never had camera data
-     * (screenshots, downloads) are cleaned instead of disguised, because camera data on a screenshot looks fake.
+     * (screenshots, downloads) are cleaned instead of disguised, because camera data on a screenshot looks fake. No camera
+     * makes GIFs either, so pictures that move are always only cleaned. With [covers] they become a photo that stands still.
      * [by] is how many minutes to move the time, earlier when negative. [covers] are painted over before anything else, so what was there never reaches the copy or its thumbnail.
      */
     fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now(), covers: Covers = Covers.NONE, by: Int = Faker.USUAL): PhotoOutput = try {
         val photo = open(uri)
+        val moving = if (covers.covers.isEmpty()) photo.moving() else null
         val fallback = LocalDateTime.ofInstant(originals.added(uri) ?: now, ZoneId.systemDefault())
         val source = FactsReader.source(photo.exif, photo.orientation, photo.size.outWidth, photo.size.outHeight, key, fallback)
-        if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(photo, key, seed, covers)
+        if (moving != null) keep(moving, photo, key, seed)
+        else if (identity == null || (onlyCameraPhotos && !source.fromCamera)) remove(photo, key, seed, covers)
         else disguise(photo, Faker.plan(source, identity, dates, seed, now, by), identity, covers)
     } catch (e: NotSafe) {
         throw e
@@ -101,6 +109,9 @@ class Processor(context: Context) {
     } catch (e: IllegalArgumentException) {
         throw NotSafe(tr("The copy didn’t pass its check, so it was thrown away."), e)
     }
+
+    /** Whether the picture moves. */
+    fun moves(uri: Uri) = open(uri).moving() != null
 
     /** The photo the right way up, with its long side between [long] and twice that. */
     fun upright(uri: Uri, long: Int): Bitmap = open(uri).let { turn(decode(it, long), it.orientation) }
@@ -148,6 +159,15 @@ class Processor(context: Context) {
         return BrightMap(small.width, small.height, grey, stops).also { small.recycle() }
     }
 
+    private fun keep(m: Moving, photo: Photo, key: Long, seed: Long): PhotoOutput {
+        require(Moving.read(m.bytes)?.run { !notes && bytes.contentEquals(m.bytes) } == true) { "Leftover notes" }
+        checkClean(m.bytes, png = true)
+        val seen = Photo(m.bytes).size; require(seen.outWidth == photo.size.outWidth && seen.outHeight == photo.size.outHeight) { "Another size" }
+        return PhotoOutput(m.bytes, name(seed, key, m.ending), m.mime, null, null)
+    }
+
+    private fun name(seed: Long, key: Long, ending: String) = "image_%06d.%s".format(Locale.ROOT, originals.number(seed, key), ending)
+
     private fun remove(photo: Photo, key: Long, seed: Long, covers: Covers): PhotoOutput {
         val upright = turn(covers.paint(decode(photo, MAX_SIDE), photo.orientation), photo.orientation)
         val png = photo.size.outMimeType == "image/png"
@@ -155,8 +175,7 @@ class Processor(context: Context) {
         else Jpeg.rebuild(jpeg(upright, 95), null)
         upright.recycle()
         checkClean(bytes, png)
-        val number = originals.number(seed, key)
-        return PhotoOutput(bytes, "image_%06d.%s".format(Locale.ROOT, number, if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg", null, null)
+        return PhotoOutput(bytes, name(seed, key, if (png) "png" else "jpg"), if (png) "image/png" else "image/jpeg", null, null)
     }
 
     /** Decodes to [colours], already close to the wanted size, so large photos don't exhaust memory. */

@@ -213,6 +213,21 @@ class PhotoTest {
         assertEquals(3, media.rows.size)
     }
 
+    @Test fun `pictures that move keep moving, without notes and never as a photo`() = runBlocking {
+        val store = readyStore(); store.update { it.copy(settings = it.settings.copy(folders = it.settings.folders + Folder.DOWNLOADS)) }
+        fun sample(k: String) = javaClass.getResourceAsStream("/moving/$k")!!.readBytes()
+        for ((k, mime) in listOf("gif" to "image/gif", "webp" to "image/webp", "png" to "image/png")) {
+            val id = media.add("Lucia.$k", "Download/", sample("dot.$k")); Copier(app).catchUp()
+            val copy = store.now.copies.first(); assertEquals(k, id, copy.sourceId); assertEquals(NOTHING, copy.slot); assertTrue(copy.name, Regex("image_\\d{6}\\.$k").matches(copy.name))
+            val bytes = media.rows[copy.id]!!.file.readBytes(); assertArrayEquals(Moving.read(sample("dot.$k"))!!.bytes, bytes); for (s in SECRETS) assertFalse("$k: $s", String(bytes, Charsets.ISO_8859_1).contains(s))
+            // The same when the person picks an identity: no camera makes these.
+            fun make(c: Covers) = Processor(app).make(uri(id), id, store.now.today(), DateMode.SHIFT, 4, covers = c)
+            make(Covers.NONE).let { assertEquals(mime, it.mime); assertNull(it.identity) }
+            make(Covers(listOf(Cover.Drawn(Tool.BOX, .1f, .1f, .5f, .5f)))).let { assertEquals("image/jpeg", it.mime); assertEquals(store.now.today(), it.identity) }
+            assertTrue(Processor(app).moves(uri(id))); assertFalse(Processor(app).moves(uri(media.add("b.$k", "Other/", sample("still.$k")))))
+        }
+    }
+
     @Test fun `nothing is copied when paused or without full access`() = runBlocking {
         val store = readyStore()
         media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))

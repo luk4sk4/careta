@@ -12,7 +12,7 @@ class Hidden(
     val orientation: Int? = null,
     /** Only for HEIC and AVIF: the metadata, from its byte order mark on, or empty when there is none. */
     val exif: ByteArray? = null,
-    /** HEIC and AVIF keep the notes of editing apps apart. */
+    /** HEIC and AVIF keep the notes of editing apps apart, and so do pictures that move. */
     val notes: Boolean = false,
     val film: Film? = null,
     /** Another whole picture, such as the one from before the background was blurred. */
@@ -24,7 +24,7 @@ class Hidden(
 ) {
     companion object {
         /** Damaged or unknown files hold nothing we can name, and that is no reason to fail. */
-        fun read(b: ByteArray): Hidden = runCatching { if (boxed(b)) heif(b) else if (b.size > 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) jpeg(b) else Hidden() }.getOrDefault(Hidden())
+        fun read(b: ByteArray): Hidden = runCatching { if (boxed(b)) heif(b) else if (b.size > 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) jpeg(b) else Hidden(notes = Moving.read(b)?.notes == true) }.getOrDefault(Hidden())
 
         private val BRANDS = setOf("mif1", "msf1", "heic", "heix", "heim", "heis", "hevc", "hevx", "avif", "avis")
 

@@ -65,6 +65,9 @@ import kotlin.math.min
 var loadUpright: (Context, Uri) -> Bitmap? = { context, uri -> runCatching { Processor(context).upright(uri, Looker.PREVIEW) }.getOrNull() }
 var findSpots: (Context, Bitmap, () -> Unit, (List<Spot>) -> Unit) -> List<Spot> = { context, b, check, onFound -> Looker(context).look(b, check, onFound) }
 
+/** Replaced in tests, like the one above. */
+var isMoving: (Context, Uri) -> Boolean = { context, uri -> runCatching { Processor(context).moves(uri) }.getOrDefault(false) }
+
 /** What is known about what one photo shows, and what the person decided to hide. */
 class Sights {
     var picture by mutableStateOf<Bitmap?>(null)
@@ -76,6 +79,10 @@ class Sights {
     var looking by mutableStateOf(true)
     /** The search failed, which is not the same as finding nothing. */
     var failed by mutableStateOf(false)
+    /** A GIF or another picture that moves. */
+    var moves by mutableStateOf(false)
+    /** The copy will move too. With something covered it can't: that would have to follow what it hides. */
+    val keepsMoving get() = moves && covered.isEmpty()
     val faces get() = found.count { it.kind == Sight.FACE }
     val texts get() = found.count { it.kind == Sight.TEXT }
 
@@ -89,6 +96,7 @@ class Sights {
     suspend fun look(context: Context, uri: Uri) = withContext(Dispatchers.Default) {
         val scope: CoroutineScope = this
         try {
+            moves = isMoving(context, uri)
             val b = loadUpright(context, uri) ?: throw IllegalStateException("No picture")
             picture = b
             found = findSpots(context, b, { scope.ensureActive() }) { found = it }
@@ -154,6 +162,7 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, onDo
         }
         Text(
             when {
+                s.keepsMoving -> tr("This picture moves. If you cover something, only its first moment stays.")
                 tool == Tool.BLUR || faces == Fill.BLUR && s.covered.any { it is Cover.Found && it.spot.kind == Sight.FACE } -> tr("A blur leaves rough colours. Use a box for names and numbers.")
                 s.looking && s.found.isEmpty() -> tr("Looking for faces and writing…")
                 s.found.isEmpty() -> tr("Draw with a finger over what you want to hide")

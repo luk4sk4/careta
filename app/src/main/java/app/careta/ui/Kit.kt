@@ -2,9 +2,13 @@ package app.careta.ui
 
 import app.careta.core.tr
 import android.content.Context
+import android.graphics.ImageDecoder
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import android.widget.ImageView
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
@@ -58,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import app.careta.R
 import kotlinx.coroutines.Dispatchers
@@ -308,6 +313,16 @@ fun Photo(uri: Uri?, modifier: Modifier, description: String?, side: Int = 384) 
     }
     val p = picture
     if (p != null) Image(p, description, modifier, contentScale = ContentScale.Crop) else Box(modifier.background(Line))
+}
+
+/** A GIF or another picture that moves, playing. Shows nothing until it can. */
+@Composable
+fun Playing(uri: Uri, modifier: Modifier) {
+    val context = LocalContext.current
+    val film by produceState<Drawable?>(null, uri) {
+        value = withContext(Dispatchers.IO) { runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.contentResolver, uri)) }.getOrNull() }
+    }
+    AndroidView({ ImageView(it).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }, modifier) { v -> v.setImageDrawable(film); (film as? Animatable)?.start() }
 }
 
 @Composable

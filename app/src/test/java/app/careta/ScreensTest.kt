@@ -152,6 +152,15 @@ class ScreensTest {
         ui.onNodeWithText("Share as ${store.now.today(taken).cityKey}").assertExists(); assertNotEquals(store.now.today(taken).slot, store.now.today().slot)
         assertEquals(listOf("Just copy:false", "Just copy:true", "Instagram:false", "Wallapop:true", "Email:false"), sent)
     }
+    @Test fun shareMoving() {
+        val sights = Sights().apply { moves = true; picture = scene(900, 1200); looking = false }; val sent = mutableListOf<Boolean>()
+        org.robolectric.Shadows.shadowOf(ui.activity.contentResolver).registerInputStreamSupplier(Uri.parse("content://x/1")) { javaClass.getResourceAsStream("/moving/dot.gif") }
+        shot("share-moving") { ShareSheet(store.now, listOf(Uri.parse("content://x/1")), listOf(java.time.LocalDate.now()), listOf(ShareApp("mail", "b", "Email")), {}, 0, { 0f }, listOf(sights)) { _, nothing -> sent += nothing; null } }
+        ui.onNodeWithText("Pictures that move don’t come from a camera, so the copy only loses its metadata").assertExists(); ui.onNodeWithText("Share with nothing").performClick(); assertEquals(listOf(true), sent)
+        // Covered, it becomes a photo like any other.
+        ui.onNodeWithText("Cover sensitive parts").performClick(); ui.onNodeWithText("This picture moves. If you cover something, only its first moment stays.").assertExists(); save("cover-moving")
+        ui.runOnIdle { sights.cover(listOf(Cover.Drawn(Tool.BOX, .1f, .1f, .5f, .5f))) }; ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Share as ${store.now.today().cityName}").assertExists()
+    }
     @Test fun shareVideo() {
         var go: ((Float) -> Unit)? = null
         ui.setContent { CaretaTheme {

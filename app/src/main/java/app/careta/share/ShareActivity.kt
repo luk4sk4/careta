@@ -29,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -171,7 +172,9 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val day = days?.firstOrNull() ?: LocalDate.now()
-    val who = state.ruleFor(app.app, day)
+    // No camera makes pictures that move, so nobody could have taken them.
+    val moving = sights.count { it?.keepsMoving == true }
+    val who = if (moving == photos.size) null else state.ruleFor(app.app, day)
     val mixed = days.orEmpty().map { state.today(it).slot }.distinct().size > 1
     val ready = days != null && !working
     val many = when (videos) { 0 -> "photos"; photos.size -> "videos"; else -> "files" }
@@ -189,7 +192,10 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
             HorizontalPager(pages, Modifier.fillMaxSize()) { i ->
                 val what = if (photos.size == 1) tr("The {0} to share", things(1, videos)) else tr("{0} of {1} {2}", i + 1, photos.size, things(photos.size, videos))
                 val seen = sights[i]?.let { covered(it, faces, maskSlot) }
-                if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
+                Box(Modifier.fillMaxSize().clipToBounds()) {
+                    if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
+                    if (sights[i]?.keepsMoving == true) Playing(photos[i], Modifier.fillMaxSize())
+                }
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 IconButton(Glyph.CLOSE, tr("Close"), Color.White, onClick = onClose)
@@ -211,11 +217,13 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 val chosen = app; val each = mixed && chosen.app !in state.rules
                 if (apps.isEmpty()) Text(tr("No app on this phone accepts {0}.", many))
                 WhoCard(who, when {
+                    moving == photos.size -> tr("Pictures that move don’t come from a camera, so the copy only loses its metadata")
                     each -> tr("{0} from other months get that month’s identity", many.replaceFirstChar(Char::uppercase))
                     chosen.app !in state.rules -> if (who == state.today()) tr("This month’s identity") else tr("Your identity when this was taken")
                     who == null -> tr("All metadata is removed")
                     else -> tr("{0} always gets {1}", appName(LocalContext.current, chosen.app), who.cityName)
                 })
+                if (moving in 1 until photos.size) Text(tr("Pictures that move only lose their metadata."), fontSize = 15.sp)
                 problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 BigButton(when {
                     working -> progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") }
