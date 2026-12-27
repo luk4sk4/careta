@@ -96,6 +96,34 @@ class SpecialPhotosTest {
             BrightMap(1020, 768, ByteArray(1020 * 768) { if (it % 1020 < 510) -1 else 0 }, 2.0), samsung = false)
     }
 
+    /** Samsungs keep a portrait photo on its side. One that another phone had already turned has to lie down with its colours and its light. */
+    @Test fun a_standing_photo_lies_down_whole() {
+        val file = File(app.cacheDir, "standing.jpg"); val space = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        fun copy(key: String) = processor.make(Uri.fromFile(file), 5, identity.copy(phoneKey = key), DateMode.KEEP, 9).bytes
+        fun colour(jpeg: ByteArray, x: Float, y: Float) = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inPreferredColorSpace = space }).let { it.getColor((it.width * x).toInt(), (it.height * y).toInt()).convert(space) }
+        try {
+            val b = Bitmap.createBitmap(3000, 4000, Bitmap.Config.ARGB_8888, true, space)
+            b.setPixels(IntArray(3000 * 4000) { if (it < 3000 * 2000) 0xFF2F6B3A.toInt() else 0xFFC98F70.toInt() }, 0, 3000, 0, 0, 3000, 4000)
+            file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 98, it) }; b.recycle()
+            val before = file.readBytes()
+            for (key in listOf("s24", "s23", "a35")) {
+                val made = copy(key); assertEquals(6, ExifInterface(made.inputStream()).getAttributeInt("Orientation", 0))
+                // Turned as it says, what is on its left goes on top.
+                for (at in listOf(.25f, .75f)) {
+                    val was = colour(before, .5f, at); val now = colour(made, at, .5f)
+                    assertTrue("$key: $was became $now", listOf(was.red() - now.red(), was.green() - now.green(), was.blue() - now.blue()).all { Math.abs(it) < 0.03 })
+                }
+            }
+            if (Build.VERSION.SDK_INT < 34) return
+            val plain = Jpeg.rebuild(JpegWriter.write(JpegStyle.quality(95), 3072, 4080) { _, _, into -> into.fill(0xFF808080.toInt()) }, null)
+            file.writeBytes(BrightMap.join(Jpeg.rebuild(plain, ExifWriter.tiff(listOf(Tag.ascii(0x010F, "Google"), Tag.ascii(0x0110, "Pixel 9")), listOf(Tag.ascii(0x9003, "2026:05:01 10:20:30")), emptyList(), null)),
+                BrightMap(768, 1020, ByteArray(768 * 1020) { if (it < 768 * 510) -1 else 0 }, 2.0), samsung = false))
+            val map = copy("s24").let { BitmapFactory.decodeByteArray(it, 0, it.size) }.gainmap!!.gainmapContents; assertTrue(map.width > map.height)
+            val light = listOf(.25f, .75f).map { x -> map.copy(Bitmap.Config.ARGB_8888, false).getPixel((map.width * x).toInt(), map.height / 2).let { if (map.config == Bitmap.Config.ALPHA_8) Color.alpha(it) else Color.red(it) } }
+            assertTrue("$light", light[0] > light[1] + 100)
+        } finally { file.delete() }
+    }
+
     @Test fun an_HDR_photo_keeps_its_light_but_not_under_a_cover() {
         assumeTrue(Build.VERSION.SDK_INT >= 34)
         val file = File(app.cacheDir, "glowing.jpg").apply { writeBytes(glowing()) }

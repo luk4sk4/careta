@@ -92,6 +92,24 @@ class PhotoTest {
         assertEquals(3, made("s24", "2026:12:20 12:00:00").getAttribute("SubSecTimeOriginal")!!.length)
     }
 
+    @Test fun `a photo that another phone already turned lies down again for a Samsung`() {
+        // Red and green above, blue and white below.
+        val colours = listOf(android.graphics.Color.RED, android.graphics.Color.GREEN, android.graphics.Color.BLUE, android.graphics.Color.WHITE)
+        val seen = android.graphics.Bitmap.createBitmap(3000, 4000, android.graphics.Bitmap.Config.ARGB_8888); val paint = android.graphics.Paint()
+        colours.forEachIndexed { n, c -> paint.color = c; val x = n % 2 * 1500f; val y = n / 2 * 2000f; android.graphics.Canvas(seen).drawRect(x, y, x + 1500, y + 2000, paint) }
+        val id = media.add("IMG_1.jpg", "DCIM/Camera/", java.io.ByteArrayOutputStream().also { seen.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray())
+        for ((key, turn) in listOf("s24" to 6, "a54" to 6, "p7" to 1)) {
+            val bytes = Processor(app).make(uri(id), id, Generator.year(77)[0].copy(phoneKey = key), DateMode.SHIFT, 77, now = now).bytes
+            assertEquals(key, turn, ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt("Orientation", 0))
+            val kept = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); assertEquals(key, turn == 6, kept.width > kept.height)
+            val shown = Processor.upright(turn)?.let { android.graphics.Bitmap.createBitmap(kept, 0, 0, kept.width, kept.height, it, true) } ?: kept
+            colours.forEachIndexed { n, c ->
+                val got = shown.getPixel(shown.width * (1 + n % 2 * 2) / 4, shown.height * (1 + n / 2 * 2) / 4)
+                assertTrue("$key, quarter $n", listOf(16, 8, 0).all { kotlin.math.abs((got shr it and 255) - (c shr it and 255)) < 12 })
+            }
+        }
+    }
+
     @Test fun `an old photo is written the way Pixels did then`() {
         val old = String(nastyPhoto(), Charsets.ISO_8859_1).replace("2026:12:24", "2023:05:20").toByteArray(Charsets.ISO_8859_1)
         val id = media.add("PXL_20230520_133207.jpg", "DCIM/Camera/", old)

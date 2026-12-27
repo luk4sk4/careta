@@ -1,19 +1,19 @@
 {
- "score": 7.5,
- "margin": 2.0,
+ "score": 75.5,
+ "margin": 10.0,
  "phones": {
-  "Galaxy S24": 11.6,
-  "Galaxy S23": 15.8,
-  "SM-S901B": 0.0,
-  "SM-G991B": 0.0,
-  "Galaxy A54 5G": 3.2,
-  "Galaxy A35 5G": 3.3,
-  "Galaxy A34 5G": 2.5,
-  "Pixel 9": 9.5,
-  "Pixel 9a": 7.8,
-  "Pixel 8": 5.6,
-  "Pixel 7": 9.0,
-  "Pixel 7a": 13.5,
-  "Pixel 6a": 15.0
+  "Galaxy S24": 70.1,
+  "Galaxy S23": 100.0,
+  "SM-S901B": 80.0,
+  "SM-G991B": 75.9,
+  "Galaxy A54 5G": 58.5,
+  "Galaxy A35 5G": 65.2,
+  "Galaxy A34 5G": 72.0,
+  "Pixel 9": 62.5,
+  "Pixel 9a": 87.5,
+  "Pixel 8": 75.0,
+  "Pixel 7": 88.9,
+  "Pixel 7a": 68.0,
+  "Pixel 6a": 78.3
  }
 }

@@ -32,6 +32,8 @@ data class Fake(
     val phone: Phone, val width: Int, val height: Int,
     /** Turn the picture the right way up before saving it. */
     val upright: Boolean,
+    /** Then lay it on its side, as phones that only note the turn keep a photo taken upright. */
+    val lying: Boolean,
     /** Save it as the camera does, not as an app would. */
     val whole: Boolean,
     /** Whether this phone would have noted how much brighter an HDR screen may show it. */
@@ -133,13 +135,14 @@ object Faker {
     fun plan(source: Source, id: Identity, dates: DateMode, seed: Long, now: Instant, by: Int = USUAL): Fake {
         val (wall, moment, lat, lon, random) = story(source.key, source.taken, source.lat, source.lon, id, dates, by, seed, now)
         val (phone, dated) = tellable(id, wall, dates, source.model)
-        // No phone saves mirrored photos, and most turn the picture themselves instead of noting it.
-        val upright = phone.turns || source.orientation in listOf(2, 4, 5, 7)
+        // No phone saves mirrored photos or notes a turn for one that already stands, and most turn the picture themselves.
+        val upright = phone.turns || source.orientation in listOf(2, 4, 5, 7) || source.orientation != 1 && source.height > source.width
         val swap = upright && source.orientation >= 5
-        val (w, h) = size(if (swap) source.height else source.width, if (swap) source.width else source.height, phone)
+        val (width, height) = size(if (swap) source.height else source.width, if (swap) source.width else source.height, phone)
         // Only a whole photo straight from the camera has the camera's own layout. A smaller one was saved again by some app.
-        val long = max(w, h) to min(w, h)
+        val long = max(width, height) to min(width, height)
         val whole = id.editor.software == null && (long == phone.width to phone.height || long == phone.wide)
+        val lying = !phone.turns && whole && height > width; val (w, h) = if (lying) height to width else width to height
         val day = if (dated) wall.toLocalDate() else null
         val android = phone.update(day)?.android ?: phone.android
         val reading = Meter.read(
@@ -147,12 +150,12 @@ object Faker {
             android, phone.fresh(day), Random(mix(seed, source.key, id.slot.toLong(), LIGHT)),
         )
         val shot = Shot(
-            w, h, if (upright) 1 else source.orientation, wall, moment, dated, lat, lon, id.city.altitude + Random(source.key).nextDouble() * 12,
+            w, h, if (lying) 6 else if (upright) 1 else source.orientation, wall, moment, dated, lat, lon, id.city.altitude + Random(source.key).nextDouble() * 12,
             reading, android, whole, id.editor.software, plain(id.author), random,
         )
         val name = name(phone.names, wall, moment.toInstant(), dated, random, video = false)
         val bright = whole && phone.bright?.let { !dated || wall.toLocalDate().toString() >= it } == true
-        return Fake(phone, w, h, upright, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null, Camera.look(phone, day)) { Camera.exif(phone, shot, it) }
+        return Fake(phone, w, h, upright, lying, whole, bright, name, lat, lon, if (dated) moment.toInstant() else null, Camera.look(phone, day)) { Camera.exif(phone, shot, it) }
     }
 
     /** Old software reads this field as plain ASCII, so accents are dropped rather than garbled. */

@@ -121,7 +121,7 @@ class Processor(context: Context) {
         val seen = decode(photo, max(fake.width, fake.height), if (vivid) ColorSpace.Named.DISPLAY_P3 else ColorSpace.Named.SRGB)
         val map = if (fake.bright) bright(seen, photo, fake, covers) else null
         val decoded = covers.paint(seen, photo.orientation)
-        val picture = fill(if (fake.upright) turn(decoded, photo.orientation) else decoded, fake.width, fake.height)
+        val picture = fill(pose(decoded, photo, fake), fake.width, fake.height)
         // The numbers stay as they are for wide colours. Without this, Android would turn them into ordinary ones when they are read.
         if (vivid) picture.setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
         val (tw, th) = Camera.small(fake.phone, fake.width, fake.height)
@@ -148,7 +148,7 @@ class Processor(context: Context) {
             for (i in px.indices) px[i] = Color.BLACK or (px[i] ushr shift and 0xFF) * 0x010101
             Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, width, 0, 0, width, height) } }
         val hidden = covers.black(raw, photo.orientation)
-        val small = fill(if (fake.upright) turn(hidden, photo.orientation) else hidden, (fake.width + 2) / 4, (fake.height + 2) / 4)
+        val small = fill(pose(hidden, photo, fake), (fake.width + 2) / 4, (fake.height + 2) / 4)
         val px = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
         val grey = ByteArray(px.size) { px[it].toByte() }
         BrightMap.rescaled(grey, black, white, gain.gamma[0].toDouble(), stops)
@@ -201,6 +201,9 @@ class Processor(context: Context) {
         val m = upright(orientation) ?: return from
         return Bitmap.createBitmap(from, 0, 0, from.width, from.height, m, true).also { if (it !== from) from.recycle() }
     }
+
+    /** The picture the way the phone of [fake] keeps it. */
+    private fun pose(from: Bitmap, photo: Photo, fake: Fake) = (if (fake.upright) turn(from, photo.orientation) else from).let { if (fake.lying) turn(it, 8) else it }
 
     private fun jpeg(b: Bitmap, style: JpegStyle) = JpegWriter.write(style, b.width, b.height) { y, count, into -> b.getPixels(into, 0, b.width, 0, y, b.width, count) }
 
