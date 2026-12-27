@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Careta: copias de tus fotos con otra identidad</title>
+<meta name="description" content="App para Android que hace copias de tus fotos, vídeos y documentos con los datos de una persona inventada. Pruébala en el navegador.">
+<meta name="theme-color" content="#14213A">
+<meta property="og:title" content="Careta">
+<meta property="og:description" content="Las fotos hablan. Ponles una careta.">
+<meta property="og:image" content="https://luk4sk4.github.io/careta/video/poster-es-wide.jpg">
+<meta property="og:url" content="https://luk4sk4.github.io/careta/">
+<link rel="icon" href="mask.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/gabarito_800.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="spill" aria-hidden="true"></div>
+  <header>
+    <span class="name">Careta</span>
+    <nav>
+      <button id="lang" type="button" lang="en">English</button>
+      <a href="https://github.com/luk4sk4/careta" data-w="code">Código en GitHub</a>
+    </nav>
+  </header>
+  <main class="hero">
+    <div class="say">
+      <h1 id="talk" aria-live="polite">Las fotos hablan.</h1>
+      <p data-w="lead">Cada foto guarda dónde estabas, a qué hora y con qué móvil. Careta hace una copia con los datos de una persona inventada, y esa es la que compartes.</p>
+      <div class="act">
+        <button class="main" id="wear" type="button" aria-pressed="false">Ponle la careta</button>
+        <span class="hint" data-w="hint">O arrastra la careta hasta la foto.</span>
+      </div>
+    </div>
+    <div class="talker">
+      <div class="photo" id="photo"><img src="vespa.webp" width="900" height="1200" alt="Una moto verde aparcada delante de una pared de ladrillo" data-alt="photoAlt"></div>
+      <ul class="bubbles" id="bubbles">
+        <li><span>Estabas en 40.4270, −3.7040</span></li>
+        <li><span>Era sábado, a las 12:41</span></li>
+        <li><span>Tienes un Galaxy S23</span></li>
+        <li><span>Te llamas Marta Vidal</span></li>
+        <li><span>Y llevo un vídeo escondido</span></li>
+      </ul>
+      <img class="mask" id="mask" src="mask.svg" width="120" height="140" alt="" draggable="false">
+    </div>
+  </main>
+</div>
+
+<section class="use" aria-labelledby="use">
+  <div class="head">
+    <h2 id="use" data-w="useTitle">Úsala aquí mismo</h2>
+    <p data-w="useLead">Son pantallas reales de la app. Pulsa los botones del móvil o elige una parte.</p>
+  </div>
+  <div class="parts" id="parts"></div>
+  <p class="now" id="now" aria-live="polite"></p>
+  <div class="phone" role="group" data-label="phone" aria-label="La app Careta en un móvil"><div class="screen" id="screen"></div></div>
+</section>
+
+<section class="film" aria-labelledby="film">
+  <h2 id="film" data-w="videoTitle">El vídeo, en 40 segundos</h2>
+  <video id="video" controls playsinline preload="none" aria-label="Vídeo de presentación de Careta, con música y sin voz"></video>
+</section>
+
+<section class="facts" aria-labelledby="facts">
+  <h2 id="facts" data-w="factsTitle">Antes de fiarte</h2>
+  <dl id="list">
+    <div><dt>No tiene permiso de internet</dt><dd>Android no la deja conectarse a nada. Puedes comprobarlo en la ficha de la app, dentro de los ajustes del móvil.</dd></div>
+    <div><dt>El código está abierto</dt><dd>Se puede leer, compilar y cambiar con la licencia AGPL 3.0.</dd></div>
+    <div><dt>Tiene límites</dt><dd>Se le puede escapar una cara y no reconoce lugares, así que mira la foto antes de enviarla. Lo que se ve en ella sigue ahí.</dd></div>
+  </dl>
+</section>
+
+<footer>
+  <a class="main" href="https://github.com/luk4sk4/careta" data-w="code">Código en GitHub</a>
+  <p><span data-w="credits">Los nombres y los datos de esta página son inventados. Fotos de Unsplash con licencia CC0:</span> <span id="credits"></span></p>
+</footer>
+</body>
+</html>

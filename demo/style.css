@@ -1,0 +1,110 @@
+/* The colours, letters and shapes of the app: app/src/main/java/app/careta/ui/Kit.kt */
+@font-face { font-family: Gabarito; src: url(fonts/gabarito_800.ttf); font-weight: 800; font-display: swap; }
+@font-face { font-family: Instrument; src: url(fonts/instrument_600.ttf); font-weight: 600; font-display: swap; }
+@font-face { font-family: Instrument; src: url(fonts/instrument_700.ttf); font-weight: 700; font-display: swap; }
+:root {
+  --ink: #14213a; --ground: #edf1f5; --muted: #4c5a72; --line: #cbd4df;
+  --yellow: #f7c02d; --blue: #2b5bd7; --coral: #f2654a; --green: #1a7a4f; --pink: #f5a3be; --sky: #a9d3f2;
+  --out: cubic-bezier(.16, 1, .3, 1); --in: cubic-bezier(.7, 0, .84, 0); --inout: cubic-bezier(.7, 0, .2, 1); --over: cubic-bezier(.34, 1.5, .64, 1);
+  --side: clamp(20px, 5vw, 80px);
+}
+* { box-sizing: border-box; margin: 0; }
+html { color: var(--ink); background: var(--ground); font: 600 18px/1.5 Instrument, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+h1, h2, .name, dt { font-family: Gabarito, system-ui, sans-serif; font-weight: 800; letter-spacing: -.02em; line-height: 1.02; text-wrap: balance; }
+h2 { font-size: clamp(2.2rem, 5vw, 3.6rem); }
+img { display: block; max-width: 100%; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.main { display: inline-block; padding: .85em 1.7em; border-radius: 99px; font-weight: 700; text-decoration: none; background: var(--ink); color: #fff; transition: scale .16s var(--out); }
+.main:active { scale: .97; }
+
+/* 1. The photo talks until it wears the mask */
+.stage { position: relative; overflow: hidden; color: #fff; background: var(--ink); isolation: isolate; transition: color .3s linear .3s; }
+.stage.worn { color: var(--ink); }
+.spill { position: absolute; z-index: -1; left: var(--x, 70%); top: var(--y, 50%); width: 300vmax; height: 300vmax; margin: -150vmax; border-radius: 50%; background: var(--yellow); scale: 0; transition: scale .45s var(--in); }
+.worn .spill { scale: 1; transition: scale .6s var(--inout) .26s; }
+header { max-width: 1400px; margin: auto; display: flex; justify-content: space-between; align-items: center; padding: 20px var(--side); }
+.name { font-size: 1.8rem; }
+nav { display: flex; gap: 6px; font-size: 1rem; }
+nav > * { padding: 10px 14px; border-radius: 99px; text-decoration: none; }
+.stage :focus-visible { outline-color: currentColor; }
+.stage .main { background: var(--yellow); color: var(--ink); }
+.stage.worn .main { background: var(--ink); color: #fff; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: center; max-width: 1400px; margin: auto; padding: 24px var(--side) 80px; }
+h1 { font-size: clamp(3.1rem, 7.4vw, 7rem); min-height: 3.06em; display: flex; align-items: end; }
+.say p { max-width: 30em; margin: 28px 0 32px; font-size: 1.15rem; }
+.act { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; }
+.hint { font-size: 1rem; }
+.worn .hint { visibility: hidden; }
+.talker { position: relative; height: min(680px, 78vh); min-height: 560px; }
+.photo { position: absolute; left: 50%; top: 50%; height: 88%; aspect-ratio: 3/4; translate: -50% -50%; rotate: -3deg; border-radius: 24px; overflow: hidden; }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.worn .photo { animation: hit .5s var(--out) .26s; }
+@keyframes hit { 18% { scale: 1.06 .94; rotate: 0deg; } }
+.bubbles { list-style: none; padding: 0; position: absolute; inset: 0; font-weight: 700; font-size: clamp(1rem, 1.5vw, 1.3rem); }
+.bubbles li { position: absolute; padding: .55em .95em; border-radius: 1.3em; background: var(--b); color: var(--t, var(--ink)); white-space: nowrap; transform-origin: var(--o) 120%; }
+.bubbles li::after { content: ""; position: absolute; bottom: -.6em; width: 1.3em; height: .9em; background: inherit; clip-path: path("M0 0H22Q14 6 0 15Q5 7 0 0Z"); }
+.bubbles li:nth-child(odd) { left: 0; --o: 88%; } .bubbles li:nth-child(odd)::after { right: 1.2em; scale: -1 1; }
+.bubbles li:nth-child(even) { right: 0; --o: 12%; } .bubbles li:nth-child(even)::after { left: 1.2em; }
+.bubbles li:nth-child(1) { top: 9%; --b: var(--coral); }
+.bubbles li:nth-child(2) { top: 26%; --b: var(--sky); }
+.bubbles li:nth-child(3) { top: 45%; --b: var(--pink); }
+.bubbles li:nth-child(4) { top: 63%; --b: var(--green); --t: #fff; }
+.bubbles li:nth-child(5) { top: 82%; --b: var(--blue); --t: #fff; }
+.bubbles li.fake { background: #fff; color: var(--ink); z-index: 2; }
+.bubbles li.gone { visibility: hidden; }
+.mask { position: absolute; z-index: 1; left: 50%; top: 50%; width: 150px; height: auto; margin: -87px -75px; cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none; translate: var(--mx, 300px) var(--my, 190px); rotate: 14deg; transition: translate .5s var(--out), scale .5s var(--out), rotate .5s var(--out); }
+.mask.held { cursor: grabbing; transition: rotate .2s var(--out); rotate: 0deg; }
+.worn .mask { translate: 0 0; rotate: -4deg; scale: 1.9; transition: translate .26s var(--in), scale .26s var(--in), rotate .26s var(--in); animation: squash .5s var(--out) .26s; cursor: pointer; }
+@keyframes squash { 20% { scale: 2.1 1.65; } }
+
+/* 2. The app */
+.use { display: grid; grid-template: "head phone" auto "parts phone" auto "now phone" 1fr / minmax(0, 1fr) auto; gap: 32px clamp(32px, 7vw, 120px); max-width: 1240px; margin: auto; padding: 110px var(--side); }
+.head { grid-area: head; } .head p { margin-top: 14px; color: var(--muted); max-width: 32em; }
+.parts { grid-area: parts; display: flex; flex-wrap: wrap; gap: 10px; }
+.parts button { padding: 10px 18px; min-height: 46px; border-radius: 99px; background: #fff; font-weight: 700; transition: background-color .15s linear; }
+.parts button[aria-current] { background: var(--ink); color: #fff; }
+@media (hover: hover) { .parts button:not([aria-current]):hover { background: var(--sky); } }
+.now { grid-area: now; font-family: Gabarito, system-ui, sans-serif; font-weight: 800; font-size: clamp(1.45rem, 2.4vw, 2.1rem); line-height: 1.2; letter-spacing: -.01em; max-width: 19em; min-height: 6em; }
+.phone { grid-area: phone; width: min(346px, 80vw); padding: 9px; border-radius: 46px; background: var(--ink); justify-self: center; align-self: start; }
+.screen { position: relative; aspect-ratio: 1080/2400; border-radius: 37px; overflow: hidden; background: var(--ground); }
+.view { position: absolute; inset: 0; }
+.view > img { width: 100%; height: 100%; }
+.spot { position: absolute; border-radius: 16px; }
+.spot:focus-visible { outline-offset: -3px; }
+.spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--blue); opacity: 0; }
+.show .spot::after { animation: here .9s linear; }
+.guide .spot.next::after { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--blue); background: none; opacity: 1; }
+@keyframes here { 0%, 100% { opacity: 0; } 25%, 60% { opacity: .34; } }
+
+/* 3 and 4 */
+.film { background: var(--sky); padding: 100px var(--side); }
+.film h2 { max-width: 1100px; margin: 0 auto 36px; }
+video { display: block; width: 100%; max-width: 1100px; aspect-ratio: 16/9; margin: auto; border-radius: 20px; background: var(--ink); }
+.facts { max-width: 1240px; margin: auto; padding: 100px var(--side); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 40px; }
+dl > div { padding: 24px 0; border-top: 2px solid var(--line); } dl > div:first-child { border: 0; padding-top: 6px; }
+dt { font-size: 1.5rem; margin-bottom: 8px; } dd { color: var(--muted); max-width: 34em; }
+footer { background: var(--yellow); padding: 70px var(--side); display: grid; gap: 28px; justify-items: start; }
+footer p { font-size: .95rem; max-width: 62em; } footer p a { display: inline-block; padding: 3px 0; }
+
+@media (max-width: 860px) {
+  .hero, .facts { grid-template-columns: minmax(0, 1fr); }
+  /* The button sits right under the photo, so the hit is seen. */
+  .hero { display: flex; flex-direction: column; align-items: stretch; padding-top: 0; padding-bottom: 48px; gap: 20px; }
+  .say { display: contents; } .say h1 { order: 1; } .talker { order: 2; } .act { order: 3; } .say p { order: 4; }
+  h1 { min-height: 0; font-size: clamp(2.9rem, 14vw, 5rem); }
+  .say p { margin: 8px 0 0; font-size: 1.05rem; }
+  .talker { height: min(440px, 62vh); min-height: 380px; }
+  .photo { height: 92%; }
+  .bubbles { font-size: clamp(.9rem, 4vw, 1.15rem); }
+  .mask { width: 104px; margin: -61px -52px; }
+  .worn .mask { translate: 34px 92px; scale: 1.7; } /* below what the bubbles say now */
+  .use { grid-template: "head" "parts" "now" "phone" / minmax(0, 1fr); padding-block: 72px; gap: 24px; }
+  .now { min-height: 4.9em; max-width: none; }
+  .film, .facts { padding-block: 72px; }
+  video.tall { aspect-ratio: 9/16; max-width: 400px; }
+  header { padding-block: 12px; } .name { font-size: 1.6rem; }
+  nav { gap: 0; margin-right: -10px; font-size: .92rem; } nav > * { padding: 10px; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
