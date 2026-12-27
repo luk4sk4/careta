@@ -88,6 +88,18 @@ class VideoCopiesTest {
         assertTrue(store.now.copies.isEmpty()); assertEquals(1, media.rows.size)
     }
 
+    @Test fun `a photo the camera was still saving gets its copy too`() = runBlocking {
+        val store = store(videos = false); val now = System.currentTimeMillis() / 1000
+        val first = media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900), added = now)
+        // The camera takes a number when it shoots and shows the photo when it's done.
+        val second = media.add("b.jpg", "DCIM/Camera/", nastyPhoto(1200, 900), added = now); media.rows[second]!!.pending = true
+        repeat(2) { Copier(app).catchUp() } // the second time it meets its own copy, which has a higher number
+        assertEquals(listOf(first), store.now.copies.map { it.sourceId })
+        media.rows[second]!!.pending = false
+        repeat(2) { Copier(app).catchUp() }
+        assertEquals(setOf(first, second), store.now.copies.map { it.sourceId }.toSet()); assertEquals(4, media.rows.size)
+    }
+
     @Test fun `new videos are copied once next to photos, and old copies go`() = runBlocking {
         val store = store(videos = true)
         val id = film(); val photo = media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900)); film(path = "Movies/WhatsApp/")

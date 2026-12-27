@@ -17,8 +17,8 @@ import java.util.UUID
 
 enum class Access { ALL, SOME, NONE }
 
-/** Something new in the collection. [watched] when it is in a folder the person chose. */
-class Arrival(val id: Long, val watched: Boolean, val video: Boolean)
+/** Something new in the collection, there since [added] in seconds. [watched] when it is in a folder the person chose. */
+class Arrival(val id: Long, val watched: Boolean, val video: Boolean, val added: Long)
 
 /** Reads and writes the phone's collection of photos and videos. */
 class Library(private val context: Context) {
@@ -37,9 +37,9 @@ class Library(private val context: Context) {
 
     /** Photos and videos newer than [cursor], oldest first. */
     fun newSince(cursor: Long, folders: Set<Folder>): List<Arrival> = resolver.query(
-        both, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, kind),
+        both, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, kind, MediaStore.MediaColumns.DATE_ADDED),
         "${MediaStore.MediaColumns._ID} > ? AND $either", arrayOf("$cursor"), "${MediaStore.MediaColumns._ID} ASC",
-    )?.use { c -> buildList { while (c.moveToNext()) add(Arrival(c.getLong(0), folderOf(c.getString(1) ?: "") in folders, c.getInt(2) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)) } } ?: emptyList()
+    )?.use { c -> buildList { while (c.moveToNext()) add(Arrival(c.getLong(0), folderOf(c.getString(1) ?: "") in folders, c.getInt(2) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, c.getLong(3))) } } ?: emptyList()
 
     fun recent(limit: Int): List<Long> = resolver.query(
         images, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH), null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC",

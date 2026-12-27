@@ -166,7 +166,7 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     Backup.read(bytes, secret, store.now)
-                }.onSuccess { restored -> store.update { restored.copy(copies = it.copies, problems = it.problems, cursor = it.cursor) } }.isSuccess
+                }.onSuccess { restored -> store.update { restored.copy(copies = it.copies, problems = it.problems, cursor = it.cursor, seen = it.seen) } }.isSuccess
             }
             say(if (ok) tr("Identities restored") else tr("Wrong password, or this isn’t a Careta backup"))
         }

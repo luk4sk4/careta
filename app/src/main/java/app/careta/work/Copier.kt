@@ -34,10 +34,16 @@ class Copier(context: Context) {
     suspend fun catchUp(limit: Int = 25): Boolean = lock.withLock {
         val s = store.now
         if (!s.ready || !s.settings.auto || library.access() != Access.ALL) return false
-        val waiting = library.newSince(s.cursor, s.settings.folders)
+        val after = library.newSince(s.cursor, s.settings.folders)
+        val waiting = after.filter { it.id !in s.seen }
         for (new in waiting.take(limit)) {
             if (new.watched && (!new.video || s.settings.videos)) copy(new.id, new.video)
-            store.update { it.copy(cursor = maxOf(it.cursor, new.id)) }
+            store.update { it.copy(seen = it.seen + new.id) }
+        }
+        // By now nothing can appear before the oldest ones, so they needn't be remembered one by one.
+        val old = System.currentTimeMillis() / 1000 - SETTLED
+        after.takeWhile { it.id in store.now.seen }.lastOrNull { it.added < old }?.let { last ->
+            store.update { it.copy(cursor = maxOf(it.cursor, last.id), seen = it.seen.filterTo(HashSet()) { id -> id > last.id }) }
         }
         return waiting.size > limit
     }
@@ -92,7 +98,11 @@ class Copier(context: Context) {
     }
 
     /** Watching starts from now; older photos are left alone. */
-    fun startFromNow() = store.update { it.copy(cursor = maxOf(it.cursor, library.newestId())) }
+    fun startFromNow() = store.update { it.copy(cursor = maxOf(it.cursor, library.newestId()), seen = emptySet()) }
 
-    private companion object { val lock = Mutex() }
+    private companion object {
+        val lock = Mutex()
+        /** Longer than any camera needs to save what it shot, in seconds. */
+        const val SETTLED = 3600
+    }
 }

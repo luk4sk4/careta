@@ -54,8 +54,10 @@ data class AppState(
     val rules: Map<String, Int> = emptyMap(),
     val copies: List<Copy> = emptyList(),
     val problems: List<Problem> = emptyList(),
-    /** Newest photo or video already looked at. */
+    /** Every photo and video up to this number has been looked at. */
     val cursor: Long = 0,
+    /** Those after [cursor] that have been too. Numbers can appear out of order: a camera takes one when it shoots, but shows the photo once it's saved. */
+    val seen: Set<Long> = emptySet(),
     val toldSlot: Int = -1,
     /** The apps last shared to, newest first, so they are the first ones offered. */
     val lastApps: List<String> = emptyList(),

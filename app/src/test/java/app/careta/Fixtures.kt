@@ -53,16 +53,19 @@ fun nastyPhoto(w: Int = 4080, h: Int = 3072, orientation: Int = 6, stamp: String
     return withExif.copyOf(firstEnd) + xmp + comment + withExif.copyOfRange(firstEnd, withExif.size) + "motion-video-secret".toByteArray()
 }
 
+/** Seconds, as Android counts when something arrived. */
+private const val LONG_AGO = 1_780_000_000L
+
 /** Stands in for Android's collection of photos and videos. Like the real one, it only finds a video under the address of videos. */
 class FakeMedia : ContentProvider() {
-    class Row(val id: Long, var name: String, var path: String, val mime: String, val file: File, var pending: Boolean = false)
+    class Row(val id: Long, var name: String, var path: String, val mime: String, val file: File, var pending: Boolean = false, val added: Long = LONG_AGO)
 
     val rows = sortedMapOf<Long, Row>()
     private var next = 100L
 
-    fun add(name: String, path: String, bytes: ByteArray, mime: String = "image/jpeg"): Long {
+    fun add(name: String, path: String, bytes: ByteArray, mime: String = "image/jpeg", added: Long = LONG_AGO): Long {
         val id = next++
-        rows[id] = Row(id, name, path, mime, File.createTempFile("media", null).apply { writeBytes(bytes) })
+        rows[id] = Row(id, name, path, mime, File.createTempFile("media", null).apply { writeBytes(bytes) }, added = added)
         return id
     }
 
@@ -78,7 +81,7 @@ class FakeMedia : ContentProvider() {
         var found = rows.values.filter { !it.pending && it.id > from && it.isIn(uri) && (id(uri) == null || id(uri) == it.id) }
         if (sort?.endsWith("DESC") == true) found = found.reversed()
         return MatrixCursor(cols).apply {
-            for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> 1_798_000_000L; "media_type" -> if (r.mime.startsWith("video/")) 3 else 1; else -> null } })
+            for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> r.added; "media_type" -> if (r.mime.startsWith("video/")) 3 else 1; else -> null } })
         }
     }
 
@@ -86,7 +89,7 @@ class FakeMedia : ContentProvider() {
         val wanted = v!!.getAsString("_display_name"); val path = v.getAsString("relative_path")
         // Like Android, it never lets two files share a name.
         val name = if (rows.values.none { it.name == wanted && it.path == path }) wanted else wanted.substringBeforeLast('.') + " (1)." + wanted.substringAfterLast('.')
-        val id = add(name, path, ByteArray(0), v.getAsString("mime_type"))
+        val id = add(name, path, ByteArray(0), v.getAsString("mime_type"), System.currentTimeMillis() / 1000)
         rows[id]!!.pending = true
         return ContentUris.withAppendedId(uri, id)
     }
