@@ -51,12 +51,43 @@ class Small(val w: Int, val h: Int, val px: IntArray) {
     }
 
     companion object {
-        /** The size to look at a [w] by [h] picture in, with the long side near [long]. */
-        fun size(w: Int, h: Int, long: Int): Pair<Int, Int> {
-            val s = min(1.0, long / max(w, h).toDouble())
+        /** The size to look at a [w] by [h] picture in, with the long side near [long]. A smaller one is enlarged [grow] times at most. */
+        fun size(w: Int, h: Int, long: Int, grow: Double = 1.0): Pair<Int, Int> {
+            val s = min(grow, long / max(w, h).toDouble())
             fun side(v: Int) = max(32, ((v * s + 16) / 32).toInt() * 32)
             return side(w) to side(h)
         }
+    }
+}
+
+/**
+ * How a photo is searched for faces: whole, and then each quarter up close and enlarged, where people far away show up.
+ * `./gradlew -p core-tests faces` measures how many are missed. A wrong mark costs a glance and a missed face can't be taken back,
+ * so the bar is low.
+ */
+object Search {
+    const val SIDE = 960
+    const val GROW = 2.0
+    const val WHOLE = 0.5f
+    const val QUARTER = 0.6f
+
+    /** A part of a picture, in its pixels. */
+    data class Part(val x: Int, val y: Int, val w: Int, val h: Int) {
+        /** Says where in the whole [pw] by [ph] picture something found in this part is. */
+        fun place(s: Spot, pw: Int, ph: Int) = s.copy(left = (x + s.left * w) / pw, right = (x + s.right * w) / pw, top = (y + s.top * h) / ph, bottom = (y + s.bottom * h) / ph)
+    }
+
+    /** Overlapping, so nothing is cut in two by the edge between them. */
+    fun quarters(w: Int, h: Int): List<Part> {
+        val pw = max(1, w * 9 / 16); val ph = max(1, h * 9 / 16)
+        return listOf(0 to 0, w - pw to 0, 0 to h - ph, w - pw to h - ph).map { (x, y) -> Part(x, y, pw, ph) }
+    }
+
+    /** [small] gives a part of the [w] by [h] picture, enlarged that many times at most. [onFound] gets what is known so far. */
+    fun faces(finder: FaceFinder, w: Int, h: Int, check: () -> Unit = {}, onFound: (List<Spot>) -> Unit = {}, small: (Part, Double) -> Small): List<Spot> {
+        var found = finder.find(small(Part(0, 0, w, h), 1.0), WHOLE, check); onFound(found)
+        for (part in quarters(w, h)) { found = Spots.merge(found, finder.find(small(part, GROW), QUARTER, check).map { part.place(it, w, h) }); onFound(found) }
+        return found
     }
 }
 
@@ -64,7 +95,7 @@ class Small(val w: Int, val h: Int, val px: IntArray) {
 class FaceFinder(model: InputStream) {
     private val net = Net(model)
 
-    fun find(p: Small, least: Float = 0.6f, check: () -> Unit = {}): List<Spot> {
+    fun find(p: Small, least: Float = Search.WHOLE, check: () -> Unit = {}): List<Spot> {
         val out = net.run(p.layers(FloatArray(3), floatArrayOf(1f, 1f, 1f)), check)
         val found = mutableListOf<Spot>()
         for (scale in 0 until 3) {

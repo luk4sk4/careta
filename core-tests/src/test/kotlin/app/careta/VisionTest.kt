@@ -29,6 +29,29 @@ class VisionTest {
         }
     }
 
+    @Test fun `finds people far away by looking closer`() {
+        val from = javaClass.getResourceAsStream("/crew.jpg").use { ImageIO.read(it) }
+        // The crew as a small group in a corner of a large grey photo.
+        val photo = BufferedImage(1600, 1200, BufferedImage.TYPE_INT_RGB); val w = 200; val h = w * from.height / from.width
+        photo.createGraphics().apply { color = java.awt.Color(0x8090A0); fillRect(0, 0, 1600, 1200); setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC); drawImage(from.getScaledInstance(w, h, java.awt.Image.SCALE_AREA_AVERAGING), 1300, 900, null) }
+        val asked = mutableListOf<Double>()
+        val found = Search.faces(FaceFinder(model("faces.net")), 1600, 1200) { p, grow ->
+            asked += grow; val (sw, sh) = Small.size(p.w, p.h, Search.SIDE, grow); val to = BufferedImage(sw, sh, BufferedImage.TYPE_INT_RGB)
+            to.createGraphics().apply { setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR); drawImage(photo, 0, 0, sw, sh, p.x, p.y, p.x + p.w, p.y + p.h, null) }
+            Small(sw, sh, to.getRGB(0, 0, sw, sh, null, 0, sw))
+        }
+        assertEquals(5, asked.size); assertEquals(CREW.size, found.size)
+        val across = Small.size(from.width, from.height, 640).first
+        for ((x, y, fw, fh) in CREW) {
+            val k = w / across.toFloat(); val real = Spot(Sight.FACE, (1300 + x * k) / 1600, (900 + y * k) / 1200, (1300 + (x + fw) * k) / 1600, (900 + (y + fh) * k) / 1200)
+            assertTrue("$x $y", found.any { it.overlap(real) > 0.5f })
+        }
+    }
+
+    @Test fun `a small picture is enlarged twice at most`() {
+        assertEquals(Pair(224, 160), Small.size(112, 84, Search.SIDE, Search.GROW)); assertEquals(Pair(128, 96), Small.size(112, 84, Search.SIDE))
+    }
+
     @Test fun `finds a street sign and a number plate and leaves the rest`() {
         val p = small("signs.png"); val signs = TextFinder(model("signs.net")).find(p)
         for (f in signs) println("text %.0f %.0f %.0f %.0f %.2f".format(f.left * p.w, f.top * p.h, f.right * p.w, f.bottom * p.h, f.sure))

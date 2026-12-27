@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import app.careta.core.FaceFinder
 import app.careta.core.Sight
+import app.careta.core.Search
 import app.careta.core.Small
 import app.careta.core.Spot
 import app.careta.core.Spots
@@ -212,42 +213,26 @@ object Smear {
 
 /** Looks for what a photo shows, on the phone and with models that come inside the app. */
 class Looker(private val context: Context) {
-    /**
-     * First the whole photo, then each quarter up close, where small signs and people far away show up. [onFound] gets
-     * what is known so far. [check] can stop it by throwing.
-     */
+    /** Faces first and then writing, both in the whole photo and in each quarter up close. [onFound] gets what is known so far. [check] can stop it by throwing. */
     fun look(upright: Bitmap, check: () -> Unit = {}, onFound: (List<Spot>) -> Unit = {}): List<Spot> {
-        val faceFinder = FaceFinder(context.assets.open("faces.net")); val textFinder = TextFinder(context.assets.open("signs.net"))
-        val whole = Rect(0, 0, upright.width, upright.height)
-        var found = faceFinder.find(small(upright, whole), check = check); onFound(found)
-        found = Spots.merge(found, textFinder.find(small(upright, whole), check)); onFound(found)
-        if (maxOf(upright.width, upright.height) > SIDE * 1.2) for (part in quarters(upright.width, upright.height)) {
-            val p = small(upright, part)
-            val more = (faceFinder.find(p, 0.7f, check) + textFinder.find(p, check)).map { it.within(part, upright.width, upright.height) }
-            found = Spots.merge(found, more); onFound(found)
+        val w = upright.width; val h = upright.height
+        var found = Search.faces(FaceFinder(context.assets.open("faces.net")), w, h, check, onFound) { part, grow -> small(upright, part, grow) }
+        val textFinder = TextFinder(context.assets.open("signs.net"))
+        found = Spots.merge(found, textFinder.find(small(upright, Search.Part(0, 0, w, h)), check)); onFound(found)
+        if (maxOf(w, h) > Search.SIDE * 1.2) for (part in Search.quarters(w, h)) {
+            found = Spots.merge(found, textFinder.find(small(upright, part), check).map { part.place(it, w, h) }); onFound(found)
         }
         return found
     }
 
-    private fun Spot.within(r: Rect, w: Int, h: Int) = copy(
-        left = (r.left + left * r.width()) / w, right = (r.left + right * r.width()) / w, top = (r.top + top * r.height()) / h, bottom = (r.top + bottom * r.height()) / h,
-    )
-
-    /** Overlapping, so nothing is cut in two by the edge between them. */
-    private fun quarters(w: Int, h: Int): List<Rect> {
-        val pw = w * 9 / 16; val ph = h * 9 / 16
-        return listOf(0 to 0, w - pw to 0, 0 to h - ph, w - pw to h - ph).map { (x, y) -> Rect(x, y, x + pw, y + ph) }
-    }
-
-    private fun small(b: Bitmap, part: Rect): Small {
-        val (w, h) = Small.size(part.width(), part.height(), SIDE)
+    private fun small(b: Bitmap, part: Search.Part, grow: Double = 1.0): Small {
+        val (w, h) = Small.size(part.w, part.h, Search.SIDE, grow)
         val s = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Canvas(s).drawBitmap(b, part, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        Canvas(s).drawBitmap(b, Rect(part.x, part.y, part.x + part.w, part.y + part.h), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
         return Small(w, h, IntArray(w * h).also { s.getPixels(it, 0, w, 0, 0, w, h) }).also { s.recycle() }
     }
 
     companion object {
-        private const val SIDE = 960
         /** What to load a photo at, so a quarter of it is still sharp. */
         const val PREVIEW = 1600
     }
