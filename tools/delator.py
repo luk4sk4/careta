@@ -113,8 +113,8 @@ def unit(v): return v[1] if isinstance(v, list) and len(v) == 2 and not isinstan
 CHANGE = {"Exif", "GPS", "Interop", "0x201", "0x202", "Orientation", "Artist", "ISO", "Software", "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension", "OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized"}
 FREE = {"ExposureTime", "ShutterSpeed", "SubjectDistance"}
 
-def judge(d, real):
-    """What gives a copy away next to real photos of the same phone. Private blocks of the maker can't be written honestly, so they are only counted."""
+def judge(d, real, loose=()):
+    """What gives a copy away next to real photos of the same phone. Private blocks of the maker can't be written honestly, so they are only counted. The values of [loose] fields aren't compared."""
     out = []; private = []
     order = lambda x: [m for m in x["segments"].split() if m[0] != "E"]
     if order(d) not in [order(r) for r in real]: out.append(f"block order {order(d)}, real {order(real[0])}")
@@ -140,8 +140,9 @@ def judge(d, real):
             same = [t[n] for t in theirs if n in t]
             if not same: out.append(f"[{ifd}] {n} isn't in real ones"); continue
             if mine[n][1] not in [t[1] for t in same]: out.append(f"[{ifd}] {n} has type {mine[n][1]}, real {same[0][1]}")
-            elif n not in FREE and unit(mine[n][3]) not in [unit(t[3]) for t in same]: out.append(f"[{ifd}] {n} counts in 1/{unit(mine[n][3])}, real 1/{unit(same[0][3])}")
-            elif len({str(t[3]) for t in same}) == 1 and len(same) > 1 and str(same[0][3]) != str(mine[n][3]) and n not in CHANGE: out.append(f"[{ifd}] {n} is {mine[n][3]}, real {same[0][3]}")
+            # A height of 0/0 is one the phone didn't know, not another unit.
+            elif n not in FREE and (units := {unit(t[3]) for t in same} - {0}) and unit(mine[n][3]) not in units | {0}: out.append(f"[{ifd}] {n} counts in 1/{unit(mine[n][3])}, real 1/{unit(same[0][3])}")
+            elif len({str(t[3]) for t in same}) == 1 and len(same) > 1 and str(same[0][3]) != str(mine[n][3]) and n not in CHANGE and n not in loose: out.append(f"[{ifd}] {n} is {mine[n][3]}, real {same[0][3]}")
         for n in set.intersection(*[set(t) for t in theirs]) - set(mine): out.append(f"[{ifd}] {n} is missing")
     return out, private
 
@@ -156,7 +157,8 @@ def samples():
 def era(d):
     """Cameras change how they write now and then. Photos are only compared with those of the same time."""
     day = str(value(d, "exif", "DateTimeOriginal")); make = str(value(d, "0", "Make")).lower(); model = str(value(d, "0", "Model"))
-    if make == "samsung": return value(d, "exif", "FlashpixVersion") is not None  # since One UI 6.1, in the spring of 2024
+    # One UI 6.1 changed the layout in the spring of 2024. Android 13 brought fractions of a second at the end of 2022.
+    if make == "samsung": return 2 if value(d, "exif", "FlashpixVersion") is not None else int(day >= "2022:11:07")
     if make == "google": return 3 if "EB:" in d["segments"] else (day >= "2023:07:08") + (day >= "2023:10:20")
     return 0
 
