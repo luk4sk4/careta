@@ -43,6 +43,10 @@ class HiddenText(private val walk: PageWalk, private val page: Int, private val 
     val drawings = HashSet<Spot>()
     /** Where the new page is allowed to look different: text moved to hide the width of what was there. */
     val changed = mutableListOf<RectF>()
+    /** Whether part of a picture is under something that can't erase it: a see-through box, or any box when the picture can't be blanked in part. */
+    var openPicture = false; private set
+    /** The middle of each hidden letter, to find the links over them. */
+    val middles get() = glyphs.filter { it.hidden != null && !it.isSpace }.map { it.at(.5f, .4f) }
     /** The boxes of hidden letters, in points on the page. */
     val boxes get() = glyphs.filter { it.hidden == Hidden.COVERED || it.hidden == Hidden.INVISIBLE }.map { g -> listOf(g.at(0f, 0f), g.at(1f, 0f), g.at(0f, .7f), g.at(1f, .7f)).let { q -> RectF(q.minOf { it.x }, q.minOf { it.y }, q.maxOf { it.x }, q.maxOf { it.y }) } }
     /** What the page says once the hidden letters are gone. */
@@ -83,11 +87,14 @@ class HiddenText(private val walk: PageWalk, private val page: Int, private val 
         if (g.faint) return Hidden.INVISIBLE
         // Does the page look any different where this letter is, compared with a page without text?
         if (shown(g, 10, 1)) return null
-        // A font that isn't in the file can lack letters here and have them on another device.
+        // A font that isn't in the file can lack letters here and have them on another device, unless something else is drawn over them.
         val c = g.color
-        if (c != null && !g.font.isEmbedded) { val p = map.at(g.at(.5f, .4f)); if (contrast(c, bare[p.x.toInt().coerceIn(0, bare.w - 1), p.y.toInt().coerceIn(0, bare.h - 1)]) > 60) return null }
+        if (c != null && !under(g, points) && !g.font.isEmbedded) { val p = map.at(g.at(.5f, .4f)); if (contrast(c, bare[p.x.toInt().coerceIn(0, bare.w - 1), p.y.toInt().coerceIn(0, bare.h - 1)]) > 60) return null }
         return Hidden.INVISIBLE
     }
+
+    private fun under(g: Glyph, points: List<PointF>) = walk.shapes.any { s -> s.order > g.order && points.all { s.bounds.contains(it.x, it.y) } && points.all { s.area.has(it) } } ||
+        walk.pictures.any { p -> p.order > g.order && points.all { q -> (p.clip == null || p.clip.has(q)) && p.matrix.inside(q).let { it.x in 0f..1f && it.y in 0f..1f } } }
 
     private fun contrast(a: Int, b: Int) = maxOf(abs((a shr 16 and 255) - (b shr 16 and 255)), abs((a shr 8 and 255) - (b shr 8 and 255)), abs((a and 255) - (b and 255)))
 
@@ -185,7 +192,7 @@ class HiddenText(private val walk: PageWalk, private val page: Int, private val 
                 s.append(g.text); last = g
             }
             out += s.toString()
-            return out.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+            return out.map { it.replace(PageWalk.UNKNOWN, "•").trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
         }
         for (h in Hidden.entries) join(glyphs.filter { it.hidden == h }).forEach { phrases += HiddenPhrase(page, it, h) }
         val dark = walk.covers.filter { !it.solid }
@@ -199,13 +206,18 @@ class HiddenText(private val walk: PageWalk, private val page: Int, private val 
             val points = listOf(PointF(b.left, b.top), PointF(b.right, b.top), PointF(b.left, b.bottom), PointF(b.right, b.bottom), PointF(b.centerX(), b.centerY()))
             val box = map.rect(points)
             if (box.right < 0 || box.bottom < 0 || box.left > seen.w || box.top > seen.h || solid.any { c -> c.order > s.order && points.all { c.area.has(it) } && c.area.holds(b) }) drawings += s.spot
+            else if (s.photo && solid.any { c -> c.order > s.order && c.area.touches(b) }) openPicture = true
         }
+        // A design can put a see-through band with words on a photo. One that hides nearly everything is there to hide.
+        val veils = walk.covers.filter { !it.solid && it.alpha >= .8 }
+        for (p in walk.pictures) if (veils.any { c -> c.order > p.order && c.area.touches(p.bounds()) && !c.area.holds(p.bounds()) }) openPicture = true
     }
 
-    private fun Region.holds(b: RectF): Boolean {
-        val r = android.graphics.Rect((b.left * PageWalk.SCALE).toInt(), (b.top * PageWalk.SCALE).toInt(), (b.right * PageWalk.SCALE).toInt() + 1, (b.bottom * PageWalk.SCALE).toInt() + 1)
-        return !Region(r).op(this, Region.Op.DIFFERENCE)
-    }
+    private fun Picture.bounds() = listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f).map { matrix.transformPoint(it.first, it.second) }.let { c -> RectF(c.minOf { it.x }, c.minOf { it.y }, c.maxOf { it.x }, c.maxOf { it.y }) }
+    private fun Region.touches(b: RectF) = !Region(this).apply { op(pixels(b), Region.Op.INTERSECT) }.isEmpty
+    private fun pixels(b: RectF) = android.graphics.Rect((b.left * PageWalk.SCALE).toInt(), (b.top * PageWalk.SCALE).toInt(), (b.right * PageWalk.SCALE).toInt() + 1, (b.bottom * PageWalk.SCALE).toInt() + 1)
+
+    private fun Region.holds(b: RectF) = !Region(pixels(b)).op(this, Region.Op.DIFFERENCE)
 
     // Writing the page without the hidden letters
 

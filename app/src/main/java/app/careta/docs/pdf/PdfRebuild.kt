@@ -1,6 +1,9 @@
 package app.careta.docs.pdf
 
+import android.graphics.PointF
 import app.careta.core.Jpeg
+import app.careta.core.tr
+import app.careta.media.NotSafe
 import com.tom_roush.pdfbox.contentstream.operator.Operator
 import com.tom_roush.pdfbox.cos.*
 import com.tom_roush.pdfbox.pdfparser.PDFStreamParser
@@ -11,6 +14,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDStream
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.ByteArrayOutputStream
+import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.zip.Inflater
 
@@ -29,7 +33,10 @@ class Cuts(
     val fonts: Map<COSDictionary, Letters> = emptyMap(),
     /** Used to find out which text can be seen: a file without any. */
     val allText: Boolean = false,
-    val removedWords: Set<String> = emptySet(),
+    /** The words of the removed text, page by page, to find bookmarks that repeat them. */
+    val removed: List<List<String>> = emptyList(),
+    /** Where the removed letters were, by page. */
+    val holes: List<List<PointF>> = emptyList(),
 ) {
     /** Every drawing with something left out of it, and every drawing around those. */
     private val touched = buildSet {
@@ -37,7 +44,7 @@ class Cuts(
     }
 
     fun touches(path: String) = path in touched
-    fun keepingFonts() = Cuts(text, textStreams, drawings, images, emptyMap(), allText, removedWords)
+    fun keepingFonts() = Cuts(text, textStreams, drawings, images, emptyMap(), allText, removed, holes)
 }
 
 enum class Notes { FLATTEN, KEEP }
@@ -57,7 +64,9 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
     private val fieldRoots = mutableListOf<COSDictionary>()
     /** Set when a font couldn't be freed of letters only the removed text used. */
     var fontsTell = false; private set
-    var linksDropped = 0; private set
+    /** How many instructions a viewer runs for each drawing, with the drawings inside it. */
+    private val work = IdentityHashMap<COSBase, Long>()
+    private var steps = 0L
     /** Where each flattened comment ended up, by page and number. */
     val drawnAt = HashMap<Pair<Int, Int>, String>()
 
@@ -99,6 +108,9 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
             tokens.addAll(drawn)
             placed.forEachIndexed { k, i -> drawnAt[index to i] = "$index/${before + k * 4 + 2}" }
         }
+        // Drawings can hold drawings many levels deep, so a small file can ask for more work than any phone can finish.
+        steps += w.cost + drawn.filterIsInstance<COSName>().sumOf { n -> (res.getDictionaryObject(COSName.XOBJECT) as? COSDictionary)?.getDictionaryObject(n)?.let(work::get) ?: 0 }
+        if (steps > MOST) throw NotSafe(tr("This PDF asks for more drawing than a phone can do."))
         out.setItem(COSName.CONTENTS, flate(content(tokens)))
         out.setItem(COSName.RESOURCES, res)
         if (live.size() > 0) out.setItem(COSName.ANNOTS, live)
@@ -108,7 +120,13 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
         val d = a.cosObject
         val type = d.getNameAsString(COSName.SUBTYPE)
         if (a.isHidden || a.isNoView || type == null || type == "Popup" || layers.hides(d)) return
-        if (type == "Link") { link(d)?.let(live::add); return }
+        if (type == "Link") {
+            // Programs turn addresses into links on their own. When the address was covered, the link still says it.
+            val r = a.rectangle ?: return; val crop = from.getPage(page).cropBox
+            val gone = cuts.holes.getOrNull(page).orEmpty().any { r.contains(it.x, it.y) } || r.upperRightX <= crop.lowerLeftX || r.lowerLeftX >= crop.upperRightX || r.upperRightY <= crop.lowerLeftY || r.lowerLeftY >= crop.upperRightY
+            if (!gone) link(d)?.let(live::add)
+            return
+        }
         val keep = notes == Notes.KEEP && page to index !in flatten
         if (keep && type == "Widget" && d.getInheritedName(COSName.FT) != "Sig") { widget(d)?.let(live::add); return }
         if (keep && type in KEPT_NOTES) { live.add(note(d)); return }
@@ -132,11 +150,11 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
         val action = d.getDictionaryObject(COSName.A) as? COSDictionary
         val address = action?.takeIf { it.getNameAsString(COSName.S) == "URI" }?.getString(COSName.URI)
         if (address != null) {
-            if (!SAFE_LINK.containsMatchIn(address)) { linksDropped++; return null }
+            if (!SAFE_LINK.containsMatchIn(address)) return null
             out.setItem(COSName.A, COSDictionary().apply { setName(COSName.S, "URI"); setString(COSName.URI, address) })
         } else {
             val target = d.getDictionaryObject(COSName.DEST) ?: action?.takeIf { it.getNameAsString(COSName.S) == "GoTo" }?.getDictionaryObject(COSName.D)
-            out.setItem(COSName.DEST, target?.let(::destination) ?: run { linksDropped++; return null })
+            out.setItem(COSName.DEST, target?.let(::destination) ?: return null)
         }
         out.take(d, "Rect", "QuadPoints", "Border", "C", "H", "BS", "F")
         return out
@@ -157,7 +175,10 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
 
     private fun outline() {
         val root = from.documentCatalog.documentOutline ?: return
-        val removed = cuts.removedWords
+        val long = cuts.removed.flatten().filter { it.length > 3 }.toSet()
+        val pairs = cuts.removed.flatMap { it.zipWithNext() }.toSet()
+        // A whole title that was covered, however short, or one with a long word of what was covered, or two short ones in a row, like a name.
+        fun tells(title: String): Boolean { val w = words(title); return w.isNotEmpty() && (w.any { t -> long.any { it in t } } || w.zipWithNext().any(pairs::contains) || cuts.removed.any { Collections.indexOfSubList(it, w) >= 0 }) }
         var left = 2000
         fun copy(old: COSDictionary, parent: COSDictionary) {
             var child = old.getDictionaryObject(COSName.FIRST) as? COSDictionary
@@ -167,7 +188,7 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
                 val title = child.getString(COSName.TITLE)
                 val action = child.getDictionaryObject(COSName.A) as? COSDictionary
                 val dest = (child.getDictionaryObject(COSName.DEST) ?: action?.takeIf { it.getNameAsString(COSName.S) == "GoTo" }?.getDictionaryObject(COSName.D))?.let(::destination)
-                if (title != null && removed.none { title.contains(it) }) {
+                if (title != null && !tells(title)) {
                     val item = COSDictionary().apply { setString(COSName.TITLE, title); setItem(COSName.PARENT, parent); dest?.let { setItem(COSName.DEST, it) } }
                     if (last == null) parent.setItem(COSName.FIRST, item) else { last.setItem(COSName.NEXT, item); item.setItem(COSName.PREV, last) }
                     last = item; count++
@@ -259,6 +280,7 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
             val args = ArrayList<COSBase>()
             val marks = ArrayDeque<Boolean>()
             val ownText = path in cuts.textStreams
+            val unused = if (cuts.drawings.isEmpty()) emptySet() else unused(tokens)
             var index = -1
             for (t in tokens) {
                 if (t is COSBase) { args += if (t is COSObject) t.`object` else t; continue }
@@ -290,8 +312,9 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
                     "gs" -> (a.firstOrNull() as? COSName)?.let { g -> use(COSName.EXT_G_STATE, g) { state(it as COSDictionary) } }?.let { out += it; out += op(name) }
                     "cs", "CS" -> (a.firstOrNull() as? COSName)?.let { c -> if (c.name in DEVICE) c else use(COSName.COLORSPACE, c, ::color) }?.let { out += it; out += op(name) }
                     "scn", "SCN", "sc", "SC" -> {
+                        if (index in unused) continue
                         out.addAll(a.filterIsInstance<COSNumber>())
-                        (a.lastOrNull() as? COSName)?.let { p -> use(COSName.PATTERN, p) { pattern(it as COSDictionary) }?.let(out::add) }
+                        (a.lastOrNull() as? COSName)?.let { p -> use(COSName.PATTERN, p) { pattern(it as COSDictionary) }?.let { out += it; cost += work[res.thing(COSName.PATTERN, it)] ?: 0 } }
                         out += op(name)
                     }
                     "sh" -> if (!off) (a.firstOrNull() as? COSName)?.let { s -> use(COSName.SHADING, s) { shading(it as COSDictionary) } }?.let { out += it; out += op(name) }
@@ -304,14 +327,40 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
                         val under = "$path/$index"
                         val own = !image && cuts.touches(under)
                         val new = if (own) xobject(x, under, have)?.let { add(COSName.XOBJECT, it) } else use(COSName.XOBJECT, n) { xobject(x, under, have) }
-                        if (new != null) { out += new; out += op(name) }
+                        if (new != null) { out += new; out += op(name); cost += work[res.thing(COSName.XOBJECT, new)] ?: 0 }
                     }
                     "BI" -> if (!off) inline(o)?.let(out::add)
                     in PAINT -> out += op(if (off) "n" else name)
                     in PLAIN -> { if (name == "d") a.firstOrNull()?.let { out += it }?.also { a.removeAt(0) }; put(op(name)) }
                 }
             }
+            cost += out.size
             return out
+        }
+
+        /** What drawing this once costs. */
+        var cost = 0L; private set
+        private fun COSDictionary.thing(kind: COSName, name: COSName) = (getDictionaryObject(kind) as? COSDictionary)?.getDictionaryObject(name)
+
+        /** Where this content picks a paint that only drawings left out use. A photo can be the paint, so it must go with them. */
+        private fun unused(tokens: List<Any>): Set<Int> {
+            var now = -1 to -1; val before = ArrayDeque<Pair<Int, Int>>(); val picked = HashSet<Int>(); val used = HashSet<Int>()
+            var last: Any? = null; var index = -1
+            for (t in tokens) {
+                if (t is COSBase) { last = t; continue }
+                val name = (t as? Operator ?: continue).name; index++
+                when (name) {
+                    "q" -> before += now
+                    "Q" -> before.removeLastOrNull()?.let { now = it }
+                    "scn" -> { now = (if (last is COSName) index.also(picked::add) else -1) to now.second }
+                    "SCN" -> { now = now.first to if (last is COSName) index.also(picked::add) else -1 }
+                    "cs", "g", "rg", "k" -> now = -1 to now.second
+                    "CS", "G", "RG", "K" -> now = now.first to -1
+                    in PAINT, "Do", "BI", "Tj", "TJ", "'", "\"" -> if (Spot(path, index) !in cuts.drawings) { used += now.first; used += now.second }
+                }
+                last = null
+            }
+            return picked - used
         }
 
         private fun inline(o: Operator): Operator? {
@@ -341,7 +390,9 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
         out.take(s, "BBox", "Matrix", "FormType")
         (s.getDictionaryObject(COSName.GROUP) as? COSDictionary)?.let { out.setItem(COSName.GROUP, group(it)) }
         val res = COSDictionary()
-        val tokens = Writer(path, s.getDictionaryObject(COSName.RESOURCES) as? COSDictionary ?: inherited, res).rewrite(PDFStreamParser(s).also { it.parse() }.tokens)
+        val w = Writer(path, s.getDictionaryObject(COSName.RESOURCES) as? COSDictionary ?: inherited, res)
+        val tokens = w.rewrite(PDFStreamParser(s).also { it.parse() }.tokens)
+        work[out] = w.cost.coerceAtMost(MOST + 1)
         out.setItem(COSName.RESOURCES, res)
         out.createOutputStream(COSName.FLATE_DECODE).use { it.write(content(tokens)) }
         return out
@@ -467,7 +518,9 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
             val out = stream(); done[d] = out
             out.take(d, "Type", "PatternType", "PaintType", "TilingType", "BBox", "XStep", "YStep", "Matrix")
             val res = COSDictionary()
-            val tokens = Writer("pattern", d.getDictionaryObject(COSName.RESOURCES) as? COSDictionary, res).rewrite(PDFStreamParser(d).also { it.parse() }.tokens)
+            val w = Writer("pattern", d.getDictionaryObject(COSName.RESOURCES) as? COSDictionary, res)
+            val tokens = w.rewrite(PDFStreamParser(d).also { it.parse() }.tokens)
+            work[out] = w.cost.coerceAtMost(MOST + 1)
             out.setItem(COSName.RESOURCES, res)
             out.createOutputStream(COSName.FLATE_DECODE).use { it.write(content(tokens)) }
             out
@@ -548,6 +601,10 @@ class PdfRebuild(private val from: PDDocument, private val cuts: Cuts = Cuts(), 
         private val SHADING = arrayOf("ShadingType", "Background", "BBox", "AntiAlias", "Coords", "Domain", "Extend", "Matrix", "BitsPerCoordinate", "BitsPerComponent", "BitsPerFlag", "Decode", "VerticesPerRow")
         val NOTE_ICONS = setOf("Text", "FileAttachment", "Sound", "Movie", "Screen", "RichMedia", "3D", "TrapNet", "PrinterMark")
         private val KEPT_NOTES = setOf("Text", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink")
+        /** The densest maps and plans run a few million instructions. */
+        private const val MOST = 20_000_000L
+        /** A text as plain words, to compare it with another however each is written. */
+        fun words(s: String) = Regex("[\\p{L}\\p{N}]+").findAll(s.lowercase()).map { it.value }.toList()
         private val SAFE_LINK = Regex("^(https?|mailto|tel):", RegexOption.IGNORE_CASE)
 
         fun op(name: String): Operator = Operator.getOperator(name)

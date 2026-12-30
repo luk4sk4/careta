@@ -11,6 +11,8 @@ import java.io.File
 
 /** Opens a finished copy as if it came from a stranger. Anything unexpected means there is no copy. */
 object PdfCheck {
+    /** How much a file may unpack to: some tiny ones grow until the phone is full. */
+    fun memory(work: File): MemoryUsageSetting = MemoryUsageSetting.setupMixed(40_000_000, 400_000_000).setTempDir(work)
     private fun fail(why: String): Nothing = throw NotSafe(tr("The copy didn’t pass its check, so it was thrown away. {0}", why))
 
     /** The rebuilt pages look like the original ones, apart from the places where comments were. */
@@ -28,7 +30,7 @@ object PdfCheck {
 
     fun check(plain: File, copy: File, masks: List<List<RectF>>, words: List<String>, secrets: Set<String>, who: Author?, step: (Float) -> Unit) {
         ends(copy)
-        PDDocument.load(copy, MemoryUsageSetting.setupMixed(40_000_000).setTempDir(copy.parentFile)).use { d ->
+        PDDocument.load(copy, memory(copy.parentFile)).use { d ->
             if (d.numberOfPages != words.size) fail(tr("Pages are missing."))
             inside(d, secrets, who)
             for (i in words.indices) {

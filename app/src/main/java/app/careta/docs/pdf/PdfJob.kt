@@ -25,7 +25,7 @@ import java.util.Locale
 
 /** Reads one PDF and makes copies of it. [work] is a private folder that is emptied afterwards. */
 class PdfJob(private val file: File, private val work: File, private val step: (Float) -> Unit = {}) {
-    private class Page(val phrases: List<HiddenPhrase>, val faint: List<String>, val changed: List<RectF>, val covering: List<Int>, val kept: String)
+    private class Page(val phrases: List<HiddenPhrase>, val faint: List<String>, val openPicture: Boolean, val changed: List<RectF>, val covering: List<Int>, val kept: String)
     /** A PDF rebuilt but with its hidden things still in it ([plain]), and what has to go. The cuts point into [doc], so it stays open. */
     private class Study(val plain: File, val doc: PDDocument, val pages: List<Page>, val cuts: Cuts, val photos: Int, val scanText: Boolean) : Closeable { override fun close() = doc.close() }
 
@@ -36,11 +36,12 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         val out = mutableListOf<Finding>()
         val study = study(doc, Notes.FLATTEN, emptySet(), "scan").also { it.close() }
         fun list(all: List<String>) = all.distinct().take(6).joinToString("\n") { "“${it.take(120)}”" } + if (all.distinct().size > 6) tr("\nand {0} more", all.distinct().size - 6) else ""
-        val phrases = study.pages.flatMap { it.phrases }.filter { it.text.any(Char::isLetterOrDigit) }
+        val phrases = study.pages.flatMap { it.phrases }.filter { p -> p.text.any(Char::isLetterOrDigit) || p.text.count { it == '•' } > 1 }
         phrases.filter { it.how == Hidden.COVERED }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Covered text you can still copy"), list(it)) }
         phrases.filter { it.how == Hidden.INVISIBLE }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Invisible text"), list(it)) }
         phrases.filter { it.how == Hidden.OUTSIDE }.map { it.text }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Text outside the visible page"), list(it)) }
         study.pages.flatMap { it.faint }.let { if (it.isNotEmpty()) out += Finding(Level.CRITICAL, tr("Badly covered text"), tr("You can read this through its cover. Cover it properly before you share.\n") + list(it), stays = true) }
+        if (study.pages.any { it.openPicture }) out += Finding(Level.CRITICAL, tr("Badly covered picture"), tr("Part of a picture is under something that doesn’t erase it. Cover it with a solid black box before you share."), stays = true)
         if (study.photos > 0) out += Finding(Level.CRITICAL, tr("Hidden parts of photos"), if (study.photos == 1) tr("A photo is cropped or partly covered, but the whole photo is inside") else tr("{0} photos are cropped or partly covered, but they are whole inside", study.photos))
         older(doc)?.let { out += it }
         val layers = Layers(doc)
@@ -114,6 +115,7 @@ class PdfJob(private val file: File, private val work: File, private val step: (
             val tells = try { write(study.cuts) } catch (e: NotSafe) { if (study.cuts.fonts.values.all { it.gone.isEmpty() }) throw e; write(study.cuts.keepingFonts()); true }
             Made(out, buildList {
                 if (study.pages.any { it.faint.isNotEmpty() }) add(tr("Some text can still be read through its cover."))
+                if (study.pages.any { it.openPicture }) add(tr("Part of a picture can still be recovered from under its cover."))
                 if (study.pages.any { p -> p.phrases.any { it.how == Hidden.COVERED } }) add(tr("The size of a black box still hints at how long the text under it was."))
                 if (tells) add(tr("A font still lists which letters the removed text used."))
                 if (doc.pages.any { p -> p.annotations.any { inherited(it.cosObject, COSName.FT) == COSName.getPDFName("Sig") && it.normalAppearanceStream != null && it.rectangle.let { r -> r.width > 1 && r.height > 1 } } }) add(tr("The stamp of the signature is still on the page, with whatever name it shows."))
@@ -128,7 +130,7 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         val first = PdfRebuild(doc, notes = notes, flatten = flatten).also { r -> r.build().use { it.save(plain) } }
         PdfRebuild(doc, Cuts(allText = true), notes, flatten).build().use { it.save(bare) }
         val pages = mutableListOf<Page>()
-        val text = HashMap<Spot, List<Run>>(); val streams = HashSet<String>(); val drawings = HashSet<Spot>(); val words = HashSet<String>()
+        val text = HashMap<Spot, List<Run>>(); val streams = HashSet<String>(); val drawings = HashSet<Spot>(); val words = mutableListOf<List<String>>(); val holes = mutableListOf<List<PointF>>()
         val pixels = HiddenPixels(); var scan = false
         val letters = IdentityHashMap<COSDictionary, Letters>()
         val p = load(plain)
@@ -150,8 +152,8 @@ class PdfJob(private val file: File, private val work: File, private val step: (
                     fun over(all: List<RectF>) = all.any { it.intersects(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY) }
                     over(boxes) || walk.covers.any { it.solid && (it.spot.path == path || it.spot.path.startsWith("$path/")) } && (note.cosObject.getNameAsString(COSName.SUBTYPE) != "Widget" || over(under))
                 }.keys.map { it.second }
-                pages += Page(h.phrases, h.faint, h.changed, covering, h.kept)
-                h.phrases.flatMapTo(words) { it.text.split(' ').filter { w -> w.length > 3 } }
+                pages += Page(h.phrases, h.faint, h.openPicture, h.changed, covering, h.kept)
+                words += h.phrases.flatMap { PdfRebuild.words(it.text) }; holes += h.middles
                 pixels.look(walk, map)
                 step((i + 1f) / count * .5f)
             }
@@ -174,7 +176,7 @@ class PdfJob(private val file: File, private val work: File, private val step: (
             } }
         }
         val photos = pixels.found().size
-        return Study(plain, p, pages, Cuts(text, streams, drawings, if (name == "make") pixels.blanked(p) else emptyMap(), letters, removedWords = words), photos, scan)
+        return Study(plain, p, pages, Cuts(text, streams, drawings, if (name == "make") pixels.blanked(p) else emptyMap(), letters, removed = words, holes = holes), photos, scan)
     }
 
     // Describing the copy
@@ -204,7 +206,7 @@ class PdfJob(private val file: File, private val work: File, private val step: (
 
     // Reading
 
-    private fun load(f: File): PDDocument = PDDocument.load(f, MemoryUsageSetting.setupMixed(40_000_000).setTempDir(work))
+    private fun load(f: File): PDDocument = PDDocument.load(f, PdfCheck.memory(work))
 
     private inline fun <T> guarded(act: () -> T): T = try {
         if (file.length() > 50_000_000) throw NotSafe(tr("This PDF is over 50 MB, which is too much for Careta."))
