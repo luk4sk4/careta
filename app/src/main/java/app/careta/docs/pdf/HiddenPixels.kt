@@ -119,18 +119,28 @@ class HiddenPixels {
         return out
     }
 
-    /** Hidden cells as pixel boxes, a row of neighbours at a time. Pages count up from the bottom, pictures down from the top. */
-    private inline fun each(g: Grid, w: Int, h: Int, act: (Int, Int, Int, Int) -> Unit) {
-        for (y in 0 until g.h) {
+    /**
+     * Hidden cells as pixel boxes. Pages count up from the bottom, pictures down from the top. Cells and dots don't line up, so a line of dots
+     * between two rows of cells belongs to both: it goes when both are hidden. Left out, those lines were enough to read what was covered.
+     */
+    private fun each(g: Grid, w: Int, h: Int, act: (Int, Int, Int, Int) -> Unit) {
+        fun first(y: Int) = (y.toLong() * g.h / h).toInt()
+        fun last(y: Int) = (((y + 1L) * g.h - 1) / h).toInt()
+        var y0 = 0
+        while (y0 < h) {
+            val a = first(y0); val b = last(y0)
+            var y1 = y0 + 1
+            while (y1 < h && first(y1) == a && last(y1) == b) y1++
+            fun gone(x: Int) = (a..b).all { g.hidden[(g.h - 1 - it) * g.w + x] }
             var x = 0
             while (x < g.w) {
-                if (!g.hidden[y * g.w + x]) { x++; continue }
+                if (!gone(x)) { x++; continue }
                 val from = x
-                while (x < g.w && g.hidden[y * g.w + x]) x++
+                while (x < g.w && gone(x)) x++
                 val x0 = ceil(from * w / g.w.toFloat()).toInt(); val x1 = if (x == g.w) w else x * w / g.w
-                val y0 = if (y == g.h - 1) 0 else ceil((g.h - 1 - y) * h / g.h.toFloat()).toInt(); val y1 = if (y == 0) h else (g.h - y) * h / g.h
-                if (x1 > x0 && y1 > y0) act(x0, y0, x1, y1)
+                if (x1 > x0) act(x0, y0, x1, y1)
             }
+            y0 = y1
         }
     }
 
