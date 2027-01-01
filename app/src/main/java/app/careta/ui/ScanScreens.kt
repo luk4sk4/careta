@@ -78,6 +78,13 @@ fun Scan(state: AppState, nav: Navigator) {
         }
         Spacer(Modifier.height(14.dp))
         Card(Color.White) {
+            Icon(Glyph.PEN, 40.dp)
+            Section(tr("Text for an AI"), Modifier.padding(top = 12.dp))
+            Text(tr("Changes names, IDs, accounts and addresses for made-up ones before you paste it, and puts yours back in the answer."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
+            BigButton(tr("Write or paste"), light = true, back = Ground) { nav.open(Screen.Text) }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(Color.White) {
             Icon(Glyph.PLAY, 40.dp)
             Section(tr("Videos"), Modifier.padding(top = 12.dp))
             Text(tr("They carry the place, the time and your phone too, and sometimes the part you trimmed off."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)

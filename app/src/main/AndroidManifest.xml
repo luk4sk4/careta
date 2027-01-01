@@ -92,6 +92,23 @@
             </intent-filter>
         </activity>
 
+        <!-- In the menu that appears over chosen text, next to Copy. -->
+        <activity
+            android:name=".share.TextActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Careta"
+            android:screenOrientation="portrait"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

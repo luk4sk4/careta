@@ -280,8 +280,8 @@ fun <T> Choices(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit
 }
 
 @Composable
-fun Field(value: String, label: String, hint: String = "", modifier: Modifier = Modifier, numbers: Boolean = false, onChange: (String) -> Unit) = OutlinedTextField(
-    value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = true, keyboardOptions = if (numbers) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+fun Field(value: String, label: String, hint: String = "", modifier: Modifier = Modifier, numbers: Boolean = false, lines: Int = 1, onChange: (String) -> Unit) = OutlinedTextField(
+    value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = lines == 1, minLines = lines, maxLines = lines * 2, keyboardOptions = if (numbers) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
     placeholder = { Text(hint, color = Muted) }, shape = RoundedCornerShape(16.dp), textStyle = TextStyle(fontFamily = Instrument, fontSize = 16.sp),
 )
 

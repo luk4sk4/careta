@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.LocalDateTime
 
@@ -64,6 +65,49 @@ class ScreensTest {
     }
     private fun save(name: String) { ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle(); ui.onRoot().captureRoboImage("build/screens/$name.png") }
     private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { CaretaTheme { App(store, nav) } } }
+
+    private fun until(what: String) = ui.waitUntil(5_000) { ui.onAllNodes(hasText(what, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `a text goes out with made-up data and its answer comes back with the real one`() {
+        app(Screen.Text); save("text-empty")
+        ui.onNodeWithContentDescription("Your text").performTextInput("holaaa soy Marta García, DNI 12345678Z!! escríbeme a marta@acme.es"); until("What changes"); save("text-out")
+        ui.onNodeWithText("Ask the AI").performScrollTo().performClick(); until("Rewrite this text"); ui.onNodeWithText("Plainer").performScrollTo().performClick(); until("Changed in how you write"); save("text-plain")
+        // One of them stays as it is.
+        ui.onNode(hasText("marta@acme.es") and isToggleable()).performScrollTo().performClick(); until("Email, stays as it is")
+        ui.onNodeWithContentDescription("A name or word").performScrollTo().performTextInput("escríbeme"); ui.onNodeWithText("Add").performScrollTo().performClick(); until("Your word, becomes"); assertEquals(setOf("escríbeme"), store.now.settings.words)
+        ui.onNodeWithText("Copy it").performClick()
+        val board = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java); val sent = board.primaryClip!!.getItemAt(0).text.toString()
+        for (gone in listOf("Marta", "García", "12345678Z", "holaaa", "!!", "scríbeme")) assertFalse("$gone in $sent", gone in sent); assertTrue(sent, "marta@acme.es" in sent)
+        val name = Regex("soy (\\S+)").find(sent)!!.groupValues[1]
+        ui.onNodeWithText("Its answer").performScrollTo().performClick(); ui.onNodeWithContentDescription("The AI’s answer").performTextInput("Estimada ${name.uppercase()}: gracias, $name."); until("With your data")
+        ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists(); save("text-back"); ui.onNodeWithText("Copy it").performClick()
+        assertEquals("Estimada MARTA: gracias, Marta.", board.primaryClip!!.getItemAt(0).text.toString()); assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+        ui.onNodeWithText("Forget it now").performScrollTo().performClick(); until("Nothing to put back"); assertTrue(app.careta.data.Swaps(RuntimeEnvironment.getApplication()).all(30).isEmpty())
+    }
+
+    @Test fun `the text screen in Spanish`() {
+        val before = java.util.Locale.getDefault(); java.util.Locale.setDefault(java.util.Locale.forLanguageTag("es-ES"))
+        try {
+            ui.setContent { CaretaTheme { TextScreen(store, "holaaa, soy Marta García y vivo en la calle de Alcalá, 45, 28014 Madrid. Mi móvil es el 612 34 56 78", null) {} } }
+            until("Lo que cambia"); save("text-es"); ui.onNodeWithText("Más neutro").performScrollTo().performClick(); until("Cambios en tu forma"); ui.onNodeWithText("Con la IA").performScrollTo(); save("text-es-end")
+        } finally { java.util.Locale.setDefault(before) }
+    }
+
+    @Test fun `other apps find it for text`() {
+        val context = RuntimeEnvironment.getApplication()
+        for (action in listOf(android.content.Intent.ACTION_PROCESS_TEXT, android.content.Intent.ACTION_SEND)) {
+            val asked = android.content.Intent(action).setType("text/plain"); assertEquals(action, listOf("app.careta.share.TextActivity"), context.packageManager.queryIntentActivities(asked, 0).map { it.activityInfo.name })
+            org.robolectric.Robolectric.buildActivity(app.careta.share.TextActivity::class.java, asked.putExtra(android.content.Intent.EXTRA_TEXT, "Hola")).use { it.setup(); assertFalse(it.get().isFinishing) }
+        }
+    }
+
+    @Test fun `text chosen in another app is put back in its place`() {
+        var put: String? = null; val context = RuntimeEnvironment.getApplication()
+        app.careta.data.Swaps(context).keep(listOf(app.careta.core.Swap(app.careta.core.Datum.NAME, "Marta", "Jimena")), 7)
+        ui.setContent { CaretaTheme { TextScreen(store, "Hola, Jimena", { put = it }) {} } }
+        ui.onNodeWithText("With your data").assertExists(); ui.onNodeWithText("Put it in").performClick(); assertEquals("Hola, Marta", put)
+        assertTrue(app.careta.data.Swaps(context).all(0).isEmpty()); assertTrue(app.careta.data.Swaps(context).all(30).isEmpty())
+    }
 
     @Test fun home() { app(Screen.Home); save("home")
         ui.onNodeWithText("Change new photos").performClick(); assertFalse(store.now.settings.auto); save("home-paused") }

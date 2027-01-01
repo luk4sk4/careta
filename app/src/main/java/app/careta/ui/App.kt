@@ -43,6 +43,7 @@ sealed interface Screen {
     data class Edit(val slot: Int) : Screen
     data class Compare(val copy: Copy) : Screen
     data object Inspector : Screen
+    data object Text : Screen
     data object Rules : Screen
     data object Settings : Screen
 }
@@ -73,6 +74,7 @@ fun App(store: Store, nav: Navigator = remember { Navigator() }) {
                     is Screen.Edit -> EditIdentity(store, state, s.slot, nav)
                     is Screen.Compare -> Compare(store, state, s.copy, nav)
                     Screen.Inspector -> Inspector(store, state, nav)
+                    Screen.Text -> TextScreen(store, "", null, nav::back)
                     Screen.Rules -> Rules(store, state, nav)
                     Screen.Settings -> SettingsScreen(store, state, nav)
                 }

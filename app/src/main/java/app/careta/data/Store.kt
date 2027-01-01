@@ -42,6 +42,8 @@ data class Settings(
     /** Until version 1.4, faces got a mask or, without this, a plain shape. */
     val masks: Boolean = true,
     val faces: Fill = if (masks) Fill.MASK else Fill.PLAIN,
+    /** Names and words that always change in a text for an AI. */
+    val words: Set<String> = emptySet(),
 )
 
 /**

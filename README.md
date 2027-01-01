@@ -112,7 +112,30 @@ because each copy takes as much space as the video. `media/Videos.kt` connects t
 The layout follows Android's own `MPEG4Writer.cpp`, the tag names in ExifTool, and real recordings from a Samsung and a
 Pixel. Two details matter: phones name a video when it starts and date it when it ends, and they store that date in UTC.
 
+## Text for an AI
+
+Before you paste something into an AI, Careta changes the personal data in it for made-up data of the same kind, and puts yours back
+in the answer. It's in the Scan tab, in the share menu, and in the menu that appears over chosen text, next to Copy. In a box you are
+writing in, that one puts the result in its place.
+
+**What changes** (`core/Swap.kt`). Names, emails, profiles, phones, DNI, NIE, CIF, passports, bank accounts, cards, social security numbers,
+number plates, addresses, dates of birth, internet addresses, passwords and keys, and the words you add. A number only counts when its
+check letter or digits are right, so an order number isn't taken for an ID. Each one can be left as it is.
+
+Other tools leave tags such as `[NAME_1]`. Made-up data keeps the text readable: the AI sees a person, a bank account that adds up
+or a street. The numbers come from ranges nobody has been given: phones starting with 79, which Spain
+[keeps for when mobiles need more](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2010-5251), or with 99, which [has no use yet](https://www.boe.es/buscar/act.php?id=BOE-A-2004-21841), accounts of a bank that doesn't exist, and `example.com`. What stands for what stays in a
+private file on the phone, for as many days as copies do.
+
+**How you write** (`core/Style.kt`). It can also remove habits a program can count: emojis, laughs, exclamations, shortened words, missing
+accents, fillers, favourite connectors and very long sentences. It makes two texts harder to link, not impossible, and nobody has measured by how
+much yet. The other choice adds a line that asks the AI to rewrite the text. In
+[a study of 2023](https://arxiv.org/abs/2310.16111) that cut by about half how often a program guessed the author, and by a quarter when the program was ready for it. But the AI sees how you write.
+
 ## Limits
+
+- In a text it can't find what only makes sense to a person, such as "the only florist in my village", a name it doesn't know without
+  something like "my name is" before it, or a city on its own.
 
 - It can cover faces and writing in photos, but it may miss some, and it can't tell which landmarks give a place away. In
   videos, and in pictures that keep moving, it covers nothing.
@@ -127,7 +150,7 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
 - Android can't open some HEIC photos, such as the 10-bit ones of Sony cameras. Careta says so and makes no copy.
 - Apps that can read your whole gallery still see the originals.
 - Many apps get no location at all when they read the Safe album, because Android blanks it. The share menu avoids that.
-- It doesn't change what you wrote. Your name in the text, your language and your style stay.
+- It doesn't change what you wrote in a document. Your name in the text, your language and your style stay.
 - An expert can tell that a document was rebuilt, and the size of a black box hints at how long the text under it was.
 - Not supported: protected PDFs, Adobe XFA forms, PDFs over 50 MB or 300 pages, `.doc`, `.xls`, `.ppt`, files with macros.
 - Videos stored in pieces by streaming apps, other formats such as AV1, and videos that were cut and joined without
