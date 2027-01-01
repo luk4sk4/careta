@@ -3,6 +3,9 @@ package app.careta.core
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
+/** A pattern where (?i) also covers letters with accents. Android always does that, but Java on a computer only when asked. */
+internal fun pattern(p: String): Regex = java.util.regex.Pattern.compile(p, java.util.regex.Pattern.UNICODE_CASE).toRegex()
+
 /** What a piece of text gives away. */
 enum class Datum(private val english: String) {
     NAME("Name"), WORD("Your word"), SECRET("Password or key"), EMAIL("Email"), PROFILE("Profile"), PHONE("Phone number"), ID("ID number"), COMPANY("Company number"), DOCUMENT("Document number"),
@@ -37,29 +40,29 @@ data class Swap(val kind: Datum, val real: String, val fake: String) {
  */
 object Swapper {
     private const val L = "(?<![\\p{L}\\d])"; private const val R = "(?![\\p{L}\\d])"
-    private val secret = Regex("(?:$L(?:sk-|sk_live_|sk_test_|pk_live_|ghp_|gho_|github_pat_|glpat-|xox[abp]-|AKIA|AIza|hf_|eyJ)[\\w.\\-]{12,})|(?i:(?:password|passwd|pwd|contraseña|clave|token|secret|api[_ -]?key|pin)[\"']?\\s*(?:[:=]|es:?|is:?)\\s*[\"']?)([^\\s\"',;]{3,}[^\\s\"',;.!?)])")
-    private val email = Regex("[\\p{L}\\d._%+\\-]+@[\\p{L}\\d\\-]+(?:\\.[\\p{L}\\d\\-]+)*\\.\\p{L}{2,}")
-    private val profile = Regex("(?i:(?:https?://)?(?:[a-z]{2,3}\\.)?(?:linkedin\\.com/in|instagram\\.com|facebook\\.com|tiktok\\.com|twitter\\.com|x\\.com|github\\.com|t\\.me)/@?[\\w.\\-%]+)|(?<![\\w.@/])@[A-Za-z_][\\w.]{2,29}(?<!\\.)")
-    private val iban = Regex("$L[A-Za-z]{2}\\d{2}(?:[ \\-]?[A-Za-z0-9]){11,30}$R")
-    private val card = Regex("$L\\d(?:[ \\-]?\\d){12,18}$R")
-    private val social = Regex("$L\\d{2}[ /\\-]?\\d{8}[ /\\-]?\\d{2}$R")
-    private val id = Regex("$L(?:[XYZxyz][ \\-]?\\d{7}|\\d{8}|\\d{1,2}\\.\\d{3}\\.\\d{3})(?:[ \\-]?[A-Z]|-?[a-z])$R")
-    private val idBare = Regex("(?i:\\b(?:dni|nif|nie)\\b[^\\d\\n]{0,15}?)([XYZxyz]?-?\\d[\\d.]{6,9}(?:[ \\-]?[A-Z]|-?[a-z])?)$R")
-    private val company = Regex("$L[ABCDEFGHJNPQRSUVW][ \\-]?\\d{7}[ \\-]?[\\dA-J]$R")
-    private val document = Regex("$L[A-Z]{3}\\d{6}$R")
-    private val phone = Regex("(?<![\\p{L}\\d.,])[6789]\\d{2}(?:[ .\\-]?\\d{3}[ .\\-]?\\d{3}|[ .\\-]?\\d{2}[ .\\-]?\\d{2}[ .\\-]?\\d{2})(?![\\p{L}\\d])(?![.,]\\d)")
-    private val abroad = Regex("(?<![\\p{L}\\d])(?:\\+|00)(?!34)[1-9]\\d{0,2}(?:[ .\\-]?\\(?\\d\\)?){7,12}$R")
-    private val plate = Regex("$L\\d{4}[ \\-]?[BCDFGHJKLMNPRSTVWXYZ]{3}$R|$L[A-Z]{1,2}-\\d{4}-[A-Z]{1,2}$R")
-    private val net = Regex("(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.]*\\d)")
+    private val secret = pattern("(?:$L(?:sk-|sk_live_|sk_test_|pk_live_|ghp_|gho_|github_pat_|glpat-|xox[abp]-|AKIA|AIza|hf_|eyJ)[\\w.\\-]{12,})|(?i:(?:password|passwd|pwd|contraseña|clave|token|secret|api[_ -]?key|pin)[\"']?\\s*(?:[:=]|es:?|is:?)\\s*[\"']?)([^\\s\"',;]{3,}[^\\s\"',;.!?)])")
+    private val email = pattern("[\\p{L}\\d._%+\\-]+@[\\p{L}\\d\\-]+(?:\\.[\\p{L}\\d\\-]+)*\\.\\p{L}{2,}")
+    private val profile = pattern("(?i:(?:https?://)?(?:[a-z]{2,3}\\.)?(?:linkedin\\.com/in|instagram\\.com|facebook\\.com|tiktok\\.com|twitter\\.com|x\\.com|github\\.com|t\\.me)/@?[\\w.\\-%]+)|(?<![\\w.@/])@[A-Za-z_][\\w.]{2,29}(?<!\\.)")
+    private val iban = pattern("$L[A-Za-z]{2}\\d{2}(?:[ \\-]?[A-Za-z0-9]){11,30}$R")
+    private val card = pattern("$L\\d(?:[ \\-]?\\d){12,18}$R")
+    private val social = pattern("$L\\d{2}[ /\\-]?\\d{8}[ /\\-]?\\d{2}$R")
+    private val id = pattern("$L(?:[XYZxyz][ \\-]?\\d{7}|\\d{8}|\\d{1,2}\\.\\d{3}\\.\\d{3})(?:[ \\-]?[A-Z]|-?[a-z])$R")
+    private val idBare = pattern("(?i:\\b(?:dni|nif|nie)\\b[^\\d\\n]{0,15}?)([XYZxyz]?-?\\d[\\d.]{6,9}(?:[ \\-]?[A-Z]|-?[a-z])?)$R")
+    private val company = pattern("$L[ABCDEFGHJNPQRSUVW][ \\-]?\\d{7}[ \\-]?[\\dA-J]$R")
+    private val document = pattern("$L[A-Z]{3}\\d{6}$R")
+    private val phone = pattern("(?<![\\p{L}\\d.,])[6789]\\d{2}(?:[ .\\-]?\\d{3}[ .\\-]?\\d{3}|[ .\\-]?\\d{2}[ .\\-]?\\d{2}[ .\\-]?\\d{2})(?![\\p{L}\\d])(?![.,]\\d)")
+    private val abroad = pattern("(?<![\\p{L}\\d])(?:\\+|00)(?!34)[1-9]\\d{0,2}(?:[ .\\-]?\\(?\\d\\)?){7,12}$R")
+    private val plate = pattern("$L\\d{4}[ \\-]?[BCDFGHJKLMNPRSTVWXYZ]{3}$R|$L[A-Z]{1,2}-\\d{4}-[A-Z]{1,2}$R")
+    private val net = pattern("(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.]*\\d)")
     private const val UP = "\\p{Lu}[\\p{L}'’\\-]*"
     private const val FLAT = "(?:\\s*,?\\s*(?:\\d{1,2}\\s?[ºª°]?\\s?(?:[A-Z]|izq(?:uierda)?|dcha|derecha)\\b|\\d{1,2}[ºª°]|(?i:piso|planta|puerta|portal|bloque|bajo|ático|escalera)\\s?[\\dA-Z]{0,3}))*"
-    private val street = Regex("$L(?:(?i:calle|avenida|avda\\.?|av\\.|plaza|pza\\.?|paseo|camino|carretera|ctra\\.?|ronda|travesía|urbanización|urb\\.)|[Cc]/|C\\.)\\s*(?:(?:de|del|la|las|los|el)\\s+){0,2}$UP(?:\\s+(?:(?:de|del|la|las|los|y)\\s+){0,2}$UP)*(?:\\s*,?\\s*(?:nº|n\\.º|núm\\.?|número)?\\s*\\d{1,4}$FLAT)?")
-    private val streetEnglish = Regex("$L\\d{1,5}\\s+(?:$UP\\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Court|Square)\\b\\.?")
-    private val town = Regex("$L(?:0[1-9]|[1-4]\\d|5[0-2])\\d{3},?\\s+$UP(?:[ ]+(?:(?:de|del|la|las|los|el)[ ]+){0,2}$UP)*|(?i:\\bc\\.?p\\.?:?\\s*)\\d{5}$R")
-    private val birth = Regex("(?i:\\b(?:nac[ií]|naci[óo]|nacid[oa]|nacimiento|cumpleaños|born|birth|birthday|dob)\\b[^\\d\\n]{0,25}?)(\\d{1,2}(?:[/.\\-]\\d{1,2}[/.\\-]|\\s+(?:de\\s+)?\\p{L}{3,10}\\s+(?:de[l]?\\s+)?)\\d{2,4})$R")
-    private val word = Regex("\\p{L}[\\p{L}'’\\-]*")
+    private val street = pattern("$L(?:(?i:calle|avenida|avda\\.?|av\\.|plaza|pza\\.?|paseo|camino|carretera|ctra\\.?|ronda|travesía|urbanización|urb\\.)|[Cc]/|C\\.)\\s*(?:(?:de|del|la|las|los|el)\\s+){0,2}$UP(?:\\s+(?:(?:de|del|la|las|los|y)\\s+){0,2}$UP)*(?:\\s*,?\\s*(?:nº|n\\.º|núm\\.?|número)?\\s*\\d{1,4}$FLAT)?")
+    private val streetEnglish = pattern("$L\\d{1,5}\\s+(?:$UP\\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Court|Square)\\b\\.?")
+    private val town = pattern("$L(?:0[1-9]|[1-4]\\d|5[0-2])\\d{3},?\\s+$UP(?:[ ]+(?:(?:de|del|la|las|los|el)[ ]+){0,2}$UP)*|(?i:\\bc\\.?p\\.?:?\\s*)\\d{5}$R")
+    private val birth = pattern("(?i:\\b(?:nac[ií]|naci[óo]|nacid[oa]|nacimiento|cumpleaños|born|birth|birthday|dob)$R[^\\d\\n]{0,25}?)(\\d{1,2}(?:[/.\\-]\\d{1,2}[/.\\-]|\\s+(?:de\\s+)?\\p{L}{3,10}\\s+(?:de[l]?\\s+)?)\\d{2,4})$R")
+    private val word = pattern("\\p{L}[\\p{L}'’\\-]*")
     /** What people write right before a name. */
-    private val intro = Regex("(?i)$L(?:me llamo|mi nombre es|mi nombre completo es|se llama|my name is|firmado:?|fdo\\.?:?|nombre(?: completo)?:|name:|don|doña|dña\\.?|sr\\.?|sra\\.?|srta\\.?|mr\\.?|mrs\\.?|ms\\.?)\\s+")
+    private val intro = pattern("(?i)$L(?:me llamo|mi nombre es|mi nombre completo es|se llama|my name is|firmado:?|fdo\\.?:?|nombre(?: completo)?:|name:|don|doña|dña\\.?|sr\\.?|sra\\.?|srta\\.?|mr\\.?|mrs\\.?|ms\\.?)\\s+")
 
     /** Everything found in [text], in order and without overlaps. [own] are words the person wants out, such as where they work. */
     fun find(text: String, own: Collection<String> = emptyList()): List<Found> {
@@ -81,8 +84,8 @@ object Swapper {
         return out.sortedBy { it.start }
     }
 
-    private fun named(w: String) = w.trim().split(Regex("\\s+")).any { People.given(it) || it.lowercase() in People.last }
-    private fun whole(pattern: String) = Regex("(?i)$L$pattern$R")
+    private fun named(w: String) = w.trim().split(pattern("\\s+")).any { People.given(it) || it.lowercase() in People.last }
+    private fun whole(what: String) = pattern("(?i)$L$what$R")
     private fun upper(s: String) = s[0].isUpperCase()
 
     private fun names(text: String, own: List<String>, add: (IntRange) -> Unit) {
@@ -101,7 +104,7 @@ object Swapper {
             return end
         }
         fun take(i: Int, e: Int) { add(words[i].range.first..words[e].range.last); for (k in i..e) words[k].value.let { if (it.length > 2 && it !in People.between) parts += it.lowercase() } }
-        for (w in own) for (p in w.split(Regex("\\s+"))) if (p.length > 2 && p.lowercase() !in People.between) parts += p.lowercase()
+        for (w in own) for (p in w.split(pattern("\\s+"))) if (p.length > 2 && p.lowercase() !in People.between) parts += p.lowercase()
         val led = intro.findAll(text).mapTo(HashSet()) { it.range.last + 1 }
         var i = 0
         while (i < words.size) {
@@ -163,7 +166,7 @@ object Swapper {
         if (swaps.isEmpty()) return emptyList()
         // All at once and the longest first, so what is put back isn't changed again.
         val all = swaps.sortedByDescending { it.fake.length }
-        val shape = Regex(all.joinToString("|", "(?i)$L(?:", ")$R") { s ->
+        val shape = pattern(all.joinToString("|", "(?i)$L(?:", ")$R") { s ->
             "(" + (if (s.kind.code) s.fake.filter(Char::isLetterOrDigit).toList().joinToString("[ .\\-/]?") else s.fake.split(' ').joinToString("\\s+", transform = Regex::escape)) + ")"
         })
         return shape.findAll(text).map { m -> m.range to all[(1 until m.groups.size).first { m.groups[it] != null } - 1] }.toList()
@@ -199,8 +202,8 @@ object Swapper {
             Datum.CARD -> (if (real.count(Char::isDigit) < 13) 13 else real.count(Char::isDigit)).let { k -> val head = "0000" + digits(k - 5); head + (0..9).first { luhn(head + it) } }
             Datum.SOCIAL -> "99${digits(8)}".let { it + "%02d".format(socialCheck(it)) }
             Datum.PLATE -> digits(4) + "Z" + List(2) { "BCDFGHJKLMNPRSTVWXYZ".random(random) }.joinToString("")
-            Datum.ADDRESS -> if (real[0].isDigit() && !real.contains(Regex("(?i)st|rd|ave|lane|ln|drive|court|square"))) "99${digits(3)} ${People.towns.some()}" else if (real.startsWith("c", true) && real.none { it == '/' } && real.all { it.isDigit() || it in "cCpP.: " }) "CP 99${digits(3)}" else "${People.streets.some()}, ${random.nextInt(1, 99)}"
-            Datum.BIRTH -> Regex("\\d{2,4}$").find(real)!!.value.let { year -> "%02d/%02d/".format(random.nextInt(1, 29), random.nextInt(1, 13)) + year }
+            Datum.ADDRESS -> if (real[0].isDigit() && !real.contains(pattern("(?i)st|rd|ave|lane|ln|drive|court|square"))) "99${digits(3)} ${People.towns.some()}" else if (real.startsWith("c", true) && real.none { it == '/' } && real.all { it.isDigit() || it in "cCpP.: " }) "CP 99${digits(3)}" else "${People.streets.some()}, ${random.nextInt(1, 99)}"
+            Datum.BIRTH -> pattern("\\d{2,4}$").find(real)!!.value.let { year -> "%02d/%02d/".format(random.nextInt(1, 29), random.nextInt(1, 13)) + year }
             Datum.NET -> "203.0.113.${random.nextInt(1, 255)}" // Kept for examples by RFC 5737.
         }
     }

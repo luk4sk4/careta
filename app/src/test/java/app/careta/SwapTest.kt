@@ -83,4 +83,19 @@ class SwapTest {
         val start = System.nanoTime(); val (sent, swaps) = Swapper.swap(text, Swapper.find(text), random = Random(1)); val back = Swapper.restore(sent, swaps).text; val ms = (System.nanoTime() - start) / 1_000_000
         assertEquals(text, back); assertEquals(swaps.size, swaps.map { it.fake.lowercase() }.toSet().size); assertTrue("$ms ms", ms < 8_000); println("${text.length} letters: $ms ms")
     }
+
+    @Test fun `whatever made-up data comes out, the answer gets the real one back`() {
+        val text = "holaaa soy Marta García, DNI 12345678Z!! escríbeme a marta@acme.es"; val bad = ArrayList<String>()
+        for (seed in 1..5_000) {
+            val r = Random(seed); val (new, used) = Swapper.swap(text, Swapper.find(text, listOf("escríbeme")), emptyList(), r); val sent = Style.plain(new).first
+            val name = Regex("soy (\\S+)").find(sent)!!.groupValues[1]; val back = Swapper.restore("Estimada ${name.uppercase()}: gracias, $name.", used).text
+            if (back != "Estimada MARTA: gracias, Marta.") bad += "$seed: $sent -> $back"
+        }
+        assertTrue("${bad.size} of 5000, such as\n" + bad.take(8).joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun `capitals with accents are the same letters`() {
+        for ((text, gone) in listOf("CONTRASEÑA: tr3sTigres" to "tr3sTigres", "DOÑA Benilda Quirós" to "Benilda", "NACIÓ el 12/03/1987" to "12/03/1987", "Vive en la TRAVESÍA de San Mateo, 12" to "San Mateo", "El proyecto ÁGUILA sigue" to "ÁGUILA"))
+            assertFalse(text, gone in Swapper.swap(text, Swapper.find(text, listOf("Águila")), emptyList(), Random(1)).first)
+    }
 }
