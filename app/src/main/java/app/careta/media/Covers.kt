@@ -17,6 +17,7 @@ import app.careta.core.Search
 import app.careta.core.Small
 import app.careta.core.Spot
 import app.careta.core.Spots
+import app.careta.core.Stamp
 import app.careta.core.TextFinder
 import app.careta.core.mix
 import app.careta.ui.looks
@@ -55,13 +56,15 @@ sealed interface Cover {
 /**
  * What to paint over in a photo. Masks and plain covers are solid. A blur isn't a filter that could be undone: all that stays
  * of what was there are a few rough colours, see [Smear].
- * [faces] is what goes on the faces the app found, and [slot] whose mask it is.
+ * [faces] is what goes on the faces the app found, and [slot] whose mask it is. A [stamp] is written over everything.
  */
-data class Covers(val covers: List<Cover>, val faces: Fill = Fill.PLAIN, val slot: Int = 0) {
+data class Covers(val covers: List<Cover>, val faces: Fill = Fill.PLAIN, val slot: Int = 0, val stamp: Stamp? = null) {
+    /** The picture stays as it is. */
+    val none get() = covers.isEmpty() && stamp == null
 
     /** Paints on [b], which is still turned the way the camera held it. */
     fun paint(b: Bitmap, orientation: Int, colour: ((Float, Float) -> Int)? = null): Bitmap {
-        if (covers.isEmpty()) return b
+        if (none) return b
         val turn = Processor.upright(orientation) ?: Matrix()
         val whole = RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()).also(turn::mapRect)
         turn.postTranslate(-whole.left, -whole.top)
@@ -71,7 +74,9 @@ data class Covers(val covers: List<Cover>, val faces: Fill = Fill.PLAIN, val slo
             at[0] = x; at[1] = y; back.mapPoints(at)
             b.getPixel(at[0].toInt().coerceIn(0, b.width - 1), at[1].toInt().coerceIn(0, b.height - 1))
         })
-        draw(Canvas(b).apply { concat(back) }, whole.width(), whole.height(), ready)
+        val canvas = Canvas(b).apply { concat(back) }
+        draw(canvas, whole.width(), whole.height(), ready)
+        stamp?.let { Stamps.draw(canvas, whole.width(), whole.height(), it) }
         return b
     }
 

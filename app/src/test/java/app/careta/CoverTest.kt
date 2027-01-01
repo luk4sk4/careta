@@ -18,7 +18,9 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.careta.core.*
+import app.careta.data.AppState
 import app.careta.media.*
+import app.careta.share.ShareSheet
 import app.careta.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.*
@@ -131,6 +133,58 @@ class CoverTest {
             val b = Covers(listOf(drawn(t)), slot = 3).paint(held(picture(800, 600), o), o); val left = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Processor.upright(o), false)
             val c = left.getPixel(600, 450); assertFalse("$t $o", Color.red(c) > 190 && Color.green(c) < 70 && Color.blue(c) > 190)
         }
+    }
+
+    /** A made-up card on a table, with a face drawn by hand and writing as small as on a real one. */
+    private fun card(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); c.drawColor(0xFF8A6F55.toInt()); val k = w * 0.86f / 856f; c.translate(w * 0.07f, (h - 540 * k) / 2); c.scale(k, k)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG); p.color = 0xFFDCE6EE.toInt(); c.drawRoundRect(0f, 0f, 856f, 540f, 30f, 30f, p)
+        BitmapFactory.decodeFile(java.io.File("../core-tests/src/test/resources/crew.jpg").path)!!.let { crew -> c.drawBitmap(crew, null, android.graphics.RectF(40f, 130f, 300f, 430f), Paint(Paint.FILTER_BITMAP_FLAG)) }
+        fun line(t: String, x: Float, y: Float, s: Float) { p.color = 0xFF1B2430.toInt(); p.textSize = s; c.drawText(t, x, y, p) }
+        line("CARNÉ DE EJEMPLO", 40f, 70f, 40f); line("APELLIDOS", 340f, 130f, 16f); line("PRUEBA INVENTADA", 340f, 165f, 32f); line("NOMBRE", 340f, 205f, 16f); line("CARETA", 340f, 240f, 32f)
+        line("NACIMIENTO", 340f, 285f, 16f); line("01 01 1980", 340f, 318f, 30f); line("SOPORTE", 600f, 285f, 16f); line("AAA000000", 600f, 318f, 30f); line("00000000T", 40f, 495f, 40f); line("000000", 700f, 495f, 30f)
+    }
+
+    @Test fun `a mark for one use goes over the whole copy and brings back nothing that was covered`() {
+        val stamp = Stamp("Pensión Loli", "reserva", java.time.LocalDate.of(2027, 1, 2))
+        assertEquals("Copy only for Pensión Loli, reserva, 2 January 2027", stamp.text); assertNull(Stamp.of("  ", "x", stamp.day))
+        for (o in listOf(1, 3, 6, 8)) {
+            val plain = held(picture(1200, 900), o); val marked = Covers(both, Fill.PLAIN, 3, stamp).paint(held(picture(1200, 900), o), o)
+            assertEquals("Orientation $o", 0, marked.loud())
+            // No corner big enough to hold something useful stays without writing.
+            for (gy in 0 until 4) for (gx in 0 until 4) {
+                var changed = 0; for (y in gy * marked.height / 4 until (gy + 1) * marked.height / 4 step 3) for (x in gx * marked.width / 4 until (gx + 1) * marked.width / 4 step 3) if (marked.getPixel(x, y) != plain.getPixel(x, y)) changed++
+                assertTrue("Orientation $o, part $gx $gy: $changed", changed > 300)
+            }
+        }
+        val id = media.add("card.jpg", "Download/", card(1600, 1200).jpeg(95)); val out = Processor(app).make(Library(app).uri(id), id, null, DateMode.SHIFT, 4, covers = Covers(emptyList(), stamp = stamp))
+        java.io.File("build/screens").mkdirs(); java.io.File("build/screens/one-use.jpg").writeBytes(out.bytes)
+        Processor.checkClean(out.bytes, png = false)
+    }
+
+    @Test fun `marking covers all that is found, also later, and the card can't leave before`() {
+        val front = Sights().apply { picture = card(1200, 900) }; val back = Sights().apply { picture = card(1200, 900); found = listOf(sign); looking = false }
+        front.found = listOf(face); var sent: Boolean? = null
+        val photos = listOf(1, 2).map { android.net.Uri.parse("content://x/$it") }; val today = java.time.LocalDate.now(); val state = AppState(4, Generator.year(4))
+        ui.setContent { CaretaTheme { ShareSheet(state, photos, listOf(today, today), listOf(ShareApp("mail", "b", "Email")), {}, sights = listOf(front, back), mark = true) { _, nothing -> sent = nothing; null } } }
+        ui.onRoot().captureRoboImage("build/screens/one-use-ask.png")
+        ui.onNodeWithText("Mark the copy").assertIsNotEnabled(); ui.onNodeWithContentDescription("Who is it for?").performTextInput("Pensión Loli"); ui.onNodeWithContentDescription("What for? You can leave it empty").performTextInput("reserva"); ui.onNodeWithText("Mark the copy").performClick()
+        ui.runOnIdle { assertEquals("Pensión Loli", front.stamp!!.who); assertEquals(front.stamp, back.stamp); assertEquals(listOf<Cover>(both[1]), back.covered); assertTrue(front.covered.isEmpty()) }
+        ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Looking for faces and writing…").assertExists(); ui.onNodeWithText("Share with nothing").assertDoesNotExist()
+        loadUpright = { _, _ -> card(1200, 900) }; isMoving = { _, _ -> false }; findSpots = { _, _, _, _ -> listOf(face, sign) }
+        kotlinx.coroutines.runBlocking { front.look(app, photos[0]) }
+        ui.runOnIdle { assertEquals(both, front.covered) }; ui.onRoot().captureRoboImage("build/screens/one-use-share.png")
+        ui.onNodeWithText("Share with nothing").performClick(); ui.runOnIdle { assertEquals(true, sent) }
+        ui.onNodeWithText("Only for Pensión Loli. Change").performClick(); ui.onRoot().captureRoboImage("build/screens/one-use-cover.png")
+        ui.onNodeWithText("Only for Pensión Loli. Change").performClick(); ui.onNodeWithText("Remove the mark").performClick(); ui.runOnIdle { assertNull(front.stamp); assertNull(back.stamp) }
+    }
+
+    @Test fun `the writing on a card is found by the real finder`() {
+        val b = card(1600, 1200); val found = Looker(app).look(b); val k = 1600 * 0.86f / 856f
+        Covers(found.map(Cover::Found), Fill.MASK, 3, Stamp("Pensión Loli", "reserva", java.time.LocalDate.of(2027, 1, 2))).paint(b, 1); java.io.File("build/screens").mkdirs(); java.io.File("build/screens/one-use-found.jpg").writeBytes(b.jpeg(92))
+        fun seen(x: Float, y: Float) = found.any { s -> s.kind == Sight.TEXT && (112 + x * k) / 1600 in s.left..s.right && ((1200 - 540 * k) / 2 + y * k) / 1200 in s.top..s.bottom }
+        val lines = mapOf("surname" to (420f to 153f), "name" to (400f to 229f), "birth" to (400f to 307f), "support" to (670f to 307f), "number" to (130f to 481f), "can" to (750f to 484f))
+        assertEquals(emptyList<String>(), lines.filter { !seen(it.value.first, it.value.second) }.keys.toList())
     }
 
     @Test fun `spots found twice are kept once`() {

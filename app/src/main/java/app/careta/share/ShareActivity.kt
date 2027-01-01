@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.careta.core.Identity
+import app.careta.core.Stamp
 import app.careta.data.AppState
 import app.careta.data.Store
 import app.careta.media.Cover
@@ -64,6 +65,9 @@ import java.time.LocalDate
 
 /** Asks [ShareActivity] to start with what can be seen. Any app may say so: the person still decides everything. */
 const val COVER = "app.careta.COVER"
+
+/** The same, but asking first who the copy is for. */
+const val MARK = "app.careta.MARK"
 
 /** Sits between two apps: photos, videos and documents go in as they are and come out with a new identity. */
 class ShareActivity : ComponentActivity() {
@@ -96,8 +100,8 @@ class ShareActivity : ComponentActivity() {
                 var faces by remember { mutableStateOf(state.settings.faces) }
                 ShareSheet(
                     state, photos, days, apps, onClose = ::finish, videos.size, { progress }, sights, faces,
-                    { f -> faces = f; Store.get(this).update { it.copy(settings = it.settings.copy(faces = f)) } }, intent.getBooleanExtra(COVER, false),
-                ) { app, nothing -> send(state, photos.zip(days!!), videos, sights.map { it?.covered.orEmpty() }, faces, app, nothing) { progress = it } }
+                    { f -> faces = f; Store.get(this).update { it.copy(settings = it.settings.copy(faces = f)) } }, intent.getBooleanExtra(COVER, false), intent.getBooleanExtra(MARK, false),
+                ) { app, nothing -> send(state, photos.zip(days!!), videos, sights.map { it?.covered.orEmpty() }, faces, sights.stamp, app, nothing) { progress = it } }
             }
         }
     }
@@ -114,18 +118,18 @@ class ShareActivity : ComponentActivity() {
     private fun dayOf(uri: Uri, video: Boolean): LocalDate = runCatching { (if (video) Videos(this).facts(uri) else Processor(this).facts(uri)).taken?.toLocalDate() }.getOrNull() ?: LocalDate.now()
 
     /** Nothing leaves, and nothing is saved, unless every photo and video passed its check. Returns what went wrong, or null. */
-    private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, videos: Set<Uri>, covers: List<List<Cover>>, faces: Fill, app: ShareApp, nothing: Boolean, step: (Float) -> Unit): String? {
+    private suspend fun send(state: AppState, photos: List<Pair<Uri, LocalDate>>, videos: Set<Uri>, covers: List<List<Cover>>, faces: Fill, stamp: Stamp?, app: ShareApp, nothing: Boolean, step: (Float) -> Unit): String? {
         var lost = 0.0
         val uris = try {
             withContext(Dispatchers.Default) {
                 val processor = Processor(this@ShareActivity); val films = Videos(this@ShareActivity); val library = Library(this@ShareActivity)
                 fun make(i: Int): Output {
                     // The same key as the Safe album, so a photo tells the same story wherever it goes.
-                    val (uri, day) = photos[i]; val key = Originals.key(uri); val who = if (nothing) null else state.ruleFor(app.app, day); val s = state.settings
+                    val (uri, day) = photos[i]; val key = Originals.key(uri); val who = if (nothing || stamp != null) null else state.ruleFor(app.app, day); val s = state.settings
                     ensureActive(); step(i / photos.size.toFloat())
                     // Leaving the screen stops a long video halfway.
                     return if (uri in videos) films.make(uri, key, who, s.dates, state.seed, by = s.shift) { ensureActive(); step((i + it) / photos.size) }.also { lost = maxOf(lost, it.lost) }
-                    else processor.make(uri, key, who, s.dates, state.seed, covers = Covers(covers[i], faces, (who ?: state.today()).slot), by = s.shift)
+                    else processor.make(uri, key, who, s.dates, state.seed, covers = Covers(covers[i], faces, (who ?: state.today()).slot, stamp), by = s.shift)
                 }
                 if (app.saves) { Copier(this@ShareActivity).keep(photos.map { it.first }, ::make); emptyList() }
                 else photos.indices.map { i -> make(i).let { library.shareable(it) to it.mime } }
@@ -160,11 +164,11 @@ class ShareActivity : ComponentActivity() {
 
 /**
  * [days] are when the photos were taken, null while still reading them, and [videos] how many aren't photos but videos. With [cover]
- * the first thing to do is hiding what can be seen. [onSend] gets true to share without any metadata.
+ * the first thing to do is hiding what can be seen, and with [mark] saying who the copy is for. [onSend] gets true to share without any metadata.
  */
 @Composable
 fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, videos: Int = 0, progress: () -> Float = { 0f },
-    sights: List<Sights?> = photos.map { null }, faces: Fill = Fill.MASK, onFaces: (Fill) -> Unit = {}, cover: Boolean = false, onSend: suspend (ShareApp, Boolean) -> String?,
+    sights: List<Sights?> = photos.map { null }, faces: Fill = Fill.MASK, onFaces: (Fill) -> Unit = {}, cover: Boolean = false, mark: Boolean = false, onSend: suspend (ShareApp, Boolean) -> String?,
 ) {
     val safe = remember { justCopy() }
     var app by remember { mutableStateOf(apps.firstOrNull() ?: safe) }
@@ -174,14 +178,18 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     val day = days?.firstOrNull() ?: LocalDate.now()
     // No camera makes pictures that move, so nobody could have taken them.
     val moving = sights.count { it?.keepsMoving == true }
-    val who = if (moving == photos.size) null else state.ruleFor(app.app, day)
+    // A copy for one use says who it is for. A made-up camera and city next to that would only look like a trick.
+    val stamp = sights.stamp
+    val who = if (moving == photos.size || stamp != null) null else state.ruleFor(app.app, day)
     val mixed = days.orEmpty().map { state.today(it).slot }.distinct().size > 1
-    val ready = days != null && !working
+    // What is still being looked for has to be covered before a copy for one use leaves.
+    val waiting = stamp != null && sights.any { it?.looking == true }
+    val ready = days != null && !working && !waiting
     val many = when (videos) { 0 -> "photos"; photos.size -> "videos"; else -> "files" }
     val pages = rememberPagerState { photos.size }
-    var covering by remember { mutableStateOf(cover) }
+    var covering by remember { mutableStateOf(cover || mark) }
     val maskSlot = (who ?: state.today()).slot
-    if (covering) { sights[pages.currentPage]?.let { CoverScreen(it, maskSlot, faces, onFaces) { covering = false } }; return }
+    if (covering) { sights[pages.currentPage]?.let { CoverScreen(it, maskSlot, faces, onFaces, mark && stamp == null, { new -> sights.forEach { s -> s?.mark(new) } }) { covering = false } }; return }
     fun go(nothing: Boolean) {
         working = true; problem = null
         scope.launch { problem = onSend(app, nothing); working = false }
@@ -214,9 +222,10 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a; problem = null } }
             }
             Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
-                val chosen = app; val each = mixed && chosen.app !in state.rules
+                val chosen = app; val each = mixed && chosen.app !in state.rules && stamp == null
                 if (apps.isEmpty()) Text(tr("No app on this phone accepts {0}.", many))
                 WhoCard(who, when {
+                    stamp != null -> tr("It says who it’s for, so it goes without a made-up identity")
                     moving == photos.size -> tr("Pictures that move don’t come from a camera, so the copy only loses its metadata")
                     each -> tr("{0} from other months get that month’s identity", many.replaceFirstChar(Char::uppercase))
                     chosen.app !in state.rules -> if (who == state.today()) tr("This month’s identity") else tr("Your identity when this was taken")
@@ -226,6 +235,7 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 if (moving in 1 until photos.size) Text(tr("Pictures that move only lose their metadata."), fontSize = 15.sp)
                 problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 BigButton(when {
+                    waiting -> tr("Looking for faces and writing…")
                     working -> progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") }
                     who == null -> if (chosen.saves) tr("Save with nothing") else tr("Share with nothing")
                     chosen.saves -> if (each) tr("Save as each month") else tr("Save as {0}", who.cityName)
@@ -238,6 +248,9 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
       }
     }
 }
+
+/** Who the copies are for. All photos shared together go to the same place, such as both sides of a card. */
+private val List<Sights?>.stamp get() = firstNotNullOfOrNull { it?.stamp }
 
 @Composable
 internal fun WhoCard(who: Identity?, why: String) {

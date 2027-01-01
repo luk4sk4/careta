@@ -44,6 +44,7 @@ import app.careta.media.Originals
 import app.careta.media.Processor
 import app.careta.media.Videos
 import app.careta.share.COVER
+import app.careta.share.MARK
 import app.careta.share.ShareActivity
 import app.careta.work.Copier
 import kotlinx.coroutines.Dispatchers
@@ -60,8 +61,8 @@ private fun dayName(d: LocalDate, today: LocalDate) = when (d) { today -> tr("To
 
 fun shareIntent(context: Context, vararg ids: Long, video: Boolean = false): Intent = shareIntent(context, ids.map { Library(context).uri(it, video) }, video)
 
-/** With [cover], it starts with hiding what can be seen. */
-fun shareIntent(context: Context, uris: List<Uri>, video: Boolean, cover: Boolean = false): Intent = Intent(context, ShareActivity::class.java).putExtra(COVER, cover)
+/** With [cover], it starts with hiding what can be seen, and with [mark] by asking who the copy is for. */
+fun shareIntent(context: Context, uris: List<Uri>, video: Boolean, cover: Boolean = false, mark: Boolean = false): Intent = Intent(context, ShareActivity::class.java).putExtra(COVER, cover).putExtra(MARK, mark)
     .setAction(Intent.ACTION_SEND_MULTIPLE).setType(if (video) "video/*" else "image/*")
     .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
 

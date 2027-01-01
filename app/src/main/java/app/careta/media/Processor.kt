@@ -96,7 +96,7 @@ class Processor(context: Context) {
      */
     fun make(uri: Uri, key: Long, identity: Identity?, dates: DateMode, seed: Long, onlyCameraPhotos: Boolean = false, now: Instant = Instant.now(), covers: Covers = Covers.NONE, by: Int = Faker.USUAL): PhotoOutput = try {
         val photo = open(uri)
-        val moving = if (covers.covers.isEmpty()) photo.moving() else null
+        val moving = if (covers.none) photo.moving() else null
         val fallback = LocalDateTime.ofInstant(originals.added(uri) ?: now, ZoneId.systemDefault())
         val source = FactsReader.source(photo.exif, photo.orientation, photo.size.outWidth, photo.size.outHeight, key, fallback)
         if (moving != null) keep(moving, photo, key, seed)

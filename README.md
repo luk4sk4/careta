@@ -65,6 +65,12 @@ pixelated text. Careta's (`Smear` in `media/Covers.kt`) keeps only a few average
 soft surface with them. A face comes down to about five by six colours. It still says a little, such as the colour of the hair, so
 the app recommends a box for names and numbers.
 
+**Copies for one use.** When someone asks for a photo of your ID, the Scan tab makes a copy marked for them (`core/Stamp.kt`,
+`media/Stamps.kt`). Who it is for, why and the date go across the whole picture, all the faces and writing that are found start covered, and you
+tap what they need to see. It carries no metadata and no made-up identity. Every letter of the mark is placed a little differently,
+because [a regular watermark can be taken off](https://research.google/blog/making-visible-watermarks-more-effective/). With care it can still be painted over: it says what the copy is for, it doesn't
+lock it. Spain's data protection agency [advises covering](https://www.aepd.es/preguntas-frecuentes/1-tus-derechos/3-identificacion-con-dni) what isn't needed to identify you, such as the support number and the issuing team.
+
 Two small open models do the looking, on the phone (`core/Finder.kt`). `core/Net.kt` runs them, about 200 lines instead of a
 library of several megabytes. The photo is searched whole and then in four overlapping parts, enlarged, for small faces
 (`Search`). It can miss some, and it doesn't recognise places, so the app asks you to look too.

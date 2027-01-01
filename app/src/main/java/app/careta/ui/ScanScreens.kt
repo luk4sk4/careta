@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -50,6 +51,8 @@ import java.io.IOException
 fun Scan(state: AppState, nav: Navigator) {
     val pick = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Doc(uri)) }
     val film = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Video(uri)) }
+    val context = LocalContext.current
+    val card = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) context.startActivity(shareIntent(context, uris, video = false, mark = true)) }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         Title(tr("Scan a file"), 34.sp)
         Note(tr("See what it gives away about you before you share it."), Modifier.padding(top = 6.dp, bottom = 20.dp))
@@ -65,6 +68,13 @@ fun Scan(state: AppState, nav: Navigator) {
             Section(tr("Photos"), Modifier.padding(top = 12.dp))
             Text(tr("New photos already get a safe copy. Look inside any photo to see what the original says, and cover what nobody should see."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
             BigButton(tr("Choose a photo"), light = true, back = Ground) { nav.open(Screen.Inspector) }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(Color.White) {
+            Icon(Glyph.PERSON, 40.dp)
+            Section(tr("ID cards"), Modifier.padding(top = 12.dp))
+            Text(tr("When someone asks for a photo of your ID, send a copy marked for them: their name goes across it and only what they need stays in sight."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
+            BigButton(tr("Choose both sides"), light = true, back = Ground) { Away.leaving(); card.launch(arrayOf("image/*")) }
         }
         Spacer(Modifier.height(14.dp))
         Card(Color.White) {

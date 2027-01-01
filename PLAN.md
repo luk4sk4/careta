@@ -151,7 +151,7 @@ Una herramienta que inventa datos también puede servir para engañar. Estos lí
 
 - No imita a personas reales ni usa la huella de una cámara ajena.
 - No falsifica firmas digitales, credenciales de contenido, documentos oficiales ni sellos.
-- No cambia lo que dice un documento ni lo que muestra una foto, salvo para tapar.
+- No cambia lo que dice un documento ni lo que muestra una foto, salvo para tapar y para escribir encima para quién es la copia.
 - Explica en la app que una copia no sirve como prueba de nada.
 
 ## Riesgos
