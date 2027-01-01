@@ -66,6 +66,23 @@ class ScreensTest {
     private fun save(name: String) { ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle(); ui.onRoot().captureRoboImage("build/screens/$name.png") }
     private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { CaretaTheme { App(store, nav) } } }
 
+    @Test fun `a voice note gets another voice, and a new one each time`() {
+        var made = 0; var closed = false; val file = java.io.File.createTempFile("audio", ".ogg").apply { writeText("sound") }
+        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit) = step(1f); override fun make(step: (Float) -> Unit) = file.also { made++; step(1f) }; override fun close() { closed = true } } }
+        val nav = app(Screen.Voice(Uri.parse("content://x/1"))); until("Listen to it first"); save("voice"); assertEquals(1, made)
+        ui.onNodeWithText("Try another voice").performClick(); soon { made == 2 }; until("Listen to it first")
+        ui.onNodeWithText("Share").performClick(); soon { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java)!!; assertEquals("audio/ogg", sent.type)
+        ui.runOnIdle { nav.tab(Screen.Scan) }; soon { closed }
+    }
+
+    @Test fun `a recording that can't be opened says why`() {
+        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit): Unit = throw NotSafe("It’s too short."); override fun make(step: (Float) -> Unit) = error("no"); override fun close() {} } }
+        app(Screen.Voice(Uri.parse("content://x/1"))); until("It’s too short."); ui.onNodeWithText("Close").assertExists()
+    }
+
+    /** Without asking the screen something, Android's queue doesn't move. */
+    private fun soon(done: () -> Boolean) = ui.waitUntil(5_000) { ui.waitForIdle(); done() }
     private fun until(what: String) = ui.waitUntil(5_000) { ui.onAllNodes(hasText(what, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun `a text goes out with made-up data and its answer comes back with the real one`() {

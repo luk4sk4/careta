@@ -108,7 +108,9 @@ Hoy tienes que acordarte de compartir a través de Careta. La meta es que no hag
 - **Como origen de fotos.** Cuando otra app pide un archivo, Careta aparece como una carpeta más y entrega la copia, no el
   original. Solo sirve en las apps que abren el selector de archivos; el selector de fotos de Android no deja entrar a cualquiera.
 - **Como cámara.** Una foto hecha dentro de Careta nace ya sin datos y el original no llega a existir.
-- **Más cosas que compartir.** Audios, enlaces con seguimiento y contactos. El texto pegado ya está.
+- **Más cosas que compartir.** Enlaces con seguimiento y contactos. El texto pegado y las notas de voz ya están.
+- **Medir la voz nueva y la forma de escribir.** Falta saber cuántas veces un programa sigue reconociendo a la persona. Hace falta un modelo que
+  compare voces y grabaciones y textos de muchas personas.
 - **Reglas que aprenden.** Si a una app siempre le mandas fotos sin nada, Careta propone dejarlo fijo.
 - **Hecho cuando** pasas un mes sin mandar un original por descuido.
 

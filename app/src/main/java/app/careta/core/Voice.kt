@@ -36,7 +36,7 @@ object Voice {
 
     /** A voice that is clearly not the one in [x], and different every time. */
     fun other(x: FloatArray, random: Random): NewVoice {
-        val now = middle(pitches(x))
+        val now = middle(pitches(if (x.size > RATE * 60) x.copyOf(RATE * 60) else x))
         fun between(a: Float, b: Float) = a + random.nextFloat() * (b - a)
         // At least three semitones away, or it would still be them. Nearly everybody fits between these two ends.
         var pitch: Float; do pitch = between(100f, 215f) while (now > 0 && abs(semitones(pitch, now)) < 3)
@@ -222,6 +222,19 @@ object Voice {
     }
     private val COS = DoubleArray(BINS) { cos(-PI * it / BINS) }
     private val SIN = DoubleArray(BINS) { sin(-PI * it / BINS) }
+
+    /** The same as [resample] but ten seconds at a time, so that a long recording never has to fit whole at the rate it came with. */
+    class Pieces(private val from: Int) {
+        // A second more on each side, or the joins would be heard.
+        private val now = FloatArray(from * 12); private var n = from; private val done = ArrayList<FloatArray>(); private var size = 0
+
+        fun add(v: Float) { now[n++] = v; if (n == now.size) { keep(now, RATE * 10); now.copyInto(now, 0, from * 10, n); n = from * 2 } }
+        private fun keep(x: FloatArray, count: Int) { done += resample(x, from, RATE).copyOfRange(RATE, RATE + count); size += count }
+        fun end(): FloatArray {
+            val left = ((n - from).toLong() * RATE / from).toInt(); now.fill(0f, n); if (left > 0) keep(now, left)
+            val all = FloatArray(size); var at = 0; while (done.isNotEmpty()) { val p = done.removeAt(0); p.copyInto(all, at); at += p.size }; return all
+        }
+    }
 
     /** [x] at another rate, such as the 48,000 a phone records with. */
     fun resample(x: FloatArray, from: Int, to: Int): FloatArray {

@@ -76,12 +76,16 @@ class ShareActivity : ComponentActivity() {
         enableEdgeToEdge()
         val photos = photos(intent)
         val videos = photos.filterTo(HashSet()) { Originals(this).isVideo(it) || intent.type?.startsWith("video/") == true }
+        if (photos.size == 1 && (intent.type ?: contentResolver.getType(photos[0]) ?: "").let { it.startsWith("audio/") || it == "application/ogg" }) {
+            setContent { CaretaTheme { VoiceScreen(photos[0], ::finish) } }
+            return
+        }
         if (photos.size == 1 && videos.isEmpty() && intent.type?.startsWith("image/") != true && contentResolver.getType(photos[0])?.startsWith("image/") != true) {
             setContent { CaretaTheme { DocScreen(Store.get(this).now, photos[0], sending = true, onClose = ::finish) } }
             return
         }
         if (photos.isEmpty()) {
-            say(tr("Careta can’t open that. Try sharing a photo, a video or a document."))
+            say(tr("Careta can’t open that. Try sharing a photo, a video, a recording or a document."))
             finish(); return
         }
         val state = Store.get(this).now

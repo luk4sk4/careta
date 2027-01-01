@@ -147,11 +147,27 @@ desktop/build/install/careta/bin/careta forget
 With `-` at the end it reads from a pipe instead. Your own words go in `.careta/words.txt` in your personal folder, one on each line. What stands
 for what is next to it for 7 days, without a password: anybody who can read your files can read it.
 
+## Voice notes
+
+Careta says the same with another voice. Share a recording to it, or choose one in the Scan tab, listen to the result and send it. Each
+note gets a new voice at random, so two of them are harder to link, and you can ask for another one.
+
+`core/Voice.kt` takes apart the sound of the throat and the shape the mouth gives it, and changes both: the pitch, the tune, the length of
+the mouth, the places of its resonances, the tone and, a little, the pace. Changing only the pitch would leave the mouth as it was. The idea comes from
+[the McAdams method](https://arxiv.org/abs/2011.01130), the usual starting point in research on hiding voices.
+
+The new file holds only the sound: no name, no date, no place, no phone. It's an Opus voice note, like those of messaging apps. Nothing leaves
+the phone.
+
+**What was measured.** In 18 notes made from two voices of Windows, in English, a speech recogniser misheard 3.1% of the words, and 1.7% before
+the change. How often a program still recognises the person was not measured, nor were real people or other languages. `tools/voices.py` has the first test.
+
 ## Limits
 
+- A new voice doesn't hide your words, your accent, your pauses or the noise behind you. A program made to compare voices, run by someone who knows how
+  Careta works, may still recognise you. Recordings can last up to 10 minutes, and when two people speak both get the same change.
 - In a text it can't find what only makes sense to a person, such as "the only florist in my village", a name it doesn't know without
   something like "my name is" before it, or a city on its own.
-
 - It can cover faces and writing in photos, but it may miss some, and it can't tell which landmarks give a place away. In
   videos, and in pictures that keep moving, it covers nothing.
 - It can't hide the sensor noise pattern experts can use to match photos to a camera.
@@ -191,6 +207,13 @@ The part in `core/` doesn't need the Android SDK. This compiles it and runs its 
 
 `core/Catalog.kt` holds the phones, cities and names. `core/Spanish.kt` holds the Spanish text; the English sentences in the
 code are its keys, and a test fails if one has no translation.
+
+`tools/voices.py` checks whether new voices are still understood. It needs `faster-whisper`, and a folder of WAVs:
+
+```
+./gradlew -p core-tests voices -Pfrom=voices -Pto=changed -Ptimes=3
+python tools/voices.py changed
+```
 
 `tools/delator.py` attacks the copies: `judge FILE…` compares them with real photos of the same phone and lists every
 difference in the format. It only compares photos of the same period. `tools/fetch_samples.py` downloads the real ones from Wikimedia

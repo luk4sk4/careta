@@ -51,6 +51,7 @@ import java.io.IOException
 fun Scan(state: AppState, nav: Navigator) {
     val pick = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Doc(uri)) }
     val film = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Video(uri)) }
+    val sound = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Voice(uri)) }
     val context = LocalContext.current
     val card = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) context.startActivity(shareIntent(context, uris, video = false, mark = true)) }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -90,7 +91,14 @@ fun Scan(state: AppState, nav: Navigator) {
             Text(tr("They carry the place, the time and your phone too, and sometimes the part you trimmed off."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
             BigButton(tr("Choose a video"), light = true, back = Ground) { Away.leaving(); film.launch(arrayOf("video/*")) }
         }
-        Note(tr("You can also share a video or a document to Careta from another app. Your original is never changed."), Modifier.padding(vertical = 18.dp))
+        Spacer(Modifier.height(14.dp))
+        Card(Color.White) {
+            Icon(Glyph.MIC, 40.dp)
+            Section(tr("Voice notes"), Modifier.padding(top = 12.dp))
+            Text(tr("Says the same with another voice, for when you don’t want to be recognised."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
+            BigButton(tr("Choose a recording"), light = true, back = Ground) { Away.leaving(); sound.launch(arrayOf("audio/*", "application/ogg")) }
+        }
+        Note(tr("You can also share a video, a recording or a document to Careta from another app. Your original is never changed."), Modifier.padding(vertical = 18.dp))
     }
 }
 
@@ -204,12 +212,12 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
 private fun send(uri: Uri, mime: String) = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, uri) }
 
 @Composable
-private fun Waiting(name: String?, what: String, progress: Float) = Column(Modifier.fillMaxSize().padding(horizontal = 40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-    Icon(Glyph.FILE, 72.dp)
+internal fun Waiting(name: String?, what: String, progress: Float, glyph: Glyph = Glyph.FILE, note: String = tr("Long documents can take a minute.")) = Column(Modifier.fillMaxSize().padding(horizontal = 40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Icon(glyph, 72.dp)
     Section(what, Modifier.padding(top = 20.dp))
     Note(name ?: "", Modifier.padding(top = 4.dp, bottom = 20.dp))
     Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Line).clearAndSetSemantics { }) { Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(Ink)) }
-    Note(tr("Long documents can take a minute."), Modifier.padding(top = 14.dp, bottom = 80.dp))
+    Note(note, Modifier.padding(top = 14.dp, bottom = 80.dp))
 }
 
 @Composable

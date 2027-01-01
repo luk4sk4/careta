@@ -68,4 +68,13 @@ class VoiceTest {
         for (from in listOf(8_000, 22_050, 44_100, 48_000)) { val y = Voice.resample(tone(1000.0, from), from, rate); assertEquals(rate.toFloat(), y.size.toFloat(), 2f); for (i in 2000..4000) assertEquals("$from", 0.5 * sin(2 * PI * 1000 * i / rate), y[i].toDouble(), 0.01) }
         assertTrue(Voice.resample(tone(12_000.0, 48_000), 48_000, rate).drop(100).dropLast(100).all { abs(it) < 0.01f })
     }
+
+    @Test fun `a recording read in pieces is the same as read whole`() {
+        for ((rate, seconds) in listOf(48_000 to 23.7, 44_100 to 10.0, 11_025 to 31.3, 16_000 to 12.5, 8_000 to 0.4)) {
+            val r = Random(rate); var v = 0f; val x = FloatArray((rate * seconds).toInt()) { v += (r.nextFloat() - 0.5f - v) * 0.3f; v }
+            val whole = Voice.resample(x, rate, Voice.RATE); val pieces = Voice.Pieces(rate).apply { x.forEach(::add) }.end()
+            assertEquals("$rate", whole.size.toFloat(), pieces.size.toFloat(), 1f)
+            for (i in 0 until minOf(whole.size, pieces.size)) assertEquals("$rate at $i", whole[i], pieces[i], 1e-4f)
+        }
+    }
 }
