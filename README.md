@@ -132,6 +132,21 @@ accents, fillers, favourite connectors and very long sentences. It makes two tex
 much yet. The other choice adds a line that asks the AI to rewrite the text. In
 [a study of 2023](https://arxiv.org/abs/2310.16111) that cut by about half how often a program guessed the author, and by a quarter when the program was ready for it. But the AI sees how you write.
 
+### On a computer
+
+`desktop/` has the same for the clipboard. It needs Java 17.
+
+```
+./gradlew -p desktop installDist
+desktop/build/install/careta/bin/careta out           # changes what you copied. Now paste it
+desktop/build/install/careta/bin/careta back          # copy the answer first: this puts your data back in it
+desktop/build/install/careta/bin/careta out --plain   # also takes out how you write
+desktop/build/install/careta/bin/careta forget
+```
+
+With `-` at the end it reads from a pipe instead. Your own words go in `.careta/words.txt` in your personal folder, one on each line. What stands
+for what is next to it for 7 days, without a password: anybody who can read your files can read it.
+
 ## Limits
 
 - In a text it can't find what only makes sense to a person, such as "the only florist in my village", a name it doesn't know without
