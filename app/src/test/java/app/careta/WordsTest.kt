@@ -45,13 +45,13 @@ class WordsTest {
     }
 
     @Test fun `words that change the sentence do so`() {
-        assertEquals("Esta foto no delata nada", tr("This {0} gives nothing away", "photo"))
-        assertEquals("Este vídeo delata 3 cosas", tr("This {0} gives away {1} things", "video", 3))
-        assertEquals("2 de 5 fotos", tr("{0} of {1} {2}", 2, 5, "photos"))
+        assertEquals("esta foto", tr("this {0}", "photo")); assertEquals("este vídeo", tr("this {0}", "video"))
+        assertEquals("Correo no aceptó las fotos.", tr("{0} didn’t accept the {1}.", "Correo", "photos"))
+        assertEquals("2 de 5", tr("{0} of {1}", 2, 5))
         assertEquals("La copia dice \$1 {1}", tr("La copia dice {0}", "\$1 {1}"))
         assertEquals("a, b y c", listed(listOf("a", "b", "c")))
         assertEquals("24 de diciembre de 2026, 14:32", LocalDateTime.of(2026, 12, 24, 14, 32).format(spoken("d MMMM yyyy, HH:mm")))
         Locale.setDefault(Locale.FRANCE)
-        assertEquals("This photo gives nothing away", tr("This {0} gives nothing away", "photo")); assertEquals("a and b", listed(listOf("a", "b")))
+        assertEquals("this photo", tr("this {0}", "photo")); assertEquals("a and b", listed(listOf("a", "b")))
     }
 }

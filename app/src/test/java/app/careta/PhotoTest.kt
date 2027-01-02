@@ -139,7 +139,7 @@ class PhotoTest {
         val id = media.add("PXL_1.jpg", "DCIM/Camera/", nastyPhoto())
         val kinds = Processor(app).facts(uri(id)).leaks.map { it.kind }
         assertTrue(kinds.containsAll(listOf(LeakKind.PLACE, LeakKind.TIME, LeakKind.PHONE, LeakKind.THUMBNAIL, LeakKind.NAME, LeakKind.EDITS)))
-        assertTrue(Processor(app).facts(uri(id)).leaks.any { it.title == "What you cropped out" })
+        assertTrue(Processor(app).facts(uri(id)).leaks.any { it.value == "What you cropped out" })
         val clean = media.add("a.jpg", "Pictures/", scene(800, 600).jpeg())
         assertTrue(Processor(app).facts(uri(clean)).leaks.isEmpty())
     }
@@ -315,7 +315,7 @@ class PhotoTest {
         val store = readyStore(emptySet())
         val photo = media.add("PXL_3.jpg", "DCIM/Camera/", nastyPhoto(1200, 900, stamp = "2026:06:20 12:00:00"))
         val screen = org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, shareIntent(app, photo)).setup()
-        val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed)); val save = androidx.compose.ui.test.hasText("Save as ${who.cityKey}")
+        val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed)); val save = androidx.compose.ui.test.hasText("Save as ${who.cityName}")
         // No app takes photos on this phone, so it is already chosen.
         compose.waitUntil(10_000) { compose.onAllNodes(save and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(save).performClick(); compose.waitUntil(15_000) { screen.get().isFinishing }
@@ -336,8 +336,8 @@ class PhotoTest {
         val intent = shareIntent(app, photo)
         org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
         val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed))
-        compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Share as ${who.cityKey}") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(androidx.compose.ui.test.hasText("Share as ${who.cityKey}")).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("As ${who.cityName}") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(androidx.compose.ui.test.hasText("As ${who.cityName}")).performClick()
         var sent: android.content.Intent? = null
         compose.waitUntil(15_000) { sent = shadowOf(app).nextStartedActivity; sent != null }
         assertEquals(target, sent!!.component); assertTrue(sent!!.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)

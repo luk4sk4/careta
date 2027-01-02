@@ -73,7 +73,7 @@ class VideoCopiesTest {
         assertEquals(setOf(LeakKind.PLACE, LeakKind.TIME, LeakKind.PHONE, LeakKind.NAME, LeakKind.EDITS), facts.leaks.map { it.kind }.toSet())
         assertEquals(LocalDateTime.ofInstant(java.time.Instant.parse("2026-12-24T13:32:07Z"), ZoneId.systemDefault()), facts.taken)
         assertEquals("PXL_1.mp4", facts.name); assertEquals(2.0, facts.seconds!!, 0.1)
-        assertTrue(Videos(app).facts(uri(film(sample("trimmed.mp4")))).leaks.any { it.detail == "1.5 seconds you cut are still in the file" })
+        assertTrue(Videos(app).facts(uri(film(sample("trimmed.mp4")))).leaks.any { it.value == "1.5 s you trimmed off" })
         val clean = Videos(app).make(uri(film()), 1, null, DateMode.KEEP, 1)
         assertTrue(clean.name.matches(Regex("video_\\d{6}\\.mp4"))); assertNull(clean.identity)
         assertEquals(emptyList<Leak>(), Videos(app).facts(uri(film(clean.file.readBytes()))).leaks)
@@ -176,7 +176,7 @@ class VideoCopiesTest {
 
     @Test fun `the share menu sends a video as the month it was recorded`() {
         val store = store(videos = false); val who = store.now.identity(Rotation.slot(recorded, store.now.seed)); val to = target("mail.app", "video/*")
-        val sent = share(shareIntent(app, film(), video = true), "Share as ${who.cityKey}")
+        val sent = share(shareIntent(app, film(), video = true), "As ${who.cityName}")
         assertEquals(to, sent.component); assertEquals("video/mp4", sent.type); assertTrue(sent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
         assertDisguised(leftovers().single(), who)
     }
@@ -185,7 +185,7 @@ class VideoCopiesTest {
         val store = store(videos = false); val who = store.now.identity(Rotation.slot(recorded, store.now.seed))
         target("a.photos", "image/*"); target("b.videos", "video/*"); val both = target("c.both", "image/*", "video/*")
         val uris = arrayListOf(Library(app).uri(media.add("a.jpg", "DCIM/Camera/", nastyPhoto(1200, 900))), uri(film()))
-        val sent = share(shareIntent(app, uris, video = false).setType("*/*"), "Share as ${who.cityKey}")
+        val sent = share(shareIntent(app, uris, video = false).setType("*/*"), "As ${who.cityName}")
         assertEquals(both, sent.component); assertEquals("*/*", sent.type)
         @Suppress("DEPRECATION") assertEquals(2, sent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)!!.size)
         assertEquals(listOf("jpg", "mp4"), leftovers().map { it.extension }.sorted())

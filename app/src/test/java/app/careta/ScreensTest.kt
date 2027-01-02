@@ -54,8 +54,8 @@ class ScreensTest {
         val who = store.now.today()
         loadFacts = { _, uri ->
             if ((uri.lastPathSegment ?: "0").toLong() >= 100) Facts("Google Pixel 7", REAL_LAT, REAL_LON, LocalDateTime.of(2026, 12, 24, 14, 32), "25 mm, f/1.85", 4080, 3072, "PXL_20261224_133207.jpg", true, listOf(
-                Leak(LeakKind.PLACE, "Where you were", "39.46210, -0.37440. That’s usually exact to a few metres."), Leak(LeakKind.TIME, "When you were there", "24 December 2026, 14:32:07"),
-                Leak(LeakKind.PHONE, "Which phone you own", "Google Pixel 7, with software HDR+ 1.0.5"), Leak(LeakKind.THUMBNAIL, "What you cropped out", "The hidden thumbnail has a different shape, so it may show the whole photo")))
+                Leak(LeakKind.PLACE, "Place", "39.4621, -0.3744"), Leak(LeakKind.TIME, "Date", "24 Dec 2026, 14:32"),
+                Leak(LeakKind.PHONE, "Phone", "Google Pixel 7, HDR+ 1.0.5"), Leak(LeakKind.THUMBNAIL, "Inside", "What you cropped out")))
             else Facts(who.phone.label, who.city.lat, who.city.lon, LocalDateTime.of(2026, 12, 24, 14, 9), "${who.phone.focal35} mm, f/1.8", 4000, 3000, "20261224_140912.jpg", true, emptyList())
         }
     }
@@ -88,28 +88,43 @@ class ScreensTest {
     private fun soon(done: () -> Boolean) = ui.waitUntil(5_000) { ui.waitForIdle(); done() }
     private fun until(what: String) = ui.waitUntil(5_000) { ui.onAllNodes(hasText(what, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
+    private val board get() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
+    private val copied get() = board.primaryClip!!.getItemAt(0).text.toString()
+    private fun put(text: String) = board.setPrimaryClip(android.content.ClipData.newPlainText("", text))
     @Test fun `a text goes out with made-up data and its answer comes back with the real one`() {
-        app(Screen.Text); save("text-empty")
-        ui.onNodeWithContentDescription("Your text").performTextInput("holaaa soy Marta García, DNI 12345678Z!! escríbeme a marta@acme.es"); until("What changes"); save("text-out")
-        ui.onNodeWithText("Ask the AI").performScrollTo().performClick(); until("Rewrite this text"); ui.onNodeWithText("Plainer").performScrollTo().performClick(); until("Changed in how you write"); save("text-plain")
+        app(Screen.Text); save("text-empty"); ui.onNodeWithText("Copy").assertDoesNotExist()
+        put("holaaa soy Marta García, DNI 12345678Z!! escríbeme a marta@acme.es"); ui.onNodeWithText("Paste").performClick(); until("4 changes"); save("text-out")
+        ui.onNodeWithText("4 changes").performClick(); until("What changes"); save("text-changes")
         // One of them stays as it is.
-        ui.onNode(hasText("marta@acme.es") and isToggleable()).performScrollTo().performClick(); until("Email, stays as it is")
-        ui.onNodeWithContentDescription("A name or word").performScrollTo().performTextInput("escríbeme"); ui.onNodeWithText("Add").performScrollTo().performClick(); until("Your word, becomes"); assertEquals(setOf("escríbeme"), store.now.settings.words)
-        ui.onNodeWithText("Copy it").performClick()
-        val board = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java); val sent = board.primaryClip!!.getItemAt(0).text.toString()
+        ui.onNode(hasText("marta@acme.es") and isToggleable()).assertIsOn().performClick(); until("Stays as it is"); ui.onNode(hasText("marta@acme.es") and isToggleable()).assertIsOff()
+        ui.onNodeWithText("Always change another word").performScrollTo().performClick(); ui.onNodeWithText("Add").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("A name or word").performScrollTo().performTextInput("escríbeme"); ui.onNodeWithText("Add").performScrollTo().performClick(); ui.waitUntil(5_000) { ui.onAllNodes(hasText("escríbeme") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }; assertEquals(setOf("escríbeme"), store.now.settings.words)
+        ui.onNodeWithText("Plainer").performScrollTo().performClick(); ui.waitForIdle(); save("text-plain"); ui.onNodeWithText("Done").performClick(); ui.waitForIdle(); ui.onNodeWithText("What changes").assertDoesNotExist()
+        ui.onNodeWithText("Copy").performClick(); val sent = copied
         for (gone in listOf("Marta", "García", "12345678Z", "holaaa", "!!", "scríbeme")) assertFalse("$gone in $sent", gone in sent); assertTrue(sent, "marta@acme.es" in sent)
         val name = Regex("soy (\\S+)").find(sent)!!.groupValues[1]
-        ui.onNodeWithText("Its answer").performScrollTo().performClick(); ui.onNodeWithContentDescription("The AI’s answer").performTextInput("Estimada ${name.uppercase()}: gracias, $name."); until("With your data")
-        ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists(); save("text-back"); ui.onNodeWithText("Copy it").performClick()
-        assertEquals("Estimada MARTA: gracias, Marta.", board.primaryClip!!.getItemAt(0).text.toString()); assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
-        ui.onNodeWithText("Forget it now").performScrollTo().performClick(); until("Nothing to put back"); assertTrue(app.careta.data.Swaps(RuntimeEnvironment.getApplication()).all(30).isEmpty())
+        ui.onNodeWithText("I have its answer").performClick(); save("text-answer"); put("Estimada ${name.uppercase()}: gracias, $name."); ui.onNodeWithText("Paste").performClick(); until("With your data")
+        ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists(); save("text-back"); ui.onNodeWithText("Copy").performClick()
+        assertEquals("Estimada MARTA: gracias, Marta.", copied); assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+        // Back is the text, with its changes, and they can be forgotten.
+        androidx.test.espresso.Espresso.pressBack(); until("What the AI reads"); ui.onNode(hasText("changes", substring = true) and hasClickAction()).performClick(); ui.onNodeWithText("Forget the changes of other texts").performScrollTo().performClick(); ui.waitForIdle()
+        assertTrue(app.careta.data.Swaps(RuntimeEnvironment.getApplication()).all(30).isEmpty())
     }
+    @Test fun `the AI can be asked to change how it is written`() {
+        app(Screen.Text); put("Hola, soy Marta"); ui.onNodeWithText("Paste").performClick(); until("1 change"); ui.onNodeWithText("1 change").performClick(); ui.onNodeWithText("The AI changes it").performScrollTo().performClick(); ui.waitForIdle(); ui.onNodeWithText("Done").performClick(); until("Rewrite this text")
+    }
+    @Test fun `deleting the answer leaves the text`() {
+        app(Screen.Text); put("Hola, qué tal"); ui.onNodeWithText("Paste").performClick(); until("No personal data found"); save("text-nothing"); ui.onNodeWithText("I have its answer").performClick(); put("Bien"); ui.onNodeWithText("Paste").performClick(); until("Nothing to put back"); save("text-back-nothing")
+        ui.onNodeWithText("Copy").assertDoesNotExist(); ui.onNodeWithText("Delete").performClick(); until("Delete this answer?"); ui.onAllNodesWithText("Delete").onLast().performClick(); ui.waitForIdle()
+        ui.onNodeWithContentDescription("Its answer").assertTextContains(""); ui.onNodeWithContentDescription("Back").performClick(); ui.onNodeWithContentDescription("Your text").assertTextContains("Hola, qué tal")
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallText() { RuntimeEnvironment.setFontScale(1.5f); app(Screen.Text); save("text-small-empty"); put("Hola, soy Marta García y vivo en la calle de Alcalá, 45, 28014 Madrid"); ui.onNodeWithText("Paste").performClick(); until("What the AI reads"); save("text-small"); ui.onNodeWithText("Copy").assertIsDisplayed() }
 
     @Test fun `the text screen in Spanish`() {
         val before = java.util.Locale.getDefault(); java.util.Locale.setDefault(java.util.Locale.forLanguageTag("es-ES"))
         try {
-            ui.setContent { CaretaTheme { TextScreen(store, "holaaa, soy Marta García y vivo en la calle de Alcalá, 45, 28014 Madrid. Mi móvil es el 612 34 56 78", null) {} } }
-            until("Lo que cambia"); save("text-es"); ui.onNodeWithText("Más neutro").performScrollTo().performClick(); until("Cambios en tu forma"); ui.onNodeWithText("Con la IA").performScrollTo(); save("text-es-end")
+            ui.setContent { Cloak(looks[1].palette) { TextScreen(store, "holaaa, soy Marta García y vivo en la calle de Alcalá, 45, 28014 Madrid. Mi móvil es el 612 34 56 78", null) {} } }
+            until("Lo que lee la IA"); save("text-es"); ui.onNode(hasText("cambios", substring = true)).performClick(); until("Qué cambia"); save("text-es-changes"); ui.onNodeWithText("Que la cambie la IA").assertExists()
         } finally { java.util.Locale.setDefault(before) }
     }
 
@@ -124,7 +139,7 @@ class ScreensTest {
     @Test fun `text chosen in another app is put back in its place`() {
         var put: String? = null; val context = RuntimeEnvironment.getApplication()
         app.careta.data.Swaps(context).keep(listOf(app.careta.core.Swap(app.careta.core.Datum.NAME, "Marta", "Jimena")), 7)
-        ui.setContent { CaretaTheme { TextScreen(store, "Hola, Jimena", { put = it }) {} } }
+        ui.setContent { Cloak(looks[0].palette) { TextScreen(store, "Hola, Jimena", { put = it }) {} } }
         ui.onNodeWithText("With your data").assertExists(); ui.onNodeWithText("Put it in").performClick(); assertEquals("Hola, Marta", put)
         assertTrue(app.careta.data.Swaps(context).all(0).isEmpty()); assertTrue(app.careta.data.Swaps(context).all(30).isEmpty())
     }
@@ -272,11 +287,30 @@ class ScreensTest {
         app(Screen.Compare(kept)); save("compare-kept"); ui.onNodeWithText("You saved this copy, so it isn’t deleted by itself.").assertExists(); ui.onNodeWithText("Redo").assertDoesNotExist()
         ui.onNodeWithText("Delete").performScrollTo().performClick(); ui.onAllNodesWithText("Delete").onLast().performClick(); assertTrue(store.now.copies.none { it.id == 50L }); assertEquals(9, store.now.copies.size)
     }
+    private val photo = Uri.parse("content://media/external/images/media/100")
+    private fun find(vararg spots: app.careta.core.Spot) { loadUpright = { _, _ -> scene(900, 1200) }; isMoving = { _, _ -> false }; findSpots = { _, _, _, _ -> spots.toList() } }
+    private val someone = app.careta.core.Spot(app.careta.core.Sight.FACE, .3f, .2f, .6f, .5f)
+
     @Test fun inspector() {
-        shot("inspector") { PhotoReport(Uri.parse("content://media/external/images/media/100"), Navigator()) }
-        ui.onNodeWithText("Cover sensitive parts").performClick()
-        assertTrue(org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getBooleanExtra(app.careta.share.COVER, false))
+        find(someone); app(Screen.Look(photo)); until("Gives away 5 things"); until("1 face"); save("inspector"); for (said in listOf("39.4621, -0.3744", "Google Pixel 7, HDR+ 1.0.5", "24 Dec 2026, 14:32", "What you cropped out")) ui.onNodeWithText(said).assertExists()
+        ui.onNodeWithText("Share").performClick(); assertFalse(sent().getBooleanExtra(app.careta.share.COVER, true))
+        ui.onNodeWithText("Cover").performClick(); sent().let { assertTrue(it.getBooleanExtra(app.careta.share.COVER, false)); assertEquals(listOf(photo), it.uris()) }
     }
+    @Test fun `a photo that says nothing says so, and only once it has been looked at`() {
+        find(); loadFacts = { _, _ -> Facts(null, null, null, null, null, 900, 1200, "a.jpg", false, emptyList()) }; app(Screen.Look(photo)); until("It says nothing about you"); save("inspector-nothing")
+    }
+    @Test fun chosen() {
+        app(Screen.Picked(listOf(photo))); val who = store.now.today(java.time.LocalDate.of(2026, 12, 24)); until(who.phone.label); save("picked"); ui.onNodeWithText(who.cityName).assertExists()
+        ui.onNodeWithText("Mark who it’s for (ID, payslip)").performClick(); assertTrue(sent().getBooleanExtra(app.careta.share.MARK, false)); ui.onNodeWithText("Cover faces and text").performClick(); assertTrue(sent().getBooleanExtra(app.careta.share.COVER, false))
+        ui.onNodeWithText("Share with a mask").performClick(); sent().let { assertFalse(it.getBooleanExtra(app.careta.share.MARK, true)); assertFalse(it.getBooleanExtra(app.careta.share.COVER, true)) }
+        ui.onNodeWithText("See what it says about you").performClick(); until("Gives away")
+    }
+    @Test fun `photos from different months go each as its own`() {
+        val all = listOf(photo, Uri.parse("content://media/external/images/media/101")); val old = loadFacts; loadFacts = { c, u -> old(c, u)!!.let { if (u == photo) it else it.copy(taken = it.taken!!.minusMonths(4)) } }
+        app(Screen.Picked(all)); until("Each one as its month"); save("picked-two"); ui.onNodeWithText("2 photos").assertExists(); ui.onNodeWithText("See what it says about you").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallPicked() { RuntimeEnvironment.setFontScale(1.5f); app(Screen.Picked(listOf(photo))); until("Share with a mask"); save("picked-small"); ui.onNodeWithText("See what it says about you").performScrollTo().assertIsDisplayed() }
+
     /** Opens a line of the settings by its name. */
     private fun settings(line: String) { app(Screen.Settings); ui.onNodeWithText(line).performScrollTo().performClick(); ui.waitForIdle() }
 
@@ -347,47 +381,45 @@ class ScreensTest {
     @Test fun setup1() { setup(1); ui.onNodeWithText("Photos talk. Give them a mask.").assertIsDisplayed(); ui.onNodeWithText("Allow access to photos").assertIsDisplayed() }
     @Test fun setup2() { setup(2); ui.onNodeWithText("Use these identities").performClick(); ui.onNodeWithText("Start using Careta").assertExists() }
     @Test fun setup3() { store.update { it.copy(ready = false, rules = emptyMap()) }; androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity); setup(3); ui.onNodeWithText("Start using Careta").performClick(); assertTrue(store.now.ready); assertEquals(store.now.today().slot, store.now.toldSlot) }
+    private fun sheet(apps: List<ShareApp>, days: List<java.time.LocalDate>, videos: Int = 0, progress: () -> Float = { 0f }, sights: List<Sights?> = days.map { null }, onClose: () -> Unit = {}, send: suspend (ShareApp, Boolean) -> String?) =
+        ui.setContent { Cloak(looks[0].palette) { ShareSheet(store.now, days.indices.map { Uri.parse("content://media/external/${if (videos > 0) "video" else "images"}/media/${100 + it}") }, days, apps, onClose, videos, progress, sights, onSend = send) } }
+
     @Test fun share() {
         val apps = listOf(ShareApp("com.instagram.android", "a", "Instagram"), ShareApp("mail", "b", "Email"), ShareApp("com.wallapop", "c", "Wallapop"), ShareApp("wa", "d", "WhatsApp"), ShareApp("tg", "e", "Telegram"))
-        val sent = mutableListOf<String>()
-        val taken = java.time.LocalDate.now().minusMonths(3)
-        ui.setContent { CaretaTheme { ShareSheet(store.now, listOf(Uri.parse("content://media/external/images/media/100")), listOf(taken), apps, {}) { a, nothing -> sent += "${a.label}:$nothing"; "Nothing was shared." } } }
-        save("share")
-        ui.onNodeWithText("Just copy").performClick(); save("share-copy"); ui.onNode(hasText("Save as", substring = true)).performClick(); ui.onNodeWithText("Save with nothing").performClick(); ui.onNodeWithText("Instagram").performClick()
-        ui.onNode(hasText("Share as", substring = true)).performClick()
-        ui.onNodeWithText("Wallapop").performClick(); save("share-nothing"); ui.onNodeWithText("Share with nothing").performClick()
-        ui.onNodeWithText("Email").performClick(); ui.onNode(hasText("Share as", substring = true)).performClick(); ui.waitForIdle(); save("share-problem")
-        ui.onNodeWithText("Share as ${store.now.today(taken).cityKey}").assertExists(); assertNotEquals(store.now.today(taken).slot, store.now.today().slot)
+        val sent = mutableListOf<String>(); val taken = java.time.LocalDate.now().minusMonths(3); val then = store.now.today(taken); assertNotEquals(then.slot, store.now.today().slot)
+        sheet(apps, listOf(taken)) { a, nothing -> sent += "${a.label}:$nothing"; "Nothing was shared." }; save("share"); ui.onNodeWithText("As ${store.now.identity(0).cityName}").assertExists()
+        ui.onNodeWithText("Just copy").performClick(); save("share-copy"); ui.onNodeWithText("Save as ${then.cityName}").performClick(); ui.onNodeWithText("No data").performClick()
+        ui.onNodeWithText("Instagram").performClick(); ui.onNodeWithText("As ${store.now.identity(0).cityName}").performClick()
+        ui.onNodeWithText("Wallapop").performClick(); ui.waitForIdle(); save("share-nothing"); ui.onNodeWithText("Share").performClick()
+        ui.onNodeWithText("Email").performClick(); ui.onNodeWithText("Nothing was shared.").assertDoesNotExist(); ui.onNodeWithText("As ${then.cityName}").performClick(); ui.waitForIdle(); save("share-problem"); ui.onNodeWithText("Nothing was shared.").assertExists()
         assertEquals(listOf("Just copy:false", "Just copy:true", "Instagram:false", "Wallapop:true", "Email:false"), sent)
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallShare() { RuntimeEnvironment.setFontScale(1.5f); sheet(listOf(ShareApp("mail", "b", "Email")), listOf(java.time.LocalDate.now())) { _, _ -> null }; save("share-small"); ui.onNodeWithText("As ${store.now.today().cityName}").assertIsDisplayed() }
+    @Test fun shareMonths() {
+        val now = java.time.LocalDate.now(); sheet(listOf(ShareApp("mail", "b", "Email")), listOf(now, now.minusMonths(4))) { _, _ -> null }; save("share-months"); ui.onNodeWithText("Where are they going?").assertExists(); ui.onNodeWithText("Each one as its month").assertExists(); ui.onNodeWithText("Share").assertExists()
     }
     @Test fun shareMoving() {
         val sights = Sights().apply { moves = true; picture = scene(900, 1200); looking = false }; val sent = mutableListOf<Boolean>()
-        org.robolectric.Shadows.shadowOf(ui.activity.contentResolver).registerInputStreamSupplier(Uri.parse("content://x/1")) { javaClass.getResourceAsStream("/moving/dot.gif") }
-        shot("share-moving") { ShareSheet(store.now, listOf(Uri.parse("content://x/1")), listOf(java.time.LocalDate.now()), listOf(ShareApp("mail", "b", "Email")), {}, 0, { 0f }, listOf(sights)) { _, nothing -> sent += nothing; null } }
-        ui.onNodeWithText("Pictures that move don’t come from a camera, so the copy only loses its metadata").assertExists(); ui.onNodeWithText("Share with nothing").performClick(); assertEquals(listOf(true), sent)
+        org.robolectric.Shadows.shadowOf(ui.activity.contentResolver).registerInputStreamSupplier(photo) { javaClass.getResourceAsStream("/moving/dot.gif") }
+        sheet(listOf(ShareApp("mail", "b", "Email")), listOf(java.time.LocalDate.now()), sights = listOf(sights)) { _, nothing -> sent += nothing; null }; save("share-moving")
+        ui.onNodeWithText("Pictures that move only lose their data").assertExists(); ui.onNodeWithText("Share").performClick(); assertEquals(listOf(true), sent)
         // Covered, it becomes a photo like any other.
-        ui.onNodeWithText("Cover sensitive parts").performClick(); ui.onNodeWithText("This picture moves. If you cover something, only its first moment stays.").assertExists(); save("cover-moving")
-        ui.runOnIdle { sights.cover(listOf(Cover.Drawn(Tool.BOX, .1f, .1f, .5f, .5f))) }; ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Share as ${store.now.today().cityName}").assertExists()
+        ui.onNodeWithText("Cover").performClick(); ui.onNodeWithText("It moves. Covered, only its first moment stays.").assertExists(); save("cover-moving")
+        ui.runOnIdle { sights.cover(listOf(Cover.Drawn(Tool.BOX, .1f, .1f, .5f, .5f))) }; ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("As ${store.now.today().cityName}").assertExists()
     }
     @Test fun shareVideo() {
-        var go: ((Float) -> Unit)? = null
-        ui.setContent { CaretaTheme {
-            val at = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }; go = { at.floatValue = it }
-            ShareSheet(store.now, listOf(Uri.parse("content://media/external/video/media/100")), listOf(java.time.LocalDate.now()), listOf(ShareApp("mail", "b", "Email")), {}, 1, { at.floatValue }) { _, _ -> kotlinx.coroutines.awaitCancellation() }
-        } }
-        ui.onNodeWithContentDescription("The video to share").assertExists()
-        ui.onNode(hasText("Share as", substring = true)).performClick(); go!!(0.42f); ui.onNodeWithText("Working… 42%").assertExists(); save("share-video")
+        val at = mutableFloatStateOf(0f); sheet(listOf(ShareApp("mail", "b", "Email")), listOf(java.time.LocalDate.now()), 1, { at.floatValue }) { _, _ -> kotlinx.coroutines.awaitCancellation() }
+        ui.onNodeWithContentDescription("The video to share").assertExists(); ui.onNodeWithText("Cover").assertDoesNotExist()
+        ui.onNodeWithText("As ${store.now.today().cityName}").performClick(); at.floatValue = .42f; ui.onNodeWithText("Working… 42%").assertIsNotEnabled(); save("share-video")
     }
     private val filmFacts = Facts("Samsung SM-S921B", REAL_LAT, REAL_LON, LocalDateTime.of(2026, 12, 24, 14, 32), null, 1920, 1080, "20261224_143207.mp4", false, listOf(
-        Leak(LeakKind.PLACE, "Where you were", "39.4621, -0.3744. That’s usually exact to a few metres."), Leak(LeakKind.TIME, "When you were there", "24 December 2026, 14:32:07, time zone UTC+0100"),
-        Leak(LeakKind.PHONE, "Which phone you own", "Samsung SM-S921B, with Android 15"), Leak(LeakKind.THUMBNAIL, "What you trimmed off", "4.2 seconds you cut are still in the file")), 72.4)
+        Leak(LeakKind.PLACE, "Place", "39.4621, -0.3744"), Leak(LeakKind.TIME, "Date", "24 Dec 2026, 14:32, UTC+0100"),
+        Leak(LeakKind.PHONE, "Phone", "Samsung SM-S921B, Android 15"), Leak(LeakKind.THUMBNAIL, "Inside", "4.2 s you trimmed off")), 72.4)
     @Test fun videoReport() {
-        loadFacts = { _, _ -> filmFacts }
-        app(Screen.Video(Uri.parse("content://media/external/video/media/100"))); ui.onNodeWithText("This video gives away 4 things").assertExists(); save("video-report")
-        ui.onNodeWithText("Share it safely").performClick()
-        assertEquals("video/*", org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.type)
+        loadFacts = { _, _ -> filmFacts }; app(Screen.Video(Uri.parse("content://media/external/video/media/100"))); until("Gives away 4 things"); save("video-report"); ui.onNodeWithText("1:12").assertExists(); ui.onNodeWithText("Cover").assertDoesNotExist()
+        ui.onNodeWithText("Share").performClick(); assertEquals("video/*", sent().type)
     }
-    @Test fun videoUnreadable() { loadFacts = { _, _ -> null }; app(Screen.Video(Uri.parse("content://x/1"))); save("video-unreadable"); ui.onNodeWithText("Share it safely").assertDoesNotExist() }
+    @Test fun videoUnreadable() { loadFacts = { _, _ -> null }; app(Screen.Video(Uri.parse("content://x/1"))); until("This video can’t be read"); save("video-unreadable"); ui.onNodeWithText("Share").assertDoesNotExist() }
     @Test fun compareVideo() {
         album(); val c = store.now.copies.first { it.video }; val old = loadFacts; loadFacts = { x, u -> if (u.lastPathSegment == "${c.sourceId}") filmFacts else old(x, u)?.copy(seconds = 72.4) }
         app(Screen.Compare(c)); until("Samsung SM-S921B"); until("0:12"); save("compare-video"); ui.onNodeWithText("Your video").assertExists()

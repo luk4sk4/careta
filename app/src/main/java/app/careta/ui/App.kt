@@ -128,7 +128,7 @@ fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
 }
 
 /** Screens still without the new look, which are light. */
-private val Screen.old get() = this !in Screen.tabs && this != Screen.Apps && this !is Screen.Compare && this !is Screen.Edit
+private val Screen.old get() = this is Screen.Doc || this is Screen.Voice || this == Screen.Text
 
 @Composable
 fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
@@ -154,10 +154,10 @@ fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveab
 private fun Show(s: Screen, store: Store, state: AppState, nav: Navigator) = when (s) {
     Screen.Home -> Home(store, state, nav)
     Screen.Identities -> Identities(store, state, nav)
-    is Screen.Picked -> Picked(s.uris, nav)
+    is Screen.Picked -> Picked(state, s.uris, nav)
     is Screen.Look -> PhotoReport(s.uri, nav)
     is Screen.Doc -> DocScreen(state, s.uri, sending = false) { nav.back() }
-    is Screen.Video -> VideoReport(s.uri, nav)
+    is Screen.Video -> PhotoReport(s.uri, nav, video = true)
     Screen.Photos -> Photos(store, state, nav)
     is Screen.Edit -> Cloak(looks[s.slot].palette) { EditIdentity(store, state, s.slot, nav) }
     is Screen.Compare -> Compare(store, state, s.copy, nav)

@@ -15,17 +15,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +33,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +55,20 @@ import app.careta.media.Output
 import app.careta.media.Processor
 import app.careta.media.Videos
 import app.careta.ui.*
+import app.careta.ui.Bars
+import app.careta.ui.Buttons
+import app.careta.ui.Cloak
+import app.careta.ui.Exit
+import app.careta.ui.GoesAs
+import app.careta.ui.LocalPalette
+import app.careta.ui.Lose
+import app.careta.ui.Places
+import app.careta.ui.Primary
+import app.careta.ui.Quiet
+import app.careta.ui.Split
+import app.careta.ui.bleed
+import app.careta.ui.fading
+import app.careta.ui.looks
 import app.careta.work.Copier
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -91,7 +104,8 @@ class ShareActivity : ComponentActivity() {
         }
         val state = Store.get(this).now
         setContent {
-            CaretaTheme {
+            Cloak(looks[state.today().slot].palette) {
+                Bars(dark = false)
                 // With photos and videos together, only apps that take both.
                 val apps = remember {
                     listOfNotNull("image/jpeg".takeIf { videos.size < photos.size }, "video/mp4".takeIf { videos.isNotEmpty() })
@@ -177,85 +191,55 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
 ) {
     val safe = remember { justCopy() }
     var app by remember { mutableStateOf(apps.firstOrNull() ?: safe) }
-    var working by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val day = days?.firstOrNull() ?: LocalDate.now()
+    var working by remember { mutableStateOf(false) }; var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope(); val day = days?.firstOrNull() ?: LocalDate.now()
     // No camera makes pictures that move, so nobody could have taken them.
     val moving = sights.count { it?.keepsMoving == true }
     // A copy for one use says who it is for. A made-up camera and city next to that would only look like a trick.
     val stamp = sights.stamp
     val who = if (moving == photos.size || stamp != null) null else state.ruleFor(app.app, day)
-    val mixed = days.orEmpty().map { state.today(it).slot }.distinct().size > 1
+    val each = days.orEmpty().map { state.today(it).slot }.distinct().size > 1 && app.app !in state.rules && who != null
     // What is still being looked for has to be covered before a copy for one use leaves.
-    val waiting = stamp != null && sights.any { it?.looking == true }
-    val ready = days != null && !working && !waiting
-    val many = when (videos) { 0 -> "photos"; photos.size -> "videos"; else -> "files" }
+    val waiting = stamp != null && sights.any { it?.looking == true }; val ready = days != null && !working && !waiting
     val pages = rememberPagerState { photos.size }
-    var covering by remember { mutableStateOf(cover || mark) }
-    val maskSlot = (who ?: state.today()).slot
-    if (covering) { sights[pages.currentPage]?.let { CoverScreen(it, maskSlot, faces, onFaces, mark && stamp == null, { new -> sights.forEach { s -> s?.mark(new) } }) { covering = false } }; return }
-    var leaving by remember { mutableStateOf(false) }
-    val hidden = sights.sumOf { it?.covered?.size ?: 0 }
+    var covering by rememberSaveable { mutableStateOf(cover || mark) }; var leaving by remember { mutableStateOf(false) }
+    val slot = (who ?: state.today()).slot; val hidden = sights.sumOf { it?.covered?.size ?: 0 }
     val leave = { if (hidden > 0 || stamp != null) leaving = true else onClose() }
-    BackHandler(hidden > 0 || stamp != null, leave)
-    if (leaving) Leave(tr("Leave without sending?"), if (hidden == 1) tr("You’ve covered 1 part. If you leave, you’ll have to do it again.") else if (hidden > 0) tr("You’ve covered {0} parts. If you leave, you’ll have to do it again.", hidden) else tr("You’ll have to say again who it’s for."), { leaving = false }, onClose)
-    fun go(nothing: Boolean) {
-        working = true; problem = null
-        scope.launch { problem = onSend(app, nothing); working = false }
-    }
-    Box(Modifier.fillMaxSize().background(Ink)) {
-      Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+    fun go(nothing: Boolean) { working = true; problem = null; scope.launch { problem = onSend(app, nothing); working = false } }
+    Cloak(fading(looks[slot].palette)) {
+        // Whoever came here to cover something and didn't goes back to where they were.
+        if (covering) sights[pages.currentPage]?.let { s ->
+            CoverScreen(s, slot, faces, onFaces, mark && stamp == null, { new -> sights.forEach { it?.mark(new) } }) { covering = false; if ((cover || mark) && hidden == 0 && stamp == null && !s.failed) onClose() }
+            return@Cloak
+        }
+        BackHandler(hidden > 0 || stamp != null, leave)
+        Split(.46f, {
             HorizontalPager(pages, Modifier.fillMaxSize()) { i ->
-                val what = if (photos.size == 1) tr("The {0} to share", things(1, videos)) else tr("{0} of {1} {2}", i + 1, photos.size, things(photos.size, videos))
-                val seen = sights[i]?.let { covered(it, faces, maskSlot) }
+                val what = if (photos.size == 1) { if (videos == 1) tr("The video to share") else tr("The photo to share") } else tr("{0} of {1}", i + 1, photos.size)
+                val seen = sights[i]?.let { covered(it, faces, slot) }
                 Box(Modifier.fillMaxSize().clipToBounds()) {
                     if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
                     if (sights[i]?.keepsMoving == true) Playing(photos[i], Modifier.fillMaxSize())
                 }
             }
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                IconButton(Glyph.CLOSE, tr("Close"), Color.White, onClick = leave)
-                if (photos.size > 1) Text("${pages.currentPage + 1} / ${photos.size}", Modifier.clip(CircleShape).background(Ink.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
+            Exit(tr("Close"), Glyph.CLOSE, over = true, onClick = leave)
+            if (photos.size > 1) Text("${pages.currentPage + 1} / ${photos.size}", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).background(LocalPalette.current.deep, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp).clearAndSetSemantics { }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp)) { covering = true } }
+        }, {
+            problem?.let { Text(it, Modifier.padding(bottom = 12.dp), color = LocalPalette.current.lit, fontWeight = FontWeight.Bold) }
+            val busy = if (waiting) tr("Looking for faces and writing…") else if (working) progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") } else null
+            Buttons {
+                if (who != null && busy == null) Quiet(tr("No data"), Modifier.weight(1f).fillMaxHeight(), enabled = ready) { go(true) }
+                Primary(busy ?: if (who == null || each) { if (app.saves) tr("Save") else tr("Share") } else if (app.saves) tr("Save as {0}", who.cityName) else tr("As {0}", who.cityName), Modifier.weight(1f).fillMaxHeight(), enabled = ready) { go(who == null) }
             }
-            sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(16.dp)) { covering = true } }
+        }) {
+            Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are they going?"), 36.sp, Modifier.padding(top = 24.dp))
+            Places(apps, app, Modifier.padding(top = 18.dp).bleed(20.dp)) { app = it; problem = null }
+            GoesAs(who, when { stamp != null -> tr("Only for {0}", stamp.who); moving == photos.size -> tr("Pictures that move only lose their data"); each || who == null -> null; else -> who.phone.label },
+                Modifier.padding(top = 20.dp), if (each) tr("Each one as its month") else who?.cityName ?: tr("No data"))
+            if (moving in 1 until photos.size) Text(tr("Pictures that move only lose their data"), Modifier.padding(top = 12.dp), color = LocalPalette.current.soft, fontSize = 15.sp)
         }
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 620.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(Ground)
-                .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
-            Arrangement.spacedBy(18.dp),
-        ) {
-            Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are these {0} going?", photos.size), 28.sp, Modifier.padding(horizontal = 20.dp))
-            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
-                item { AppChoice(safe, app == safe) { app = safe; problem = null } }
-                items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a; problem = null } }
-            }
-            Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
-                val chosen = app; val each = mixed && chosen.app !in state.rules && stamp == null
-                if (apps.isEmpty()) Text(tr("No app on this phone accepts {0}.", many))
-                WhoCard(who, when {
-                    stamp != null -> tr("It says who it’s for, so it goes without a made-up identity")
-                    moving == photos.size -> tr("Pictures that move don’t come from a camera, so the copy only loses its metadata")
-                    each -> tr("{0} from other months get that month’s identity", many.replaceFirstChar(Char::uppercase))
-                    chosen.app !in state.rules -> if (who == state.today()) tr("This month’s identity") else tr("Your identity when this was taken")
-                    who == null -> tr("All metadata is removed")
-                    else -> tr("{0} always gets {1}", appName(LocalContext.current, chosen.app), who.cityName)
-                })
-                if (moving in 1 until photos.size) Text(tr("Pictures that move only lose their metadata."), fontSize = 15.sp)
-                problem?.let { Text(it, color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                BigButton(when {
-                    waiting -> tr("Looking for faces and writing…")
-                    working -> progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") }
-                    who == null -> if (chosen.saves) tr("Save with nothing") else tr("Share with nothing")
-                    chosen.saves -> if (each) tr("Save as each month") else tr("Save as {0}", who.cityName)
-                    else -> if (each) tr("Share as each month") else tr("Share as {0}", who.cityName)
-                }, enabled = ready) { go(who == null) }
-                if (who != null) BigButton(if (chosen.saves) tr("Save with nothing") else tr("Share with nothing"), light = true, enabled = ready) { go(true) }
-                Note(if (chosen.saves) tr("It goes to the Safe album and stays there until you delete it. Your original doesn’t change.") else tr("Your original stays on this phone."), Modifier.fillMaxWidth(), TextAlign.Center)
-            }
-        }
-      }
+        if (leaving) Lose(tr("Leave without sending?"), if (hidden > 0) tr("What you covered is lost.") else tr("You’ll have to say again who it’s for."), { leaving = false }, onClose)
     }
 }
 

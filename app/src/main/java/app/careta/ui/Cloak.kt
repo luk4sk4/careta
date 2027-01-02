@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -290,6 +291,11 @@ fun Bare(width: Dp, modifier: Modifier = Modifier, color: Color = LocalPalette.c
     scale(size.width / 24f, Offset.Zero) {
         drawPath(path("M5 5 Q12 2 19 5 Q20 15 12 21 Q4 15 5 5Z"), color, style = Stroke(2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 4f))))
     }
+}
+
+/** Goes up to the edges of the screen, past the [side] the rest leaves free. */
+fun Modifier.bleed(side: Dp) = layout { what, room ->
+    val wide = room.maxWidth + 2 * side.roundToPx(); val it = what.measure(room.copy(minWidth = wide, maxWidth = wide)); layout(room.maxWidth, it.height) { it.place(-side.roundToPx(), 0) }
 }
 
 /** A picture up to the edges on the top [part] of the screen, what there is to say of it, and what to do always in sight below. */

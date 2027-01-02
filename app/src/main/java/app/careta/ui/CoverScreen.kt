@@ -13,16 +13,22 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.careta.core.Sight
@@ -148,12 +155,12 @@ private val THICK = 34.dp
 @Composable
 fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark: Boolean = false, onMark: (Stamp?) -> Unit = s::mark, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
-    LightBars()
+    val p = LocalPalette.current
     val picture = s.picture
     if (picture == null) {
         // A photo that can't be opened has nothing to cover. Whoever tries to share it is told why.
         LaunchedEffect(s.looking) { if (!s.looking) onDone() }
-        Box(Modifier.fillMaxSize().background(Ink), Alignment.Center) { Text(tr("Opening the photo…"), color = Color.White) }
+        Box(Modifier.fillMaxSize().background(p.deep), Alignment.Center) { Text(tr("Opening the photo…")) }
         return
     }
     var tool by rememberSaveable { mutableStateOf(Tool.BOX) }
@@ -166,23 +173,13 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark
     fun ready(covers: List<Cover>) = Covers(covers, faces, slot).ready(picture.width.toFloat(), picture.height.toFloat()) { x, y -> picture.getPixel(x.toInt().coerceIn(0, picture.width - 1), y.toInt().coerceIn(0, picture.height - 1)) }
     val done = remember(picture, s.covered, faces, slot) { ready(s.covered) }
 
-    Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Title(tr("Cover"), 28.sp, Modifier.weight(1f), Color.White)
-            IconButton(Glyph.UNDO, tr("Undo"), color = Color.White, enabled = s.canUndo, onClick = s::undo)
-            IconButton(Glyph.REDO, tr("Redo the change"), color = Color.White, enabled = s.canRedo, onClick = s::redo)
+    Column(Modifier.fillMaxSize().background(p.deep).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Glyph.CLOSE, tr("Close"), onClick = onDone); Spacer(Modifier.weight(1f))
+            if (s.stamp == null) IconButton(Glyph.PERSON, tr("Mark who it’s for (ID, payslip)")) { marking = true }
+            IconButton(Glyph.UNDO, tr("Undo"), enabled = s.canUndo, onClick = s::undo); IconButton(Glyph.REDO, tr("Redo the change"), enabled = s.canRedo, onClick = s::redo)
         }
-        Text(
-            when {
-                s.keepsMoving -> tr("This picture moves. If you cover something, only its first moment stays.")
-                tool == Tool.BLUR || faces == Fill.BLUR && s.covered.any { it is Cover.Found && it.spot.kind == Sight.FACE } -> tr("A blur leaves rough colours. Use a box for names and numbers.")
-                s.stamp != null && !s.looking && s.covered.any { it is Cover.Found } -> tr("Tap what they asked you for to show it. The rest stays covered.")
-                s.looking && (s.found.isEmpty() || s.stamp != null) -> tr("Looking for faces and writing…")
-                s.found.isEmpty() -> tr("Draw with a finger over what you want to hide")
-                else -> tr("Tap to cover. Draw over anything else.")
-            }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).heightIn(min = 40.dp), color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
-        )
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
             val fit = min(area.width / picture.width, area.height / picture.height)
             val w = picture.width * fit * zoom; val h = picture.height * fit * zoom
@@ -271,70 +268,65 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Ground).navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp)) {
-            if (marking) { MarkForm(s.stamp, { marking = false }) { onMark(it); marking = false }; return@Column }
-            Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(4.dp)) {
-                for (t in Tool.entries) Column(
-                    Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(if (t == tool) Ink else Color.Transparent).selectable(t == tool, role = Role.RadioButton) { tool = t }.padding(vertical = 6.dp),
-                    Arrangement.Center, Alignment.CenterHorizontally,
-                ) {
-                    val color = if (t == tool) Color.White else Ink
-                    Icon(t.glyph, 24.dp, color)
-                    Text(t.label, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp), Arrangement.spacedBy(14.dp)) {
+            val blurred = faces == Fill.BLUR && s.covered.any { it is Cover.Found && it.spot.kind == Sight.FACE }
+            when {
+                s.keepsMoving -> tr("It moves. Covered, only its first moment stays.")
+                tool == Tool.BLUR || blurred -> tr("For names and numbers, a box is safer.")
+                s.looking && (s.found.isEmpty() || s.stamp != null) -> tr("Looking for faces and writing…")
+                s.stamp != null && s.covered.any { it is Cover.Found } -> tr("Tap what they ask you for to show it")
+                s.found.isEmpty() && s.covered.isEmpty() -> tr("Draw over what you want to hide")
+                else -> null
+            }?.let { Text(it, Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+            Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
+                for (t in Tool.entries) {
+                    val color = if (t == tool) p.lit else Color.White
+                    Column(Modifier.weight(1f).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).selectable(t == tool, role = Role.RadioButton) { tool = t }, Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                        Icon(t.glyph, 26.dp, color)
+                        Text(t.label, color = if (t == tool) p.lit else p.soft, lineHeight = 17.sp, fontWeight = if (t == tool) FontWeight.Bold else FontWeight.Normal, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 13.sp, .5.sp))
+                    }
                 }
             }
-            if (s.faces > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Faces"), Modifier.padding(end = 12.dp), fontWeight = FontWeight.Bold)
-                Choices(listOf(Fill.MASK to tr("Masks"), Fill.PLAIN to tr("Plain"), Fill.BLUR to tr("Blurred")), faces, onFaces)
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { marking = true }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Icon(if (s.stamp != null) Glyph.CHECK else Glyph.PEN, 22.dp)
-                Text(s.stamp?.let { tr("Only for {0}. Change", it.who) } ?: tr("Make it a copy for one use"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Icon(Glyph.GO, 20.dp, Muted)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (open.isNotEmpty()) BigButton(tr("Cover all"), Modifier.weight(1f), light = true) { s.cover(s.covered + open) }
-                else if (s.covered.isNotEmpty()) BigButton(tr("Uncover all"), Modifier.weight(1f), light = true) { s.cover(emptyList()) }
-                BigButton(tr("Done"), Modifier.weight(1f), onClick = onDone)
+            if (s.stamp == null && s.covered.any { it is Cover.Found && it.spot.kind == Sight.FACE }) Segments(listOf(Fill.MASK to tr("With a mask"), Fill.PLAIN to tr("Plain"), Fill.BLUR to tr("Blurred")), faces, quiet = true, onFaces)
+            Buttons {
+                val half = Modifier.weight(1f).fillMaxHeight(); val seen = sightsText(open.count { it.spot.kind == Sight.FACE }, open.count { it.spot.kind == Sight.TEXT })
+                when {
+                    s.stamp != null -> { Quiet(tr("Change"), half) { marking = true }; Primary(tr("Done"), half, onClick = onDone) }
+                    seen != null -> { Quiet(tr("Done"), half, onClick = onDone); Primary(tr("Cover {0}", seen), half) { s.cover(s.covered + open) } }
+                    s.covered.isNotEmpty() -> { Quiet(tr("Uncover"), half) { s.cover(emptyList()) }; Primary(tr("Done"), half, onClick = onDone) }
+                    else -> Primary(tr("Done"), half, onClick = onDone)
+                }
             }
         }
     }
+    // Whoever came only to say who it's for, and doesn't, goes back to where they were.
+    if (marking) Mark(s.stamp, { marking = false; if (mark && s.stamp == null && s.covered.isEmpty()) onDone() }) { onMark(it); marking = false }
 }
 
 /** Asks who a copy is for. It is written across the whole picture, so it can't be passed off as made for something else. */
 @Composable
-private fun MarkForm(now: Stamp?, onCancel: () -> Unit, onMark: (Stamp?) -> Unit) {
-    BackHandler(onBack = onCancel)
-    var who by rememberSaveable { mutableStateOf(now?.who.orEmpty()) }
-    var why by rememberSaveable { mutableStateOf(now?.why.orEmpty()) }
-    Section(tr("A copy for one use"))
-    Note(tr("For an ID, a payslip or anything you’re asked for once. Who it’s for goes across the picture, and the faces and writing Careta finds start covered."))
-    Field(who, tr("Who is it for?"), tr("Who is it for?")) { who = it.take(Stamp.LONGEST) }
-    Field(why, tr("What for? You can leave it empty"), tr("What for? You can leave it empty")) { why = it.take(Stamp.LONGEST) }
-    Note(tr("On a Spanish ID, check that the support number, the CAN, the issuing team and the signature stay covered. You may have to draw a box over the signature."))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (now != null) BigButton(tr("Remove the mark"), Modifier.weight(1f), light = true) { onMark(null) } else BigButton(tr("Cancel"), Modifier.weight(1f), light = true, onClick = onCancel)
-        BigButton(tr("Mark the copy"), Modifier.weight(1f), enabled = who.isNotBlank()) { onMark(Stamp.of(who, why, LocalDate.now())) }
+private fun Mark(now: Stamp?, onClose: () -> Unit, onMark: (Stamp?) -> Unit) = Sheet(tr("Who is it for?"), onClose) { hide ->
+    var who by rememberSaveable { mutableStateOf(now?.who.orEmpty()) }; var why by rememberSaveable { mutableStateOf(now?.why.orEmpty()) }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp), Arrangement.spacedBy(16.dp)) {
+        Entry(who, tr("Who asks for it")) { who = it.take(Stamp.LONGEST) }
+        Entry(why, tr("What for")) { why = it.take(Stamp.LONGEST) }
+        Text(tr("Cover the signature and the CAN too."))
+        Buttons {
+            if (now != null) Quiet(tr("Remove the mark"), Modifier.weight(1f).fillMaxHeight()) { hide { onMark(null) } }
+            Primary(tr("Mark"), Modifier.weight(1f).fillMaxHeight(), enabled = who.isNotBlank()) { hide { onMark(Stamp.of(who, why, LocalDate.now())) } }
+        }
     }
 }
 
 /** The button on a photo that says what can be seen and opens [CoverScreen]. */
 @Composable
 fun CoverPill(s: Sights, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val seen = sightsText(s.faces, s.texts)
-    val text = when {
-        s.stamp != null -> tr("Only for {0}. Change", s.stamp!!.who)
-        s.covered.isNotEmpty() -> tr("{0} covered. Change", s.covered.size)
-        seen != null -> tr("Cover {0}", seen)
-        s.looking -> tr("Looking for faces…")
-        else -> tr("Cover sensitive parts")
-    }
+    val seen = sightsText(s.faces, s.texts); val p = LocalPalette.current; val done = s.covered.isNotEmpty() || s.stamp != null
     Row(
-        modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (seen != null && s.covered.isEmpty() && s.stamp == null) Yellow else Color.White)
-            .clickable(enabled = s.picture != null, role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 18.dp),
+        modifier.heightIn(min = 48.dp).clip(CircleShape).background(p.deep).clickable(enabled = s.picture != null, role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 18.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
-        Icon(if (s.covered.isNotEmpty() || s.stamp != null) Glyph.CHECK else Glyph.EYE, 22.dp)
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Icon(if (done) Glyph.CHECK else Glyph.EYE, 22.dp, if (done) p.lit else Color.White)
+        Text(s.stamp?.let { tr("Only for {0}", it.who) } ?: if (s.covered.isNotEmpty()) tr("{0} covered", s.covered.size) else if (seen != null) tr("Cover {0}", seen) else if (s.looking) tr("Looking…") else tr("Cover"), fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }

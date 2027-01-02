@@ -166,17 +166,17 @@ class CoverTest {
         val front = Sights().apply { picture = card(1200, 900) }; val back = Sights().apply { picture = card(1200, 900); found = listOf(sign); looking = false }
         front.found = listOf(face); var sent: Boolean? = null
         val photos = listOf(1, 2).map { android.net.Uri.parse("content://x/$it") }; val today = java.time.LocalDate.now(); val state = AppState(4, Generator.year(4))
-        ui.setContent { CaretaTheme { ShareSheet(state, photos, listOf(today, today), listOf(ShareApp("mail", "b", "Email")), {}, sights = listOf(front, back), mark = true) { _, nothing -> sent = nothing; null } } }
-        ui.onRoot().captureRoboImage("build/screens/one-use-ask.png")
-        ui.onNodeWithText("Mark the copy").assertIsNotEnabled(); ui.onNodeWithContentDescription("Who is it for?").performTextInput("Pensión Loli"); ui.onNodeWithContentDescription("What for? You can leave it empty").performTextInput("reserva"); ui.onNodeWithText("Mark the copy").performClick()
+        ui.setContent { Cloak(looks[3].palette) { ShareSheet(state, photos, listOf(today, today), listOf(ShareApp("mail", "b", "Email")), {}, sights = listOf(front, back), mark = true) { _, nothing -> sent = nothing; null } } }
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/one-use-ask.png")
+        ui.onNodeWithText("Mark").assertIsNotEnabled(); ui.onNodeWithContentDescription("Who asks for it").performTextInput("Pensión Loli"); ui.onNodeWithContentDescription("What for").performTextInput("reserva"); ui.onNodeWithText("Mark").performClick()
         ui.runOnIdle { assertEquals("Pensión Loli", front.stamp!!.who); assertEquals(front.stamp, back.stamp); assertEquals(listOf<Cover>(both[1]), back.covered); assertTrue(front.covered.isEmpty()) }
-        ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Looking for faces and writing…").assertExists(); ui.onNodeWithText("Share with nothing").assertDoesNotExist()
+        ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Looking for faces and writing…").assertExists(); ui.onNodeWithText("Share").assertDoesNotExist()
         loadUpright = { _, _ -> card(1200, 900) }; isMoving = { _, _ -> false }; findSpots = { _, _, _, _ -> listOf(face, sign) }
         kotlinx.coroutines.runBlocking { front.look(app, photos[0]) }
         ui.runOnIdle { assertEquals(both, front.covered) }; ui.onRoot().captureRoboImage("build/screens/one-use-share.png")
-        ui.onNodeWithText("Share with nothing").performClick(); ui.runOnIdle { assertEquals(true, sent) }
-        ui.onNodeWithText("Only for Pensión Loli. Change").performClick(); ui.onRoot().captureRoboImage("build/screens/one-use-cover.png")
-        ui.onNodeWithText("Only for Pensión Loli. Change").performClick(); ui.onNodeWithText("Remove the mark").performClick(); ui.runOnIdle { assertNull(front.stamp); assertNull(back.stamp) }
+        ui.onNodeWithText("Share").performClick(); ui.runOnIdle { assertEquals(true, sent) }
+        ui.onNode(hasText("Only for Pensión Loli") and hasClickAction()).performClick(); ui.onRoot().captureRoboImage("build/screens/one-use-cover.png")
+        ui.onNodeWithText("Change").performClick(); ui.onNodeWithText("Remove the mark").performClick(); ui.runOnIdle { assertNull(front.stamp); assertNull(back.stamp) }
     }
 
     @Test fun `the writing on a card is found by the real finder`() {
@@ -196,7 +196,7 @@ class CoverTest {
 
     @Test fun `each tool draws its own cover, and going back and forth loses nothing`() {
         val s = Sights().apply { picture = picture(1200, 900); looking = false }
-        ui.setContent { CaretaTheme { CoverScreen(s, 4, Fill.MASK, {}) {} } }
+        ui.setContent { Cloak(looks[3].palette) { CoverScreen(s, 4, Fill.MASK, {}) {} } }
         val any = ui.onNode(hasContentDescription("The photo, with", substring = true)); val size = any.fetchSemanticsNode().size; val fit = minOf(size.width / 1200f, size.height / 900f)
         fun at(x: Float, y: Float) = Offset(size.width / 2 + (x - 0.5f) * 1200 * fit, size.height / 2 + (y - 0.5f) * 900 * fit)
         ui.onNodeWithContentDescription("Undo").assertIsNotEnabled(); ui.onNodeWithContentDescription("Redo the change").assertIsNotEnabled()
@@ -218,14 +218,14 @@ class CoverTest {
     }
 
     @Test fun `a photo that can't be opened leaves the cover screen on its own`() {
-        val s = Sights(); var done = false; ui.setContent { CaretaTheme { CoverScreen(s, 4, Fill.MASK, {}) { done = true } } }
+        val s = Sights(); var done = false; ui.setContent { Cloak(looks[3].palette) { CoverScreen(s, 4, Fill.MASK, {}) { done = true } } }
         ui.onNodeWithText("Opening the photo…").assertExists(); assertFalse(done); s.failed = true; s.looking = false; ui.waitForIdle(); assertTrue(done)
     }
 
     @Test fun `tapping covers, drawing adds and everything can be undone`() {
         val s = Sights().apply { picture = picture(1200, 900); found = listOf(face, sign); looking = false }
         var faces by mutableStateOf(Fill.MASK); var done = false
-        ui.setContent { CaretaTheme { CoverScreen(s, 4, faces, { faces = it }) { done = true } } }
+        ui.setContent { Cloak(looks[3].palette) { CoverScreen(s, 4, faces, { faces = it }) { done = true } } }
         ui.waitForIdle(); ui.onRoot().captureRoboImage("build/screens/cover.png")
         val photo = ui.onNodeWithContentDescription("The photo, with 0 covered and 2 more found")
         val size = photo.fetchSemanticsNode().size; val fit = minOf(size.width / 1200f, size.height / 900f)
@@ -235,14 +235,22 @@ class CoverTest {
         any.performTouchInput { click(at(0.3f, 0.2f)) }; ui.runOnIdle { assertEquals(emptyList<Cover>(), s.covered) }
         any.performTouchInput { swipe(at(0.5f, 0.4f), at(0.8f, 0.6f), 200) }
         ui.runOnIdle { val d = s.covered.single(); assertEquals(0.5f, d.left, 0.03f); assertEquals(0.6f, d.bottom, 0.03f) }
-        ui.onNodeWithText("Cover all").performClick(); ui.runOnIdle { assertEquals(3, s.covered.size) }
+        ui.onNodeWithText("Cover 1 face and 1 text").performClick(); ui.runOnIdle { assertEquals(3, s.covered.size) }
         ui.onRoot().captureRoboImage("build/screens/cover-all.png")
         ui.onNodeWithText("Plain").performClick(); ui.runOnIdle { assertEquals(Fill.PLAIN, faces) }; ui.onRoot().captureRoboImage("build/screens/cover-plain.png")
-        ui.onNodeWithText("Blurred").performClick(); ui.runOnIdle { assertEquals(Fill.BLUR, faces) }; ui.onNodeWithText("A blur leaves rough colours. Use a box for names and numbers.").assertExists(); ui.onRoot().captureRoboImage("build/screens/cover-blur.png")
+        ui.onNodeWithText("Blurred").performClick(); ui.runOnIdle { assertEquals(Fill.BLUR, faces) }; ui.onNodeWithText("For names and numbers, a box is safer.").assertExists(); ui.onRoot().captureRoboImage("build/screens/cover-blur.png")
         // Two fingers zoom without leaving a cover behind, and a tap still lands on what is under it.
         any.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(160f, 0f), center + Offset(40f, 0f), center + Offset(160f, 0f)) }
         ui.runOnIdle { assertEquals(3, s.covered.size) }; ui.onRoot().captureRoboImage("build/screens/cover-zoom.png")
-        ui.onNodeWithText("Uncover all").performClick(); ui.runOnIdle { assertEquals(0, s.covered.size) }
+        ui.onNodeWithText("Uncover").performClick(); ui.runOnIdle { assertEquals(0, s.covered.size) }
         ui.onNodeWithText("Done").performClick(); assertTrue(done)
+    }
+
+    @Test fun `whoever comes to cover something and doesn't goes back to where they were`() {
+        val s = Sights().apply { picture = picture(1200, 900); found = listOf(face); looking = false }; var closed = 0; val today = java.time.LocalDate.now(); val state = AppState(4, Generator.year(4)); var mark by mutableStateOf(false)
+        ui.setContent { Cloak(looks[3].palette) { androidx.compose.runtime.key(mark) { ShareSheet(state, listOf(android.net.Uri.parse("content://x/1")), listOf(today), emptyList(), { closed++ }, sights = listOf(s), cover = !mark, mark = mark) { _, _ -> null } } } }
+        ui.onNodeWithContentDescription("Close").performClick(); ui.runOnIdle { assertEquals(1, closed); mark = true }
+        ui.onNodeWithContentDescription("Who asks for it").assertExists(); androidx.test.espresso.Espresso.pressBack(); ui.waitForIdle(); ui.runOnIdle { assertEquals(2, closed); mark = false }
+        ui.onNodeWithText("Cover 1 face").performClick(); ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Where is it going?").assertExists(); assertEquals(2, closed)
     }
 }

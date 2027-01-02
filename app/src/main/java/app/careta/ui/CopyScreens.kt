@@ -151,13 +151,16 @@ private fun Tile(state: AppState, c: Copy, chosen: Boolean?, modifier: Modifier,
     }
 }
 
-/** Marks a video, with its length once it's known. */
 @Composable
 private fun Length(id: Long, modifier: Modifier) {
     val library = Library(LocalContext.current); val seconds by produceState<Int?>(null, id) { value = withContext(Dispatchers.IO) { library.seconds(id) } }
-    Row(modifier.background(LocalPalette.current.deep, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-        Icon(Glyph.PLAY, 14.dp); seconds?.let { Text("%d:%02d".format(Locale.ROOT, it / 60, it % 60), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) }
-    }
+    Playable(seconds?.toDouble(), modifier)
+}
+
+/** Marks a video, with its length once it's known. */
+@Composable
+fun Playable(seconds: Double?, modifier: Modifier = Modifier) = Row(modifier.background(LocalPalette.current.deep, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+    Icon(Glyph.PLAY, 14.dp); seconds?.toInt()?.let { Text("%d:%02d".format(Locale.ROOT, it / 60, it % 60), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable

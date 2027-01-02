@@ -38,14 +38,14 @@ class KeepTest {
 
     @Test fun `a text is still there after leaving the screen`() {
         val nav = app(Screen.Home); ui.runOnIdle { nav.open(Screen.Text) }
-        ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What changes")
+        ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What the AI reads")
         ui.runOnIdle { nav.back() }; ui.waitForIdle(); ui.runOnIdle { nav.open(Screen.Text) }
         ui.onNodeWithContentDescription("Your text").assertTextContains("Soy Marta García")
     }
 
     @Test fun `looking at the other side of the text screen deletes nothing`() {
         app(Screen.Text); ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García")
-        ui.onNodeWithText("Its answer").performClick(); ui.onNodeWithText("Before sending").performClick()
+        ui.waitForIdle(); androidx.test.espresso.Espresso.closeSoftKeyboard(); until("I have its answer"); ui.onNodeWithText("I have its answer").performClick(); ui.onNodeWithContentDescription("Its answer").assertExists(); ui.onNodeWithContentDescription("Back").performClick()
         ui.onNodeWithContentDescription("Your text").assertTextContains("Soy Marta García")
     }
 
@@ -61,8 +61,8 @@ class KeepTest {
     @Test fun `a text is there even after Android closes the app, until it is deleted`() {
         val saved = StateRestorationTester(ui); saved.setContent { CaretaTheme { Gate(store, true) {} } }
         ui.onNodeWithText("Text for an AI").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What changes")
-        val fake = Drafts(ui.activity).let { d -> saved.emulateSavedInstanceStateRestore(); until("What changes"); d.read(7).swaps.first { it.real == "Marta" }.fake }
+        ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What the AI reads")
+        val fake = Drafts(ui.activity).let { d -> saved.emulateSavedInstanceStateRestore(); until("What the AI reads"); d.read(7).swaps.first { it.real == "Marta" }.fake }
         // The same screen, the same words and the same made-up name.
         ui.onNodeWithContentDescription("Your text").assertTextContains("Soy Marta García"); until("Soy $fake")
         shot("text-kept"); ui.onNodeWithText("Delete").performClick(); shot("text-delete"); ui.onAllNodesWithText("Delete").onLast().performClick()
@@ -78,7 +78,7 @@ class KeepTest {
 
     @Test fun `text from another app is not left here, nor shows the one that was`() {
         Drafts(ui.activity).keep(Draft("My secret")); val sent = mutableStateOf(true)
-        ui.setContent { CaretaTheme { if (sent.value) TextScreen(store, "Hola, Jimena", null) {} } }
+        ui.setContent { Cloak(looks[0].palette) { if (sent.value) TextScreen(store, "Hola, Jimena", null) {} } }
         ui.onNodeWithContentDescription("Your text").assertTextContains("Hola, Jimena"); ui.runOnIdle { sent.value = false }; ui.waitForIdle(); assertEquals("My secret", Drafts(ui.activity).read(7).text)
     }
 
@@ -108,10 +108,10 @@ class KeepTest {
 
     @Test fun `what was covered asks before it is lost`() {
         val s = Sights().apply { picture = scene(300, 300, 1); looking = false }; var closed = 0; val today = java.time.LocalDate.now()
-        ui.setContent { CaretaTheme { ShareSheet(store.now, listOf(Uri.parse("content://x/1")), listOf(today), emptyList(), { closed++ }, sights = listOf(s)) { _, _ -> null } } }
+        ui.setContent { Cloak(looks[0].palette) { ShareSheet(store.now, listOf(Uri.parse("content://x/1")), listOf(today), emptyList(), { closed++ }, sights = listOf(s)) { _, _ -> null } } }
         ui.onNodeWithContentDescription("Close").performClick(); ui.runOnIdle { assertEquals(1, closed); s.cover(listOf(Cover.Found(app.careta.core.Spot(app.careta.core.Sight.FACE, 0.1f, 0.1f, 0.3f, 0.3f)))) }
-        ui.onNodeWithContentDescription("Close").performClick(); ui.onNodeWithText("You’ve covered 1 part. If you leave, you’ll have to do it again.").assertExists(); shot("leave-share"); ui.onNodeWithText("Stay here").performClick(); ui.runOnIdle { assertEquals(1, closed) }
-        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(2, closed) }
+        ui.onNodeWithContentDescription("Close").performClick(); ui.onNodeWithText("What you covered is lost.").assertExists(); shot("leave-share"); ui.onNodeWithText("Stay here").performClick(); ui.waitForIdle(); ui.runOnIdle { assertEquals(1, closed) }
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.onNodeWithText("Leave").performClick(); ui.waitForIdle(); ui.runOnIdle { assertEquals(2, closed) }
     }
 
     @Test fun `opening the app again doesn't put another on top`() {
