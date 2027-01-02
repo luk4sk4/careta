@@ -121,7 +121,10 @@ fun VoiceScreen(slot: Int, uri: Uri, onClose: () -> Unit) {
         catch (e: CancellationException) { throw e } catch (_: Exception) { Toast.makeText(context, tr("The new voice couldn’t be saved"), Toast.LENGTH_LONG).show() }
     } }
     fun share(file: File) { player.stop(); scope.launch {
-        val out = withContext(Dispatchers.IO) { Library(context).shareable(file) }; Away.leaving(); shared = true
+        val out = try { withContext(Dispatchers.IO) { Library(context).shareable(file) } } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            Toast.makeText(context, tr("The new voice couldn’t be saved"), Toast.LENGTH_LONG).show(); return@launch
+        }
+        Away.leaving(); shared = true
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(Audios.MIME).putExtra(Intent.EXTRA_STREAM, out).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, out) }, null)
             .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, ShareActivity::class.java))))
     } }

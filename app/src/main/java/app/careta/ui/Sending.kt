@@ -67,15 +67,15 @@ fun fading(to: Palette): Palette {
 
 /** The apps it can go to, the most used first, and keeping the copy on the phone, always in the same place. */
 @Composable
-fun Places(apps: List<ShareApp>, chosen: ShareApp, modifier: Modifier = Modifier, onChoose: (ShareApp) -> Unit) = LazyRow(modifier.fillMaxWidth().selectableGroup(), contentPadding = PaddingValues(horizontal = 12.dp)) {
-    items(apps.take(4) + justCopy() + apps.drop(4), key = { it.app + it.activity }) { a -> PlaceOf(a, a.app == chosen.app && a.activity == chosen.activity) { onChoose(a) } }
+fun Places(apps: List<ShareApp>, chosen: ShareApp, modifier: Modifier = Modifier, enabled: Boolean = true, onChoose: (ShareApp) -> Unit) = LazyRow(modifier.fillMaxWidth().selectableGroup(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+    items(apps.take(4) + justCopy() + apps.drop(4), key = { it.app + it.activity }) { a -> PlaceOf(a, a.app == chosen.app && a.activity == chosen.activity, enabled) { onChoose(a) } }
 }
 
 @Composable
-private fun PlaceOf(a: ShareApp, on: Boolean, onPick: () -> Unit) {
+private fun PlaceOf(a: ShareApp, on: Boolean, enabled: Boolean, onPick: () -> Unit) {
     val context = LocalContext.current; val p = LocalPalette.current
     val picture by produceState<ImageBitmap?>(null, a) { value = withContext(Dispatchers.IO) { runCatching { context.packageManager.getActivityIcon(ComponentName(a.app, a.activity)).toBitmap(144, 144).asImageBitmap() }.getOrNull() } }
-    Column(Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).selectable(on, role = Role.RadioButton, onClick = onPick).padding(horizontal = 3.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).selectable(on, enabled = enabled, role = Role.RadioButton, onClick = onPick).padding(horizontal = 3.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(58.dp).background(if (on) p.lit else p.rule, CircleShape), Alignment.Center) {
             val color = if (on) p.deep else Color.White
             if (a.saves) Icon(Glyph.PHOTOS, 24.dp, color) else picture?.let { Image(it, null, Modifier.size(46.dp).clip(CircleShape)) } ?: Title(a.label.take(1), 24.sp, color = color)

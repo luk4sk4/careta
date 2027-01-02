@@ -66,6 +66,7 @@ import app.careta.work.Watcher
 import java.time.LocalDateTime
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -214,7 +215,8 @@ private fun Move(now: Int, onChange: (Int) -> Unit) {
 }
 
 /** Videos recorded until now are left alone, but photos still waiting for their copy aren't. */
-private suspend fun watchVideos(context: Context, store: Store) {
+private suspend fun watchVideos(context: Context, store: Store) = withContext(NonCancellable) {
+    // Leaving the screen doesn't stop it: the person already asked for it.
     withContext(Dispatchers.Default) { while (Copier(context).catchUp()) Unit }
     store.settings { it.copy(videos = true) }
     Watcher.start(context)
@@ -242,9 +244,10 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
     fun restricted() = !context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
     var limited by remember { mutableStateOf(restricted()) }; var films by remember { mutableStateOf(Library(context).seesVideos()) }
     LifecycleResumeEffect(Unit) { limited = restricted(); films = Library(context).seesVideos(); onPauseOrDispose { } }
-    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
+    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }; var turning by remember { mutableStateOf(false) }
+    fun watch() { turning = true; scope.launch { try { watchVideos(context, store) } finally { turning = false } } }
     fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-    val ask = rememberLauncherForActivityResult(RequestPermission()) { yes -> films = yes; if (yes) scope.launch { watchVideos(context, store) } else say(tr("Careta needs access to all videos to notice new ones")) }
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { yes -> films = yes; if (yes) watch() else say(tr("Careta needs access to all videos to notice new ones")) }
 
     Column(Modifier.fillMaxSize().background(p.deep)) {
         Head(tr("Settings"))
@@ -257,8 +260,8 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
             Line(tr("What each app sees"), when (val n = state.rules.size) { 0 -> state.today().cityName; 1 -> tr("1 app"); else -> tr("{0} apps", n) }) { nav.open(Screen.Apps) }
             Line(tr("Date"), when (s.dates) { DateMode.KEEP -> tr("Real"); DateMode.SHIFT -> shiftText(s.shift, short = true); DateMode.REMOVE -> tr("No date") }) { asking = Asking.DATE }
             Line(tr("Folders"), (s.folders.sorted().map { it.label } + s.own.sorted().map(::folderName)).joinToString(", ").ifEmpty { tr("None") }) { asking = Asking.FOLDERS }
-            Line(tr("Videos"), checked = s.videos && films) {
-                if (s.videos && films) store.settings { it.copy(videos = false) } else if (films) scope.launch { watchVideos(context, store) } else ask.launch(Manifest.permission.READ_MEDIA_VIDEO)
+            Line(tr("Videos"), checked = (s.videos || turning) && films) {
+                if (s.videos && films) store.settings { it.copy(videos = false) } else if (turning) Unit else if (films) watch() else ask.launch(Manifest.permission.READ_MEDIA_VIDEO)
             }
             Line(tr("Deleted after"), if (s.keepDays == 1) tr("1 day") else tr("{0} days", s.keepDays), last = true) { asking = Asking.DAYS }
             Part("Careta")

@@ -16,12 +16,13 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteOrder
 import java.security.SecureRandom
+import java.util.UUID
 import kotlin.random.asKotlinRandom
 
-/** What a voice screen works with, so tests can use their own. */
 /** A recording in a [file], and how loud each piece of it is, from 0 to 1. */
 class Spoken(val file: File, val levels: List<Float>)
 
+/** What a voice screen works with, so tests can use their own. */
 interface VoiceWork {
     /** Reads the recording, and says how loud it is along the way. Throws when it can't. */
     fun read(step: (Float) -> Unit): List<Float>
@@ -37,11 +38,15 @@ interface VoiceWork {
 class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
     internal var sound = FloatArray(0)
         private set
-    private val folder = File(context.cacheDir, "voice").apply { deleteRecursively(); mkdirs() }
+    /** Each screen has its own, as another app can open a second one. Those of screens that Android closed are deleted after a day. */
+    private val folder = File(context.cacheDir, "voice").let { all ->
+        all.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000L }?.forEach(File::deleteRecursively)
+        File(all, UUID.randomUUID().toString()).apply { mkdirs() }
+    }
     private val random = SecureRandom().asKotlinRandom()
 
     /** Waits for what is being done, which stops at its next step: otherwise it would leave a file behind. */
-    @Synchronized override fun close() { sound = FloatArray(0); folder.deleteRecursively() }
+    @Synchronized override fun close() { sound = FloatArray(0); folder.deleteRecursively(); folder.parentFile?.delete() }
 
     @Synchronized override fun read(step: (Float) -> Unit): List<Float> {
         val from = MediaExtractor()

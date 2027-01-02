@@ -1,5 +1,6 @@
 package app.careta.core
 
+import kotlinx.serialization.Serializable
 import java.io.InputStream
 import kotlin.math.atan2
 import kotlin.math.exp
@@ -7,9 +8,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+@Serializable
 enum class Sight { FACE, TEXT }
 
 /** Something visible that may say who or where you are. The edges go from 0 to 1 across the picture. */
+@Serializable
 data class Spot(
     val kind: Sight, val left: Float, val top: Float, val right: Float, val bottom: Float, val sure: Float = 1f,
     /** How far a head leans, in degrees clockwise. */

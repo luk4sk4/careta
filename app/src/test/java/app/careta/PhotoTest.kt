@@ -314,7 +314,7 @@ class PhotoTest {
     @Test fun `the share menu can just save the copy, with what was covered`() {
         val store = readyStore(emptySet())
         val photo = media.add("PXL_3.jpg", "DCIM/Camera/", nastyPhoto(1200, 900, stamp = "2026:06:20 12:00:00"))
-        val screen = org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, shareIntent(app, photo)).setup()
+        val screen = org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, shareIntent(app, listOf(Library(app).uri(photo)), video = false)).setup()
         val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed)); val save = androidx.compose.ui.test.hasText("Save as ${who.cityName}")
         // No app takes photos on this phone, so it is already chosen.
         compose.waitUntil(10_000) { compose.onAllNodes(save and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -333,7 +333,7 @@ class PhotoTest {
             addActivityIfNotPresent(target).exported = true
             addIntentFilterForActivity(target, android.content.IntentFilter(android.content.Intent.ACTION_SEND).apply { addCategory("android.intent.category.DEFAULT"); addDataType("image/*") })
         }
-        val intent = shareIntent(app, photo)
+        val intent = shareIntent(app, listOf(Library(app).uri(photo)), video = false)
         org.robolectric.Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
         val who = store.now.identity(Rotation.slot(LocalDate.of(2026, 6, 20), store.now.seed))
         compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("As ${who.cityName}") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }

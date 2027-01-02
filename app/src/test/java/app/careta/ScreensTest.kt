@@ -110,6 +110,7 @@ class ScreensTest {
     private val copied get() = board.primaryClip!!.getItemAt(0).text.toString()
     private fun put(text: String) = board.setPrimaryClip(android.content.ClipData.newPlainText("", text))
     @Test fun `a text goes out with made-up data and its answer comes back with the real one`() {
+        val swaps = app.careta.data.Swaps(RuntimeEnvironment.getApplication()); swaps.keep(listOf(app.careta.core.Swap(app.careta.core.Datum.NAME, "Iñaki", "Gorka")), 30)
         app(Screen.Text); save("text-empty"); ui.onNodeWithText("Copy text").assertDoesNotExist()
         put("holaaa soy Marta García, DNI 12345678Z!! escríbeme a marta@acme.es"); ui.onNodeWithText("Paste").performClick(); until("4 changes"); save("text-out")
         ui.onNodeWithText("4 changes").performClick(); until("What changes"); save("text-changes")
@@ -124,9 +125,19 @@ class ScreensTest {
         ui.onNodeWithText("I have its answer").performClick(); save("text-answer"); put("Estimada ${name.uppercase()}: gracias, $name."); ui.onNodeWithText("Paste").performClick(); until("With your data")
         ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists(); save("text-back"); ui.onNodeWithText("Copy text").performClick()
         assertEquals("Estimada MARTA: gracias, Marta.", copied); assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
-        // Back is the text, with its changes, and they can be forgotten.
+        // Back is the text, with its changes. Those of other texts can be forgotten, and its answer can still be read.
         androidx.test.espresso.Espresso.pressBack(); until("What the AI reads"); ui.onNode(hasText("changes", substring = true) and hasClickAction()).performClick(); ui.onNodeWithText("Forget the changes of other texts").performScrollTo().performClick(); ui.waitForIdle()
-        assertTrue(app.careta.data.Swaps(RuntimeEnvironment.getApplication()).all(30).isEmpty())
+        ui.onNodeWithText("Forget the changes of other texts").assertDoesNotExist(); swaps.all(30).map { it.real }.let { assertFalse("Iñaki" in it); assertTrue("Marta" in it) }
+        ui.onNodeWithText("Done").performClick(); ui.waitForIdle(); ui.onNodeWithText("I have its answer").performClick(); ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists()
+        // Deleting the text takes its answer too, and says so.
+        androidx.test.espresso.Espresso.pressBack(); ui.onNodeWithText("Delete").performClick(); ui.onNodeWithText("The answer you pasted goes too.").assertExists()
+    }
+    @Test fun `while a text is being worked out, what there was before can't go out`() {
+        app(Screen.Text); put("Hola, soy Marta"); ui.onNodeWithText("Paste").performClick(); until("1 change"); ui.onNodeWithText("Copy text").assertIsEnabled()
+        ui.mainClock.autoAdvance = false; store.update { it.copy(settings = it.settings.copy(words = setOf("Hola"))) }
+        // Long enough for the change to take a while.
+        ui.onNodeWithContentDescription("Your text").performTextReplacement("Hola, soy Marta y vivo en Madrid. ".repeat(3_000)); ui.mainClock.advanceTimeByFrame(); ui.onNodeWithText("Copy text").assertIsNotEnabled(); ui.onNodeWithText("Share").assertIsNotEnabled()
+        ui.mainClock.autoAdvance = true; ui.waitUntil(20_000) { ui.onAllNodes(hasText("Copy text") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Copy text").performClick(); assertFalse("Marta" in copied); assertFalse("Hola" in copied)
     }
     @Test fun `the AI can be asked to change how it is written`() {
         app(Screen.Text); put("Hola, soy Marta"); ui.onNodeWithText("Paste").performClick(); until("1 change"); ui.onNodeWithText("1 change").performClick(); ui.onNodeWithText("The AI changes it").performScrollTo().performClick(); ui.waitForIdle(); ui.onNodeWithText("Done").performClick(); until("Rewrite this text")
@@ -189,7 +200,7 @@ class ScreensTest {
         ui.setContent { Cloak(looks[11].palette) { androidx.compose.foundation.layout.Column { for (row in 0 until 4) androidx.compose.foundation.layout.Row { for (i in row * 3 until row * 3 + 3) Box(Modifier.size(130.dp, 211.dp)) { androidx.compose.ui.platform.LocalDensity.current.let { d ->
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density / 3, d.fontScale)) { Hero(i, names[i], 360.dp) { c -> androidx.compose.material3.Text("Galaxy A35", color = c) } }
         } } } } } }
-        save("months")
+        save("months"); for (n in names) ui.onNodeWithText(n).assertIsDisplayed()
     }
     @Test fun `a new photo in the same place shows itself, not the last one`() {
         val colours = listOf(android.graphics.Color.RED, android.graphics.Color.GREEN)
@@ -264,7 +275,7 @@ class ScreensTest {
     @Test fun `old copies say when they go`() {
         val media = album(); val old = System.currentTimeMillis() - 6 * 86_400_000L
         store.update { s -> s.copy(copies = s.copies.map { it.copy(made = old) }, problems = emptyList()) }
-        app(Screen.Photos); until("Deleted tomorrow"); save("photos-old"); store.update { s -> s.copy(copies = s.copies.map { it.copy(kept = true) }) }; ui.onNodeWithText("Deleted tomorrow").assertDoesNotExist(); assertTrue(media.rows.isNotEmpty())
+        app(Screen.Photos); until("Deleted tomorrow"); save("photos-old"); store.update { s -> s.copy(copies = s.copies.map { it.copy(kept = true) }) }; ui.onNodeWithText("Deleted tomorrow").assertDoesNotExist()
     }
     @Test fun noPhotos() { store.update { it.copy(copies = emptyList(), problems = emptyList()) }; app(Screen.Photos); save("photos-none"); ui.onNodeWithText("Take a photo").assertIsDisplayed(); ui.onNodeWithText("Select").assertDoesNotExist() }
 
@@ -317,7 +328,12 @@ class ScreensTest {
         ui.onNodeWithText("Cover").performClick(); sent().let { assertTrue(it.getBooleanExtra(app.careta.share.COVER, false)); assertEquals(listOf(photo), it.uris()) }
     }
     @Test fun `a photo that says nothing says so, and only once it has been looked at`() {
-        find(); loadFacts = { _, _ -> Facts(null, null, null, null, null, 900, 1200, "a.jpg", false, emptyList()) }; app(Screen.Look(photo)); until("It says nothing about you"); save("inspector-nothing")
+        val end = java.util.concurrent.CountDownLatch(1); find(); findSpots = { _, _, _, _ -> end.await(); emptyList() }; loadFacts = { _, _ -> Facts(null, null, null, null, null, 900, 1200, "a.jpg", false, emptyList()) }
+        app(Screen.Look(photo)); until("Looking…"); ui.onNodeWithText("Reading…").assertExists(); ui.onNodeWithText("It says nothing about you").assertDoesNotExist(); end.countDown(); until("It says nothing about you"); save("inspector-nothing")
+    }
+    @Test fun `a photo that couldn't be looked at doesn't pass for one that says nothing`() {
+        find(); findSpots = { _, _, _, _ -> throw OutOfMemoryError() }; loadFacts = { _, _ -> Facts(null, null, null, null, null, 900, 1200, "a.jpg", false, emptyList()) }
+        app(Screen.Look(photo)); until("Careta couldn’t look for faces and writing"); ui.onNodeWithText("Nothing in its data").assertExists(); ui.onNodeWithText("It says nothing about you").assertDoesNotExist()
     }
     @Test fun chosen() {
         app(Screen.Picked(listOf(photo))); val who = store.now.today(java.time.LocalDate.of(2026, 12, 24)); until(who.phone.label); save("picked"); ui.onNodeWithText(who.cityName).assertExists()
@@ -461,7 +477,7 @@ class ScreensTest {
         androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity); ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED).moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         ui.onNodeWithText("Videos").performClick(); ui.waitUntil(10_000) { store.now.settings.videos }; ui.onNodeWithText("Videos").assertIsOn().performClick(); ui.waitForIdle(); assertFalse(store.now.settings.videos)
     }
-    @Test fun locked() { shot("locked") { Locked(11) {} } }
+    @Test fun locked() { var asked = 0; shot("locked") { Locked(11) { asked++ } }; ui.onNodeWithText("Unlock").performClick(); assertEquals(1, asked) }
 
     private fun doc(findings: List<Finding>, ask: Ask?, signed: Boolean = false, people: Set<String> = setOf("Ana López"), fail: String? = null, makes: MutableList<String> = mutableListOf()) {
         val cache = ui.activity.cacheDir

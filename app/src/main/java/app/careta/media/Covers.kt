@@ -35,18 +35,22 @@ import kotlin.random.Random
 enum class Fill { MASK, PLAIN, BLUR }
 
 /** What a finger can draw with. */
+@Serializable
 enum class Tool(val fill: Fill, val line: Boolean = false) { BOX(Fill.PLAIN), OVAL(Fill.PLAIN), BRUSH(Fill.PLAIN, line = true), MASK(Fill.MASK), BLUR(Fill.BLUR, line = true) }
 
 /** Something to hide. The edges go from 0 to 1 across the upright picture. */
+@Serializable
 sealed interface Cover {
     val left: Float; val top: Float; val right: Float; val bottom: Float
 
     /** Something the app found. */
+    @Serializable
     data class Found(val spot: Spot) : Cover {
         override val left get() = spot.left; override val top get() = spot.top; override val right get() = spot.right; override val bottom get() = spot.bottom
     }
 
     /** What a finger drew. A [Tool] with a line has its points in [line], as x, y, x, y… and is [thick], as a part of the picture's width. */
+    @Serializable
     data class Drawn(val tool: Tool, override val left: Float, override val top: Float, override val right: Float, override val bottom: Float, val line: List<Float> = emptyList(), val thick: Float = 0f) : Cover {
         /** The same line, going on to a new point. */
         fun to(x: Float, y: Float) = copy(left = min(left, x), top = min(top, y), right = max(right, x), bottom = max(bottom, y), line = line + x + y)

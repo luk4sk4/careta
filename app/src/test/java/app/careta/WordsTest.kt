@@ -29,9 +29,10 @@ class WordsTest {
     }
 
     @Test fun `nothing people read is left out of the translation`() {
-        val shown = Regex("(?:\\bText\\(|Title\\(|BigButton\\(|TextButton\\(|Section\\(|Finding\\(Level\\.\\w+, )\"([A-Z][^\"]*)\"")
-        val left = code.walk().filter { it.extension == "kt" }.flatMap { f -> shown.findAll(f.readText()).map { f.name + ": " + it.groupValues[1] } }.toList()
-        assertEquals(emptyList<String>(), left)
+        val shown = Regex("(?:\\b(?:Text|Title|Primary|Quiet|Link|Line|Says|Head|Exit|Confirm|Lose|Part|Entry|Refused|Hear|Sheet|Waiting)\\(|Finding\\(Level\\.\\w+, )\"([A-Z][^\"]*)\"")
+        // In Look.kt they are drawings.
+        val left = code.walk().filter { it.extension == "kt" && it.name != "Look.kt" }.flatMap { f -> shown.findAll(f.readText()).map { f.name + ": " + it.groupValues[1] } }.toList()
+        assertEquals("Only its name is the same", emptyList<String>(), left.filter { !it.endsWith(": Careta") })
     }
 
     @Test fun `translations keep the same gaps and none says how the English one ends`() {

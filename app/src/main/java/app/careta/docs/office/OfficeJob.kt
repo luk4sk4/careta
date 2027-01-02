@@ -92,7 +92,7 @@ class OfficeJob(private val file: File, private val work: File, private val step
         fun date(k: String) = props[k]?.let { runCatching { ZonedDateTime.parse(it).withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime() }.getOrNull() }
         created = date("created"); modified = date("modified")
         val shown = spoken("d MMMM yyyy, HH:mm")
-        val times = listOfNotNull(created?.let { tr("Created {0}", it.format(shown)) }, modified?.takeIf { it != created }?.let { tr("Changed {0}", it.format(shown)) }, date("lastPrinted")?.let { tr("Printed {0}", it.format(shown)) }, props["TotalTime"]?.toIntOrNull()?.takeIf { it > 0 }?.let { tr("Edited for {0}", if (it < 120) "$it minutes" else "${it / 60} hours") })
+        val times = listOfNotNull(created?.let { tr("Created {0}", it.format(shown)) }, modified?.takeIf { it != created }?.let { tr("Changed {0}", it.format(shown)) }, date("lastPrinted")?.let { tr("Printed {0}", it.format(shown)) }, props["TotalTime"]?.toIntOrNull()?.takeIf { it > 0 }?.let { tr("Edited for {0}", if (it < 120) tr("{0} minutes", it) else tr("{0} hours", it / 60)) })
         if (times.isNotEmpty()) out += Finding(Level.WHO, tr("Date"), times.joinToString("\n"), brief = true)
         val custom = props.filterKeys { it.startsWith("custom:") }
         if (custom.isNotEmpty()) out += Finding(Level.WHO, tr("Extra properties"), list(custom.map { "${it.key.substring(7)}: ${it.value}" }))
@@ -119,7 +119,7 @@ class OfficeJob(private val file: File, private val work: File, private val step
         val books = doc.pack.parts.keys.count { it.contains("/embeddings/", true) }
         if (books > 0) out += Finding(Level.CRITICAL, if (books == 1) tr("A whole file inside") else tr("{0} whole files inside", books), tr("Charts and pasted objects can carry the complete original. The copy keeps only what’s shown."))
         if (doc.pack.parts.keys.any { it.contains("/media/", true) && it.substringAfterLast('.').lowercase() in MOVIES }) out += Finding(Level.MINOR, tr("Video or sound"), tr("Careta can’t clean these yet, so the copy leaves them out"))
-        props["Application"]?.let { out += Finding(Level.MINOR, tr("Program"), it + (props["AppVersion"]?.let { v -> " $v" } ?: "") + (props["Template"]?.let { t -> "\nTemplate: $t" } ?: ""), brief = true) }
+        props["Application"]?.let { out += Finding(Level.MINOR, tr("Program"), it + (props["AppVersion"]?.let { v -> " $v" } ?: "") + (props["Template"]?.let { t -> "\n" + tr("Template: {0}", t) } ?: ""), brief = true) }
         if (doc.pack.parts.keys.any { it.startsWith("customXml/") }) out += Finding(Level.MINOR, tr("Private data of a program"), tr("Left inside by the app or the company that made it"))
         step(1f)
         Report(out.sortedBy { it.level }, created, modified, ask, doc.pack.parts.keys.any { it.startsWith("_xmlsignatures") }, people.filterTo(LinkedHashSet()) { it.isNotBlank() })

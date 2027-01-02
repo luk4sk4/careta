@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,7 @@ import app.careta.media.Videos
 import app.careta.ui.*
 import app.careta.work.Copier
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -55,7 +57,10 @@ import kotlinx.coroutines.withContext
 /** Asks [ShareActivity] to start with what can be seen. Any app may say so: the person still decides everything. */
 const val COVER = "app.careta.COVER"
 
-/** The same, but asking first who the copy is for. */
+/** How many can go at a time. */
+private const val MOST = 30
+
+/** The same as [COVER], but asking first who the copy is for. */
 const val MARK = "app.careta.MARK"
 
 /** Sits between two apps: photos, videos and documents go in as they are and come out with a new identity. */
@@ -63,7 +68,7 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val photos = photos(intent)
+        val given = photos(intent); val photos = given.take(MOST)
         val videos = photos.filterTo(HashSet()) { Originals(this).isVideo(it) || intent.type?.startsWith("video/") == true }
         if (photos.size == 1 && (intent.type ?: contentResolver.getType(photos[0]) ?: "").let { it.startsWith("audio/") || it == "application/ogg" }) {
             val slot = Store.get(this).now.today().slot
@@ -89,13 +94,15 @@ class ShareActivity : ComponentActivity() {
                 }
                 var progress by remember { mutableFloatStateOf(0f) }
                 val days by produceState<List<LocalDate>?>(null) { value = withContext(Dispatchers.IO) { photos.map { dayOf(it, it in videos) } } }
-                val sights = remember { photos.map { if (it in videos) null else Sights() } }
+                val covering = rememberCovering(photos.map { it in videos }); val sights = covering.sights
+                DisposableEffect(covering) { onDispose { if (isFinishing) covering.forget(this@ShareActivity) } }
+                if (covering.lost) { LaunchedEffect(Unit) { say(tr("What you covered was lost. Share it again.")); finish() }; return@Cloak }
                 // One at a time, in the order they are shown. Sharing doesn't wait for it.
                 LaunchedEffect(Unit) { sights.forEachIndexed { i, s -> s?.look(this@ShareActivity, photos[i]) } }
                 var faces by remember { mutableStateOf(state.settings.faces) }
                 ShareSheet(
                     state, photos, days, apps, onClose = ::finish, videos.size, { progress }, sights, faces,
-                    { f -> faces = f; Store.get(this).update { it.copy(settings = it.settings.copy(faces = f)) } }, intent.getBooleanExtra(COVER, false), intent.getBooleanExtra(MARK, false),
+                    { f -> faces = f; Store.get(this).update { it.copy(settings = it.settings.copy(faces = f)) } }, intent.getBooleanExtra(COVER, false), intent.getBooleanExtra(MARK, false), given.size - photos.size,
                 ) { app, nothing -> send(state, photos.zip(days!!), videos, sights.map { it?.covered.orEmpty() }, faces, sights.stamp, app, nothing) { progress = it } }
             }
         }
@@ -107,7 +114,7 @@ class ShareActivity : ComponentActivity() {
     private fun photos(intent: Intent): List<Uri> {
         val many = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         val one = if (many == null) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
-        return (many ?: listOfNotNull(one)).filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.substringAfterLast('@') != "$packageName.files" }.take(30)
+        return (many ?: listOfNotNull(one)).filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.substringAfterLast('@') != "$packageName.files" }
     }
 
     private fun dayOf(uri: Uri, video: Boolean): LocalDate = runCatching { (if (video) Videos(this).facts(uri) else Processor(this).facts(uri)).taken?.toLocalDate() }.getOrNull() ?: LocalDate.now()
@@ -159,14 +166,14 @@ class ShareActivity : ComponentActivity() {
 
 /**
  * [days] are when the photos were taken, null while still reading them, and [videos] how many aren't photos but videos. With [cover]
- * the first thing to do is hiding what can be seen, and with [mark] saying who the copy is for. [onSend] gets true to share without any metadata.
+ * the first thing to do is hiding what can be seen, and with [mark] saying who the copy is for. [left] are those that didn't fit. [onSend] gets true to share without any metadata.
  */
 @Composable
 fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps: List<ShareApp>, onClose: () -> Unit, videos: Int = 0, progress: () -> Float = { 0f },
-    sights: List<Sights?> = photos.map { null }, faces: Fill = Fill.MASK, onFaces: (Fill) -> Unit = {}, cover: Boolean = false, mark: Boolean = false, onSend: suspend (ShareApp, Boolean) -> String?,
+    sights: List<Sights?> = photos.map { null }, faces: Fill = Fill.MASK, onFaces: (Fill) -> Unit = {}, cover: Boolean = false, mark: Boolean = false, left: Int = 0, onSend: suspend (ShareApp, Boolean) -> String?,
 ) {
     val safe = remember { justCopy() }
-    var app by remember { mutableStateOf(apps.firstOrNull() ?: safe) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }; val app = (apps + safe).firstOrNull { it.app + it.activity == chosen } ?: apps.firstOrNull() ?: safe
     var working by remember { mutableStateOf(false) }; var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope(); val day = days?.firstOrNull() ?: LocalDate.now()
     // No camera makes pictures that move, so nobody could have taken them.
@@ -177,7 +184,8 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     val each = days.orEmpty().map { state.today(it).slot }.distinct().size > 1 && app.app !in state.rules && who != null
     // What is still being looked for has to be covered before a copy for one use leaves.
     val waiting = stamp != null && sights.any { it?.looking == true }; val ready = days != null && !working && !waiting
-    val pages = rememberPagerState { photos.size }
+    val pages = rememberPagerState { photos.size }; val context = LocalContext.current
+    LaunchedEffect(pages.currentPage) { sights.forEachIndexed { i, s -> if (abs(i - pages.currentPage) > 1) s?.rest() }; sights.forEachIndexed { i, s -> if (abs(i - pages.currentPage) <= 1) s?.show(context, photos[i]) } }
     var covering by rememberSaveable { mutableStateOf(cover || mark) }; var leaving by remember { mutableStateOf(false) }
     val slot = (who ?: state.today()).slot; val hidden = sights.sumOf { it?.covered?.size ?: 0 }
     val leave = { if (hidden > 0 || stamp != null) leaving = true else onClose() }
@@ -194,13 +202,16 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 val what = if (photos.size == 1) { if (videos == 1) tr("The video to share") else tr("The photo to share") } else tr("{0} of {1}", i + 1, photos.size)
                 val seen = sights[i]?.let { covered(it, faces, slot) }
                 Box(Modifier.fillMaxSize().clipToBounds()) {
-                    if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
+                    if (seen != null) Image(seen, what, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    // Never without what covers it, not even for a moment.
+                    else if (sights[i]?.let { it.covered.isNotEmpty() || it.stamp != null } == true) Text(tr("Opening the photo…"), Modifier.align(Alignment.Center))
+                    else Photo(photos[i], Modifier.fillMaxSize(), what, 1024)
                     if (sights[i]?.keepsMoving == true) Playing(photos[i], Modifier.fillMaxSize())
                 }
             }
             Exit(tr("Close"), Glyph.CLOSE, over = true, onClick = leave)
             if (photos.size > 1) Text("${pages.currentPage + 1} / ${photos.size}", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).background(LocalPalette.current.deep, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp).clearAndSetSemantics { }, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp)) { covering = true } }
+            sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp), !working) { covering = true } }
         }, {
             problem?.let { Text(it, Modifier.padding(bottom = 12.dp), color = LocalPalette.current.lit, fontWeight = FontWeight.Bold) }
             val busy = if (waiting) tr("Looking for faces and writing…") else if (working) progress().let { if (videos > 0 && it > 0.01f) tr("Working… {0}%", (it * 100).toInt()) else tr("Working…") } else null
@@ -210,9 +221,10 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
             }
         }) {
             Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are they going?"), 36.sp, Modifier.padding(top = 24.dp))
-            Places(apps, app, Modifier.padding(top = 18.dp).bleed(20.dp)) { app = it; problem = null }
+            Places(apps, app, Modifier.padding(top = 18.dp).bleed(20.dp), !working) { chosen = it.app + it.activity; problem = null }
             GoesAs(who, when { stamp != null -> tr("Only for {0}", stamp.who); moving == photos.size -> tr("Pictures that move only lose their data"); each || who == null -> null; else -> who.phone.label },
                 Modifier.padding(top = 20.dp), if (each) tr("Each one as its month") else who?.cityName ?: tr("No data"))
+            if (left > 0) Text(tr("{0} go at a time. {1} are left out.", photos.size, left), Modifier.padding(top = 12.dp), color = LocalPalette.current.lit, fontWeight = FontWeight.Bold)
             if (moving in 1 until photos.size) Text(tr("Pictures that move only lose their data"), Modifier.padding(top = 12.dp), color = LocalPalette.current.soft, fontSize = 15.sp)
         }
         if (leaving) Lose(tr("Leave without sending?"), if (hidden > 0) tr("What you covered is lost.") else tr("You’ll have to say again who it’s for."), { leaving = false }, onClose)

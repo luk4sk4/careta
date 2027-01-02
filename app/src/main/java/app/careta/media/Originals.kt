@@ -1,5 +1,6 @@
 package app.careta.media
 
+import app.careta.core.Kind
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
@@ -26,7 +27,12 @@ class Originals(context: Context) {
         return open(uri)
     }
 
-    fun isVideo(uri: Uri) = resolver.getType(uri)?.startsWith("video/") == true
+    fun isVideo(uri: Uri) = kind(uri) == Kind.VIDEO
+
+    /** Some apps don't say what a file is, so then its start is read. */
+    fun kind(uri: Uri): Kind? = runCatching {
+        Kind.of(resolver.getType(uri)) { resolver.openInputStream(uri)!!.use { i -> ByteArray(Kind.HEAD).let { b -> var n = 0; while (n < b.size) { val r = i.read(b, n, b.size - n); if (r < 0) break; n += r }; b.copyOf(n) } } }
+    }.getOrNull()
 
     /**
      * Whether its preview may be shown. Android draws those of its own photo collection outside Careta, but a photo that another app

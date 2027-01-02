@@ -113,5 +113,4 @@ object FactsReader {
         else Leak(LeakKind.THUMBNAIL, tr("Inside"), tr("A small copy, maybe from before an edit"))
     }
 
-    fun megapixels(w: Int, h: Int) = (w.toLong() * h / 1_000_000.0).roundToInt()
 }

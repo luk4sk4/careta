@@ -1,8 +1,5 @@
 package app.careta
 
-import app.careta.ui.UNLOCKS
-import app.careta.ui.canLock
-import app.careta.core.tr
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,9 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import app.careta.core.tr
 import app.careta.data.Store
 import app.careta.ui.Away
 import app.careta.ui.Gate
+import app.careta.ui.UNLOCKS
+import app.careta.ui.canLock
 import app.careta.work.Watcher
 
 class MainActivity : FragmentActivity() {

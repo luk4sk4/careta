@@ -39,8 +39,6 @@ import kotlinx.coroutines.withContext
 /** Replaced in tests, where there are no photos to read. */
 var loadFacts: (Context, Uri) -> Facts? = { context, uri -> runCatching { if (Originals(context).isVideo(uri)) Videos(context).facts(uri) else Processor(context).facts(uri) }.getOrNull() }
 
-fun shareIntent(context: Context, vararg ids: Long, video: Boolean = false): Intent = shareIntent(context, ids.map { Library(context).uri(it, video) }, video)
-
 /** With [cover], it starts with hiding what can be seen, and with [mark] by asking who the copy is for. */
 fun shareIntent(context: Context, uris: List<Uri>, video: Boolean, cover: Boolean = false, mark: Boolean = false): Intent = Intent(context, ShareActivity::class.java).putExtra(COVER, cover).putExtra(MARK, mark)
     .setAction(Intent.ACTION_SEND_MULTIPLE).setType(if (video) "video/*" else "image/*")
@@ -108,12 +106,13 @@ fun PhotoReport(uri: Uri, nav: Navigator, video: Boolean = false) {
             when {
                 result == null || facts?.leaks?.isEmpty() == true && seen == null && sights?.looking == true -> tr("Reading…")
                 facts == null -> if (video) tr("This video can’t be read") else tr("This photo can’t be read")
+                facts.leaks.isEmpty() && sights?.failed == true -> tr("Nothing in its data")
                 else -> givesAway(facts.leaks.size + if (seen == null) 0 else 1)
             }, 36.sp, Modifier.padding(top = 22.dp, bottom = 8.dp), p.lit,
         )
         if (facts != null) {
             // What it shows is not inside the file, and nobody else looks for it in a video.
-            val rows = facts.leaks.map { it.what to it.value } + listOfNotNull(if (video) tr("You can see") to tr("Careta doesn’t cover faces or voices in a video") else if (seen != null) tr("You can see") to seen else if (sights?.looking == true) tr("You can see") to tr("Looking…") else null)
+            val rows = facts.leaks.map { it.what to it.value } + listOfNotNull(if (video) tr("You can see") to tr("Careta doesn’t cover faces or voices in a video") else if (seen != null) tr("You can see") to seen else if (sights?.looking == true) tr("You can see") to tr("Looking…") else if (sights?.failed == true) tr("You can see") to tr("Careta couldn’t look for faces and writing") else null)
             rows.forEachIndexed { i, (what, value) -> Says(what, value, i == rows.lastIndex) }
         }
     }

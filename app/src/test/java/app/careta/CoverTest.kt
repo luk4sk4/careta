@@ -19,7 +19,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.careta.core.*
 import app.careta.data.AppState
+import app.careta.data.Store
 import app.careta.media.*
+import app.careta.share.ShareActivity
 import app.careta.share.ShareSheet
 import app.careta.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,7 +30,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ContentProviderController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
@@ -265,5 +269,62 @@ class CoverTest {
         ui.onNodeWithContentDescription("Uncover face 41").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); ui.runOnIdle { assertTrue(s.covered.isEmpty()) }
         // A finger still draws on the photo, also where a face is.
         ui.onNodeWithContentDescription("Cover face 41").performTouchInput { down(center); moveBy(Offset(200f, 100f)); up() }; ui.runOnIdle { assertEquals(1, s.covered.filterIsInstance<Cover.Drawn>().size) }
+    }
+
+    /** The screen other apps open, with a photo that has a face and a sign in it. */
+    private fun sharing(mark: Boolean = false): Triple<android.content.Intent, AppState, Long> {
+        val store = Store.get(app); store.update { AppState(4, Generator.year(4), ready = true) }
+        loadUpright = { _, _ -> picture(1200, 900) }; isMoving = { _, _ -> false }; findSpots = { _, _, _, _ -> listOf(face, sign) }
+        val id = media.add("a.jpg", "DCIM/Camera/", picture(1200, 900).jpeg(95)); return Triple(shareIntent(app, listOf(Library(app).uri(id)), video = false, cover = !mark, mark = mark), store.now, id)
+    }
+    private fun wait(text: String) = ui.waitUntil(15_000) { ui.onAllNodes(hasText(text, substring = true) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+    private fun ActivityController<ShareActivity>.closedByAndroid() = android.os.Bundle().also { pause().stop().saveInstanceState(it).destroy() }
+
+    @Test fun `after Android closes Careta, what was covered still is, in the copy too`() {
+        val (intent, _, id) = sharing(); val first = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        wait("Cover 1 face and 1 text"); ui.onNodeWithText("Cover 1 face and 1 text").performClick(); ui.onNodeWithText("Done").performClick(); wait("2 covered")
+        val second = Robolectric.buildActivity(ShareActivity::class.java, intent).setup(first.closedByAndroid())
+        wait("2 covered"); wait("Save as"); ui.onNodeWithText("Save as", substring = true).performClick(); ui.waitUntil(20_000) { second.get().isFinishing }
+        val copy = Store.get(app).now.copies.single(); assertEquals(id, copy.sourceId)
+        val b = BitmapFactory.decodeFile(media.rows[copy.id]!!.file.path); assertEquals(0, b.loud())
+        second.pause().stop().destroy(); assertEquals("Nothing is left behind", emptyList<String>(), java.io.File(app.noBackupFilesDir, "covers").list().orEmpty().toList())
+    }
+
+    @Test fun `after Android closes Careta, a copy for one use still says who it's for`() {
+        val (intent) = sharing(mark = true); val first = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        wait("Who is it for?"); ui.onNodeWithContentDescription("Who asks for it").performTextInput("Pensión Loli"); ui.onNodeWithText("Mark").performClick(); wait("Done"); ui.onNodeWithText("Done").performClick(); wait("Only for Pensión Loli")
+        Robolectric.buildActivity(ShareActivity::class.java, intent).setup(first.closedByAndroid()); wait("Only for Pensión Loli"); ui.onNodeWithText("No data").assertExists(); ui.onNodeWithText("Save as", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `covers that can't be brought back close the screen, and nothing goes out without them`() {
+        val (intent) = sharing(); val first = Robolectric.buildActivity(ShareActivity::class.java, intent).setup()
+        wait("Cover 1 face and 1 text"); ui.onNodeWithText("Cover 1 face and 1 text").performClick(); ui.onNodeWithText("Done").performClick(); wait("2 covered"); val saved = first.closedByAndroid()
+        java.io.File(app.noBackupFilesDir, "covers").listFiles()!!.single().writeText("{")
+        val second = Robolectric.buildActivity(ShareActivity::class.java, intent).setup(saved); ui.waitUntil(5_000) { second.get().isFinishing }
+        assertEquals("What you covered was lost. Share it again.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); assertTrue(Store.get(app).now.copies.isEmpty())
+    }
+
+    private fun sheet(sights: List<Sights>, left: Int = 0, onSend: suspend (ShareApp, Boolean) -> String?) { val today = java.time.LocalDate.now(); val state = AppState(4, Generator.year(4)); ui.setContent { Cloak(looks[3].palette) { ShareSheet(state, sights.indices.map { android.net.Uri.parse("content://x/$it") }, sights.map { today }, listOf(ShareApp("mail", "b", "Email"), ShareApp("chat", "b", "Chat")), {}, sights = sights, left = left, onSend = onSend) } } }
+
+    @Test fun `once it is being made, nothing that would be left out can be changed`() {
+        val s = Sights().apply { picture = picture(1200, 900); found = listOf(face); looking = false }; val go = kotlinx.coroutines.CompletableDeferred<String?>(); var to = ""
+        sheet(listOf(s)) { a, _ -> to = a.label; go.await() }; ui.onNodeWithText("Chat").performClick(); ui.onNodeWithText("Cover 1 face").assertIsEnabled(); ui.onNodeWithText("As ", substring = true).performClick()
+        ui.onNodeWithText("Working…").assertExists(); ui.onNodeWithText("Cover 1 face").assertIsNotEnabled(); ui.onNodeWithText("Email").assertIsNotEnabled(); assertEquals("Chat", to)
+        go.complete("It failed."); ui.onNodeWithText("It failed.").assertExists(); ui.onNodeWithText("Cover 1 face").assertIsEnabled(); ui.onNodeWithText("Email").assertIsEnabled()
+    }
+
+    @Test fun `covering the faces doesn't hide that the writing is still being looked for`() {
+        val s = Sights().apply { picture = picture(1200, 900); found = listOf(face) }; sheet(listOf(s)) { _, _ -> null }
+        ui.onNodeWithText("Cover 1 face").performClick(); ui.onNodeWithText("Cover 1 face").performClick(); ui.onNodeWithText("Looking for faces and writing…").assertExists(); ui.onNodeWithText("Done").performClick()
+        ui.onNodeWithText("1 covered · Looking…").assertExists(); ui.runOnIdle { s.found = listOf(face, sign); s.looking = false }; ui.onNodeWithText("1 covered · 1 in sight").assertExists()
+    }
+
+    @Test fun `those that don't fit are said`() { sheet(List(2) { Sights().apply { picture = picture(120, 90); looking = false } }, left = 5) { _, _ -> null }; ui.onNodeWithText("2 go at a time. 5 are left out.").assertExists() }
+
+    @Test fun `only the photo being looked at and its neighbours take up memory, and come back`() {
+        loadUpright = { _, _ -> picture(120, 90) }; val all = List(5) { Sights().apply { picture = picture(120, 90); looking = false; cover(listOf(Cover.Found(face))) } }; sheet(all) { _, _ -> null }
+        ui.waitForIdle(); ui.runOnIdle { assertEquals(listOf(true, true, false, false, false), all.map { it.picture != null }) }
+        ui.onNodeWithContentDescription("1 of 5").performTouchInput { swipeLeft() }; ui.waitForIdle(); ui.onNodeWithContentDescription("2 of 5").performTouchInput { swipeLeft() }
+        ui.waitUntil(5_000) { all.map { it.picture != null } == listOf(false, true, true, true, false) }; assertTrue(all.all { it.covered.size == 1 })
     }
 }

@@ -110,26 +110,44 @@ class Sights {
     /** Who the copy is for, when it is meant for one use. */
     var stamp by mutableStateOf<Stamp?>(null)
         private set
-    private var hideAll = false
+    /** Everything found has to be covered as soon as the search ends. */
+    var hideAll = false
+        private set
+
+    /** As it was before Careta was closed. */
+    fun bringBack(covers: List<Cover>, mark: Stamp?, all: Boolean) { covered = covers; stamp = mark; hideAll = all }
 
     /** Marking a copy for one use first covers everything the app finds, also what it is still looking for: what stays in sight is then a choice. */
     fun mark(next: Stamp?) { if (stamp == null && next != null) hideAll = true; stamp = next; if (!looking) hideFound() }
     private fun hideFound() { if (hideAll) { hideAll = false; cover((covered + found.map(Cover::Found)).distinct()) } }
 
-    suspend fun look(context: Context, uri: Uri) = withContext(Dispatchers.Default) {
-        val scope: CoroutineScope = this
-        try {
-            moves = isMoving(context, uri)
-            val b = loadUpright(context, uri) ?: throw IllegalStateException("No picture")
-            picture = b
-            found = findSpots(context, b, { scope.ensureActive() }) { found = it }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) { // also when memory runs out: the photo can still be shared
-            failed = true
+    /** The person is on this photo or next to it. A picture takes several megabytes, so the others don't keep theirs. */
+    private var near = true
+
+    suspend fun look(context: Context, uri: Uri) {
+        withContext(Dispatchers.Default) {
+            val scope: CoroutineScope = this
+            try {
+                moves = isMoving(context, uri)
+                val b = loadUpright(context, uri) ?: throw IllegalStateException("No picture")
+                picture = b
+                found = findSpots(context, b, { scope.ensureActive() }) { found = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) { // also when memory runs out: the photo can still be shared
+                failed = true
+            }
         }
         looking = false
         hideFound()
+        if (!near) picture = null
+    }
+
+    fun rest() { near = false; if (!looking) picture = null }
+
+    suspend fun show(context: Context, uri: Uri) {
+        near = true
+        if (picture == null && !looking && !failed) picture = withContext(Dispatchers.Default) { loadUpright(context, uri) }.takeIf { near }
     }
 }
 
@@ -285,8 +303,9 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark
             val blurred = faces == Fill.BLUR && s.covered.any { it is Cover.Found && it.spot.kind == Sight.FACE }
             when {
                 s.keepsMoving -> tr("It moves. Covered, only its first moment stays.")
+                // Done before this ends, whatever it finds later goes out.
+                s.looking -> tr("Looking for faces and writing…")
                 tool == Tool.BLUR || blurred -> tr("For names and numbers, a box is safer.")
-                s.looking && (s.found.isEmpty() || s.stamp != null) -> tr("Looking for faces and writing…")
                 s.stamp != null && s.covered.any { it is Cover.Found } -> tr("Tap what they ask you for to show it")
                 s.found.isEmpty() && s.covered.isEmpty() -> tr("Draw over what you want to hide")
                 else -> null
@@ -333,13 +352,14 @@ private fun Mark(now: Stamp?, onClose: () -> Unit, onMark: (Stamp?) -> Unit) = S
 
 /** The button on a photo that says what can be seen and opens [CoverScreen]. */
 @Composable
-fun CoverPill(s: Sights, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun CoverPill(s: Sights, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val more = s.found.count { Cover.Found(it) !in s.covered }
     val seen = sightsText(s.faces, s.texts); val p = LocalPalette.current; val done = s.covered.isNotEmpty() || s.stamp != null
     Row(
-        modifier.heightIn(min = 48.dp).clip(CircleShape).background(p.deep).clickable(enabled = s.picture != null, role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 18.dp),
+        modifier.heightIn(min = 48.dp).clip(CircleShape).background(p.deep).clickable(enabled = enabled && s.picture != null, role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 18.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Icon(if (done) Glyph.CHECK else Glyph.EYE, 22.dp, if (done) p.lit else Color.White)
-        Text(s.stamp?.let { tr("Only for {0}", it.who) } ?: if (s.covered.isNotEmpty()) tr("{0} covered", s.covered.size) else if (seen != null) tr("Cover {0}", seen) else if (s.looking) tr("Looking…") else tr("Cover"), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(s.stamp?.let { tr("Only for {0}", it.who) } ?: if (s.covered.isNotEmpty()) tr("{0} covered", s.covered.size) + (if (s.looking) " · " + tr("Looking…") else if (more > 0) " · " + tr("{0} in sight", more) else "") else if (seen != null) tr("Cover {0}", seen) else if (s.looking) tr("Looking…") else tr("Cover"), fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }

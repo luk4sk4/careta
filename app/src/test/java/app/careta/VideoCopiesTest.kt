@@ -176,7 +176,7 @@ class VideoCopiesTest {
 
     @Test fun `the share menu sends a video as the month it was recorded`() {
         val store = store(videos = false); val who = store.now.identity(Rotation.slot(recorded, store.now.seed)); val to = target("mail.app", "video/*")
-        val sent = share(shareIntent(app, film(), video = true), "As ${who.cityName}")
+        val sent = share(shareIntent(app, listOf(uri(film())), video = true), "As ${who.cityName}")
         assertEquals(to, sent.component); assertEquals("video/mp4", sent.type); assertTrue(sent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
         assertDisguised(leftovers().single(), who)
     }

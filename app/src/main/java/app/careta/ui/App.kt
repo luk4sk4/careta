@@ -52,6 +52,7 @@ import app.careta.data.Drafts
 import app.careta.data.Store
 import app.careta.data.json
 import app.careta.docs.Documents
+import app.careta.media.Originals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -174,10 +175,6 @@ fun open(context: Context, nav: Navigator, uris: List<Uri>, kinds: List<Kind?>):
     return null
 }
 
-private fun kind(context: Context, uri: Uri): Kind? = runCatching {
-    Kind.of(context.contentResolver.getType(uri)) { context.contentResolver.openInputStream(uri)!!.use { i -> ByteArray(Kind.HEAD).let { b -> var n = 0; while (n < b.size) { val r = i.read(b, n, b.size - n); if (r < 0) break; n += r }; b.copyOf(n) } } }
-}.getOrNull()
-
 /** The edge of a bauta, which the button in the middle has. */
 private val BAUTA by lazy { PathParser().parsePathString("M18 24 Q60 8 102 24 L105 64 Q106 82 116 104 L60 136 L4 104 Q14 82 15 64Z").toPath() }
 
@@ -187,7 +184,7 @@ private fun Tabs(nav: Navigator, missing: Boolean) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val p = LocalPalette.current
     val choose = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
-            val kinds = withContext(Dispatchers.IO) { uris.map { kind(context, it) } }
+            val kinds = withContext(Dispatchers.IO) { Originals(context).let { o -> uris.map(o::kind) } }
             open(context, nav, uris, kinds)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         }
     }

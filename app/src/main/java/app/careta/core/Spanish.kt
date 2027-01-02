@@ -593,4 +593,11 @@ internal val SPANISH: Map<String, String> = mapOf(
     "What the pages say doesn’t change." to "Lo que pone en las páginas no cambia.",
     "Your words and your accent are still yours." to "Tus palabras y tu acento siguen siendo tuyos.",
     "{0}%" to "{0} %",
+    "What you covered was lost. Share it again." to "Se perdió lo que tapaste. Compártelo otra vez.",
+    "{0} go at a time. {1} are left out." to "Van {0} de una vez. Quedan fuera {1}.",
+    "{0} in sight" to "{0} a la vista",
+    "The answer you pasted goes too." to "La respuesta que pegaste también se borra.",
+    "Careta couldn’t look for faces and writing" to "Careta no ha podido buscar caras ni texto",
+    "Nothing in its data" to "Nada en sus datos",
+    "Template: {0}" to "Plantilla: {0}",
 )

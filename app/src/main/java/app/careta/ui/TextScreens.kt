@@ -79,8 +79,8 @@ import app.careta.data.Swaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** A text on its way out: [all] that can be changed, and the [swaps] that were. */
-private class Outgoing(val sent: String, val all: List<Swap>, val swaps: List<Swap>, val habits: List<Habit>)
+/** A text on its way out: [all] that can be changed, and the [swaps] that were. [of] is what it was made from. */
+private class Outgoing(val of: List<Any>, val sent: String, val all: List<Swap>, val swaps: List<Swap>, val habits: List<Habit>)
 
 private const val LONGEST = 200_000
 
@@ -111,14 +111,15 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keep() }
     DisposableEffect(Unit) { onDispose { keep() } }
 
-    LaunchedEffect(text, off, words, manner, back, known) {
+    val now = listOf(text, off, words, manner, known)
+    LaunchedEffect(now, back) {
         if (back || text.isBlank()) { out = null; return@LaunchedEffect }
         out = withContext(Dispatchers.Default) {
             val found = Swapper.find(text, words); val before = (known + session.values).associateBy { it.key }.values.toList()
             val (_, all) = Swapper.swap(text, found, before); val (new, used) = Swapper.swap(text, found, all, off = off)
             synchronized(session) { all.forEach { session[it.key] = it } }
             val (sent, habits) = if (manner == Manner.PLAIN) Style.plain(new) else new to emptyList()
-            Outgoing(if (manner == Manner.ASK) tr("Rewrite this text in a neutral, simple style without changing what it says. Leave names, numbers, emails and addresses exactly as they are. Answer with the text only.") + "\n\n" + sent else sent, all, used, habits)
+            Outgoing(now, if (manner == Manner.ASK) tr("Rewrite this text in a neutral, simple style without changing what it says. Leave names, numbers, emails and addresses exactly as they are. Answer with the text only.") + "\n\n" + sent else sent, all, used, habits)
         }
     }
     val answer = remember(text, back, known) { if (back && text.isNotBlank()) Swapper.restore(text, known) else null }
@@ -131,7 +132,9 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
     val leave = { if (back && !(drafts == null && left.back)) back = false else onClose() }
     BackHandler(back && !(drafts == null && left.back), leave)
     var changing by rememberSaveable { mutableStateOf(false) }
-    val p = LocalPalette.current; val writing = WindowInsets.isImeVisible; val done = answer?.takeIf { it.marks.isNotEmpty() }?.text ?: out?.sent
+    val p = LocalPalette.current; val writing = WindowInsets.isImeVisible; val done = if (back) answer?.takeIf { it.marks.isNotEmpty() }?.text else out?.sent
+    // While the last change is being worked out, what there is still has what was there before.
+    val fresh = back || out?.of == now
 
     Column(Modifier.fillMaxSize().background(p.deep).imePadding()) {
         // What is above the cloak is the person's, on paper, and what is under it is what goes out.
@@ -175,14 +178,14 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
             when {
                 text.isEmpty() -> Primary(tr("Paste"), half, onClick = ::paste)
                 done == null -> {}
-                onReplace != null -> { Quiet(tr("Copy text"), half, onClick = ::copy); Primary(tr("Put it in"), half) { out?.let(::remembered); onReplace(done) } }
+                onReplace != null -> { Quiet(tr("Copy text"), half, enabled = fresh, onClick = ::copy); Primary(tr("Put it in"), half, enabled = fresh) { out?.let(::remembered); onReplace(done) } }
                 back -> Primary(tr("Copy text"), half, onClick = ::copy)
                 else -> {
-                    Quiet(tr("Share"), half) {
+                    Quiet(tr("Share"), half, enabled = fresh) {
                         out?.let(::remembered); Away.leaving()
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, done), null))
                     }
-                    Primary(tr("Copy text"), half, onClick = ::copy)
+                    Primary(tr("Copy text"), half, enabled = fresh, onClick = ::copy)
                 }
             }
         }
@@ -194,11 +197,13 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
             Text(tr("The way you write"), Modifier.padding(top = 12.dp, bottom = 8.dp), color = p.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Segments(listOf(Manner.SAME to tr("The same"), Manner.PLAIN to tr("Plainer"), Manner.ASK to tr("The AI changes it")), manner, quiet = true) { manner = it }
             out?.habits?.takeIf { it.isNotEmpty() }?.let { h -> Text(listed(h.map { "${it.name.lowercase()} (${it.times})" }).replaceFirstChar(Char::uppercase), Modifier.padding(top = 10.dp), color = p.soft, fontSize = 15.sp) }
-            if (known.isNotEmpty()) Link(tr("Forget the changes of other texts"), Modifier.padding(top = 10.dp), p.soft) { swaps.forget(); known = emptyList() }
+            // Those of this text are needed to read its answer.
+            val (ours, others) = out?.swaps.orEmpty().mapTo(HashSet()) { it.key }.let { used -> known.partition { it.key in used } }
+            if (others.isNotEmpty()) Link(tr("Forget the changes of other texts"), Modifier.padding(top = 10.dp), p.soft) { swaps.forget(); swaps.keep(ours, days); known = swaps.all(days) }
         }
         Primary(tr("Done"), Modifier.padding(top = 16.dp).fillMaxWidth()) { hide { changing = false } }
     }
-    if (deleting) Confirm(if (back) tr("Delete this answer?") else tr("Delete this text?"), null, tr("Delete"), tr("Cancel"), { deleting = false }) {
+    if (deleting) Confirm(if (back) tr("Delete this answer?") else tr("Delete this text?"), if (!back && theirs.isNotBlank()) tr("The answer you pasted goes too.") else null, tr("Delete"), tr("Cancel"), { deleting = false }) {
         deleting = false; theirs = ""
         if (!back) { mine = ""; off = emptySet(); synchronized(session) { session.clear() }; drafts?.forget() }
     }
