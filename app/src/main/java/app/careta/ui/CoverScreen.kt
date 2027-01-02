@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -40,13 +42,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.careta.core.Sight
@@ -64,6 +69,7 @@ import app.careta.media.Tool
 import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -189,10 +195,6 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark
             Canvas(
                 Modifier.fillMaxSize().semantics {
                     contentDescription = tr("The photo, with {0} covered and {1} more found", s.covered.size, open.size)
-                    customActions = s.found.map(Cover::Found).mapIndexed { i, f ->
-                        val face = f.spot.kind == Sight.FACE
-                        CustomAccessibilityAction(if (f in s.covered) { if (face) tr("Uncover face {0}", i + 1) else tr("Uncover text {0}", i + 1) } else if (face) tr("Cover face {0}", i + 1) else tr("Cover text {0}", i + 1)) { toggle(f); true }
-                    }
                 }.pointerInput(picture) {
                     awaitEachGesture {
                         val start = awaitFirstDown().position
@@ -266,6 +268,17 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark
                     drawRoundRect(Ink.copy(alpha = 0.6f), o, size, round, Stroke(5.dp.toPx()))
                     drawRoundRect(Color.White, o, size, round, Stroke(2.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))))
                 }
+            }
+            // For whoever uses a screen reader, each thing found is where it is, and can be touched there. Fingers go through to the photo.
+            s.found.map(Cover::Found).forEachIndexed { i, f ->
+                val r = Covers.reach(f, w, h); val face = f.spot.kind == Sight.FACE
+                Box(
+                    Modifier.offset { IntOffset((r.left + corner.x).roundToInt(), (r.top + corner.y).roundToInt()) }.size(with(LocalDensity.current) { DpSize(r.width().toDp(), r.height().toDp()) }).semantics {
+                        role = Role.Button
+                        contentDescription = if (f in s.covered) { if (face) tr("Uncover face {0}", i + 1) else tr("Uncover text {0}", i + 1) } else if (face) tr("Cover face {0}", i + 1) else tr("Cover text {0}", i + 1)
+                        onClick { toggle(f); true }
+                    },
+                )
             }
         }
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp), Arrangement.spacedBy(14.dp)) {

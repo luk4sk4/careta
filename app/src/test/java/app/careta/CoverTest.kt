@@ -253,4 +253,17 @@ class CoverTest {
         ui.onNodeWithContentDescription("Who asks for it").assertExists(); androidx.test.espresso.Espresso.pressBack(); ui.waitForIdle(); ui.runOnIdle { assertEquals(2, closed); mark = false }
         ui.onNodeWithText("Cover 1 face").performClick(); ui.onNodeWithText("Done").performClick(); ui.onNodeWithText("Where is it going?").assertExists(); assertEquals(2, closed)
     }
+
+    /** More than 32 actions on one element closed the app for whoever had a screen reader on. */
+    @Test fun `in a crowd, each face can be found and covered without seeing it`() {
+        val crowd = List(70) { Spot(Sight.FACE, (it % 10) / 10f, (it / 10) / 7f, (it % 10) / 10f + .05f, (it / 10) / 7f + .08f) }
+        val s = Sights().apply { picture = picture(1200, 900); found = crowd; looking = false }
+        ui.setContent { Cloak(looks[3].palette) { CoverScreen(s, 3, Fill.MASK, {}) {} } }
+        ui.onAllNodes(hasContentDescription("Cover face", substring = true)).assertCountEquals(70)
+        for (n in ui.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes()) assertTrue(n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.CustomActions) { null }.orEmpty().size <= 32)
+        ui.onNodeWithContentDescription("Cover face 41").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); ui.runOnIdle { assertEquals(listOf(Cover.Found(crowd[40])), s.covered) }
+        ui.onNodeWithContentDescription("Uncover face 41").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); ui.runOnIdle { assertTrue(s.covered.isEmpty()) }
+        // A finger still draws on the photo, also where a face is.
+        ui.onNodeWithContentDescription("Cover face 41").performTouchInput { down(center); moveBy(Offset(200f, 100f)); up() }; ui.runOnIdle { assertEquals(1, s.covered.filterIsInstance<Cover.Drawn>().size) }
+    }
 }
