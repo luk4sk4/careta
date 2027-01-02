@@ -265,6 +265,52 @@ move both together. Remotion has [its own licence](https://www.remotion.dev/lice
 
 The screens come from an emulator with invented data. The photos in them are from Unsplash under CC0; the page names who took each one.
 
+## Changelog
+
+**1.5** (not released yet)
+
+- Copies of an ID for one use, marked with who they are for
+- Text for an AI: made-up data instead of yours, and yours back in the answer. Also on a computer, for the clipboard
+- Voice notes with another voice
+- Any part of a photo can be covered with a box, an oval, a brush, a mask or a blur, with undo and redo
+- GIF, WebP and PNG pictures keep moving in their copies
+- "Just copy" in the share menu, to save the copy without sending it
+- New photos are looked for in any folder you add
+- The time moves by any amount you choose
+- Time, ISO, brightness and focus are written as the fake phone's camera would
+- Fewer faces are missed
+- RAW photos and unknown files are never opened, whatever their name says
+- PDF copies no longer keep links, pen strokes or bookmarks that told what was covered
+- What you write is still there when you come back, and Careta asks before you leave something it can't keep
+
+**1.4.1**
+
+- Free software, under the AGPL 3.0
+- A demo to use in the browser, and a video
+- The newest copy is shown on the home screen
+- Photos the camera was still saving are copied too
+
+**1.4**
+
+- HEIC and AVIF photos, photos with motion, and the brightness of HDR photos
+- Each photo is written as its phone did on that day
+- New phones: Galaxy S24, A35 and A34, and Pixel 9 and 9a
+- From 16 to 44 cities, each checked against the map
+
+**1.3**
+
+- Faces and writing are found and can be covered before sharing a photo
+- Each copy is laid out and compressed the way the phone it claims to be does it
+- Careta speaks Spanish
+
+**1.2**
+
+- Videos can be scanned, shared and copied
+
+**1.1**
+
+- Copies of photos and documents, with a new identity each month
+
 ## Licence
 
 Careta is free software under the [GNU Affero General Public License 3.0](LICENSE).
