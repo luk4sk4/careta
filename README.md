@@ -22,7 +22,7 @@ or newer. Android asks you to allow apps from outside its store. Careta doesn't 
 5. The copy goes to `Pictures/Safe`. The share menu does the same for one share, using the rule for the chosen app. Its first
    choice, "Just copy", saves the copy in `Pictures/Safe` instead of sending it. Copies saved that way are never deleted on their own.
 
-New photos are looked for in the camera's folders, Download and Screenshots, and in any other folder you add in Rules, with
+New photos are looked for in the camera's folders, Download and Screenshots, and in any other folder you add in Settings, with
 everything inside it. The time moves 3 days, 1 hour and 27 minutes earlier, or by as much as you choose, always the same for every
 copy. A copy never comes from the future: if your choice would put it there, it moves by the usual amount instead. Everyone who
 reads this knows that amount, so pick your own if someone might work out the real time from a copy.
@@ -65,7 +65,7 @@ pixelated text. Careta's (`Smear` in `media/Covers.kt`) keeps only a few average
 soft surface with them. A face comes down to about five by six colours. It still says a little, such as the colour of the hair, so
 the app recommends a box for names and numbers.
 
-**Copies for one use.** When someone asks for a photo of your ID, the Scan tab makes a copy marked for them (`core/Stamp.kt`,
+**Copies for one use.** When someone asks for a photo of your ID, "ID card" on the home screen makes a copy marked for them (`core/Stamp.kt`,
 `media/Stamps.kt`). Who it is for, why and the date go across the whole picture, all the faces and writing that are found start covered, and you
 tap what they need to see. It carries no metadata and no made-up identity. Every letter of the mark is placed a little differently,
 because [a regular watermark can be taken off](https://research.google/blog/making-visible-watermarks-more-effective/). With care it can still be painted over: it says what the copy is for, it doesn't
@@ -84,7 +84,7 @@ about one mark per photo where nobody had marked a face. Some of those are heads
 
 ## Documents
 
-The Scan tab, or sharing a file to Careta, shows what a PDF, Word, Excel or PowerPoint file gives away and makes a copy.
+Choosing a file with the button in the middle, or sharing one to Careta, shows what a PDF, Word, Excel or PowerPoint file gives away and makes a copy.
 
 1. The file is copied to a private folder and recognised by its content (`docs/Documents.kt`).
 2. A new file is built, and only known parts go into it (`docs/pdf/PdfRebuild.kt`, `docs/office/OfficeJob.kt`). Pages are
@@ -97,8 +97,8 @@ The Scan tab, or sharing a file to Careta, shows what a PDF, Word, Excel or Powe
 
 ## Videos
 
-Share a video to Careta, alone or together with photos, or choose one in the Scan tab to see what it gives away
-(`core/Clip.kt`). New videos can get a copy in `Movies/Safe` as well. That is off until you turn on "Videos too" in Rules,
+Share a video to Careta, alone or together with photos, or choose one in the app to see what it gives away
+(`core/Clip.kt`). New videos can get a copy in `Movies/Safe` as well. That is off until you turn on "Videos" in Settings,
 because each copy takes as much space as the video. `media/Videos.kt` connects the app to the engine, which needs no Android:
 
 1. The file's index is read, and only the picture and the sound are taken out (`core/Mp4.kt`). H.264 and H.265 with AAC
@@ -115,7 +115,7 @@ Pixel. Two details matter: phones name a video when it starts and date it when i
 ## Text for an AI
 
 Before you paste something into an AI, Careta changes the personal data in it for made-up data of the same kind, and puts yours back
-in the answer. It's in the Scan tab, in the share menu, and in the menu that appears over chosen text, next to Copy. In a box you are
+in the answer. It's on the home screen, in the share menu, and in the menu that appears over chosen text, next to Copy. In a box you are
 writing in, that one puts the result in its place.
 
 **What changes** (`core/Swap.kt`). Names, emails, profiles, phones, DNI, NIE, CIF, passports, bank accounts, cards, social security numbers,
@@ -153,7 +153,7 @@ for what is next to it for 7 days, without a password: anybody who can read your
 
 ## Voice notes
 
-Careta says the same with another voice. Share a recording to it, or choose one in the Scan tab, listen to the result and send it. Each
+Careta says the same with another voice. Share a recording to it, or choose one in the app, listen to the result and send it. Each
 note gets a new voice at random, so two of them are harder to link, and you can ask for another one.
 
 `core/Voice.kt` takes apart the sound of the throat and the shape the mouth gives it, and changes both: the pitch, the tune, the length of
@@ -269,6 +269,8 @@ The screens come from an emulator with invented data. The photos in them are fro
 
 **1.5** (not released yet)
 
+- A new look, in the colours of the mask of each month, with what you send on the home screen and one button that takes any file
+- Several copies can be shared, kept or deleted at once
 - Copies of an ID for one use, marked with who they are for
 - Text for an AI: made-up data instead of yours, and yours back in the answer. Also on a computer, for the clipboard
 - Voice notes with another voice

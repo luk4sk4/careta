@@ -18,30 +18,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
-import androidx.core.graphics.drawable.toBitmap
-import app.careta.core.Identity
 import app.careta.core.Stamp
 import app.careta.core.tr
 import app.careta.data.AppState
@@ -55,20 +44,6 @@ import app.careta.media.Output
 import app.careta.media.Processor
 import app.careta.media.Videos
 import app.careta.ui.*
-import app.careta.ui.Bars
-import app.careta.ui.Buttons
-import app.careta.ui.Cloak
-import app.careta.ui.Exit
-import app.careta.ui.GoesAs
-import app.careta.ui.LocalPalette
-import app.careta.ui.Lose
-import app.careta.ui.Places
-import app.careta.ui.Primary
-import app.careta.ui.Quiet
-import app.careta.ui.Split
-import app.careta.ui.bleed
-import app.careta.ui.fading
-import app.careta.ui.looks
 import app.careta.work.Copier
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -91,11 +66,12 @@ class ShareActivity : ComponentActivity() {
         val photos = photos(intent)
         val videos = photos.filterTo(HashSet()) { Originals(this).isVideo(it) || intent.type?.startsWith("video/") == true }
         if (photos.size == 1 && (intent.type ?: contentResolver.getType(photos[0]) ?: "").let { it.startsWith("audio/") || it == "application/ogg" }) {
-            setContent { CaretaTheme { VoiceScreen(photos[0], ::finish) } }
+            val slot = Store.get(this).now.today().slot
+            setContent { Cloak(looks[slot].palette) { Bars(dark = false); VoiceScreen(slot, photos[0], ::finish) } }
             return
         }
         if (photos.size == 1 && videos.isEmpty() && intent.type?.startsWith("image/") != true && contentResolver.getType(photos[0])?.startsWith("image/") != true) {
-            setContent { CaretaTheme { DocScreen(Store.get(this).now, photos[0], sending = true, onClose = ::finish) } }
+            setContent { Bars(dark = false); DocScreen(Store.get(this).now, photos[0], sending = true, onClose = ::finish) }
             return
         }
         if (photos.isEmpty()) {
@@ -245,32 +221,3 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
 
 /** Who the copies are for. All photos shared together go to the same place, such as both sides of a card. */
 private val List<Sights?>.stamp get() = firstNotNullOfOrNull { it?.stamp }
-
-@Composable
-internal fun WhoCard(who: Identity?, why: String) {
-    val look = who?.let { looks[it.slot] }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 124.dp).clip(RoundedCornerShape(28.dp)).background(look?.back ?: Color.White).padding(horizontal = 20.dp, vertical = 16.dp),
-        Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
-    ) {
-        if (who != null) Mask(who.slot, 78.dp)
-        Column {
-            Title(who?.cityName ?: tr("Nothing"), 32.sp, color = look?.text ?: Ink)
-            Text(why, Modifier.padding(top = 4.dp), fontSize = 15.sp, color = look?.text ?: Ink)
-        }
-    }
-}
-
-@Composable
-internal fun AppChoice(a: ShareApp, on: Boolean, onPick: () -> Unit) {
-    val context = LocalContext.current
-    val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, a) {
-        value = withContext(Dispatchers.IO) { runCatching { context.packageManager.getActivityIcon(ComponentName(a.app, a.activity)).toBitmap(144, 144).asImageBitmap() }.getOrNull() }
-    }
-    Column(Modifier.width(86.dp).selectable(on, role = Role.RadioButton, onClick = onPick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.ring(on, 26.dp).size(58.dp).clip(RoundedCornerShape(20.dp)).background(Color.White), Alignment.Center) {
-            if (a.saves) Icon(Glyph.SAVE, 30.dp) else picture?.let { Image(it, null, Modifier.size(46.dp)) } ?: Title(a.label.take(1), 24.sp)
-        }
-        Text(a.label, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}

@@ -74,12 +74,12 @@ class PdfTest {
     /** [has]: what the original holds. [tells]: what the scan must say. [stays]: words readers can still see in the copy. */
     private class Case(val file: String, val has: String, val tells: String, val stays: String)
     private val cases = listOf(
-        Case("plain.pdf", "SECRETauthor SECRETtitle SECRETcreator SECRETmake SECRETmodel SECRETphotographer SECRETjpegcomment", "Who wrote it|SECRETauthor Lucia Real|39.4621|SECRETmodel", "Quarterly report, visible text|Texto con acentos: ñ á é í|Second page"),
+        Case("plain.pdf", "SECRETauthor SECRETtitle SECRETcreator SECRETmake SECRETmodel SECRETphotographer SECRETjpegcomment", "Author|SECRETauthor Lucia Real|39.4621|SECRETmodel", "Quarterly report, visible text|Texto con acentos: ñ á é í|Second page"),
         Case("covered.pdf", "SECRETbox SECRETwhite SECRETblack SECRETlabel SECRETinvisible SECREToffpage SECRETclipped SECRETunderphoto", "Covered text you can still copy|SECRETbox|SECRETblack|SECRETlabel|SECRETinvisible|SECREToffpage|SECRETunderphoto|Badly covered text", "Salary of Ana is|euros a year|Visible after invisible|[Name removed]|Highlighted but readable"),
         Case("objectstreams.pdf", "SECRETbox SECRETwhite", "SECRETbox", "Salary of Ana is"),
         Case("hidden_parts.pdf", "SECRETauthor", "Hidden parts of photos", "Photos with hidden parts"),
         Case("scan.pdf", "SECRETscan", "SECRETscan", "Scanned letter with readable words|The code is"),
-        Case("cmyk.pdf", "SECRETauthor", "Who wrote it", "CMYK text"),
+        Case("cmyk.pdf", "SECRETauthor", "Author", "CMYK text"),
         Case("form.pdf", "SECRETfieldname SECRETtooltip", "A form with 2 boxes", "Name:"),
         Case("comments.pdf", "SECRETcommenter SECRETannot", "comments or drawings|SECRETcommenter|Please check this number|SECRETannot", "A highlighted sentence with a note|Hidden by an annotation"),
         Case("traps.pdf", "SECRETattached SECRETscript SECRETpiece SECRETlang SECRETpagemeta SECRETthumb SECRETlayeroff SECRETunused SECRETcodecomment SECREThiddenlayer SECRETactual SECRETalt SECRETuser SECRETtrailing",

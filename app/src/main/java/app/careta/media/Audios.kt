@@ -19,11 +19,14 @@ import java.security.SecureRandom
 import kotlin.random.asKotlinRandom
 
 /** What a voice screen works with, so tests can use their own. */
+/** A recording in a [file], and how loud each piece of it is, from 0 to 1. */
+class Spoken(val file: File, val levels: List<Float>)
+
 interface VoiceWork {
-    /** Reads the recording. Throws when it can't. */
-    fun read(step: (Float) -> Unit)
+    /** Reads the recording, and says how loud it is along the way. Throws when it can't. */
+    fun read(step: (Float) -> Unit): List<Float>
     /** The same words with a voice that is new each time, in a file without anything else in it. */
-    fun make(step: (Float) -> Unit): File
+    fun make(step: (Float) -> Unit): Spoken
     fun close()
 }
 
@@ -40,7 +43,7 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
     /** Waits for what is being done, which stops at its next step: otherwise it would leave a file behind. */
     @Synchronized override fun close() { sound = FloatArray(0); folder.deleteRecursively() }
 
-    @Synchronized override fun read(step: (Float) -> Unit) {
+    @Synchronized override fun read(step: (Float) -> Unit): List<Float> {
         val from = MediaExtractor()
         try {
             (context.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException(tr("Can’t open the recording"))).use { from.setDataSource(it.fileDescriptor) }
@@ -50,6 +53,7 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
             from.selectTrack(track)
             sound = decode(from, format) { if (length > 0) step((it / length.toFloat()).coerceIn(0f, 1f)) }
             if (sound.size < Voice.RATE / 2) throw NotSafe(tr("It’s too short."))
+            return Voice.levels(sound, BARS)
         } catch (e: OutOfMemoryError) { throw NotSafe(tr("This recording is too long for your phone’s free memory."), e)
         } finally { from.release() }
     }
@@ -88,14 +92,14 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
         } finally { codec.release() }
     }
 
-    @Synchronized override fun make(step: (Float) -> Unit): File = try { another(step) } catch (e: OutOfMemoryError) { throw NotSafe(tr("This recording is too long for your phone’s free memory."), e) }
+    @Synchronized override fun make(step: (Float) -> Unit): Spoken = try { another(step) } catch (e: OutOfMemoryError) { throw NotSafe(tr("This recording is too long for your phone’s free memory."), e) }
 
-    private fun another(step: (Float) -> Unit): File {
+    private fun another(step: (Float) -> Unit): Spoken {
         val voice: NewVoice = Voice.other(sound, random); val new = Voice.change(sound, voice) { step(it * SAVING) }
         // Each one has its own place, because the last one may still be playing.
         val file = File(File(folder, "${System.nanoTime()}").apply { mkdirs() }, NAME)
         encode(new, file) { step(SAVING + it * (0.99f - SAVING)) }; check(file, new.size / Voice.RATE.toFloat()); step(1f)
-        return file
+        return Spoken(file, Voice.levels(new, BARS))
     }
 
     private fun encode(x: FloatArray, file: File, step: (Float) -> Unit) {
@@ -140,6 +144,7 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
 
     companion object {
         const val MIME = "audio/ogg"
+        private const val BARS = 27
         private const val NAME = "audio.ogg"
         private const val LONGEST = 600
         private const val WAIT = 10_000L

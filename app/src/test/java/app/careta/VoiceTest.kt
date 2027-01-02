@@ -81,4 +81,9 @@ class VoiceTest {
             for (i in 0 until minOf(whole.size, pieces.size)) assertEquals("$rate at $i", whole[i], pieces[i], 1e-4f)
         }
     }
+
+    @Test fun `the bars are as loud as the recording`() {
+        val x = FloatArray(9_000) { if (it < 3_000) .2f else if (it < 6_000) -.4f else 0f }
+        assertEquals(listOf(.5f, 1f, 0f), Voice.levels(x, 3).map { kotlin.math.round(it * 100) / 100 }); assertEquals(List(27) { 0f }, Voice.levels(FloatArray(0), 27)); assertEquals(27, Voice.levels(FloatArray(10) { 1f }, 27).size)
+    }
 }

@@ -1,14 +1,12 @@
 package app.careta.docs
 
-import app.careta.core.tr
 import java.time.LocalDateTime
 
-enum class Level { CRITICAL, WHO, MINOR;
-    val label get() = when (this) { CRITICAL -> tr("Critical"); WHO -> tr("Who and where"); MINOR -> tr("Minor") }
-}
+/** The worst goes first. */
+enum class Level { CRITICAL, WHO, MINOR }
 
-/** Something a file gives away that its reader wouldn't see. [stays] when no copy can take it out. */
-data class Finding(val level: Level, val title: String, val detail: String, val stays: Boolean = false)
+/** Something a file gives away that its reader wouldn't see. [stays] when no copy can take it out, and [brief] when the title is a word for what the detail is. */
+data class Finding(val level: Level, val title: String, val detail: String, val stays: Boolean = false, val brief: Boolean = false)
 
 /** What a file says about itself. [ask] is a question for the person, when there is something only they can decide. */
 class Report(

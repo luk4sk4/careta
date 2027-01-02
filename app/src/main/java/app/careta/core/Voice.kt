@@ -251,4 +251,14 @@ object Voice {
             var s = 0f; for (i in t.indices) { val k = whole + i - reach + 1; if (k in x.indices) s += x[k] * t[i] }; s
         }
     }
+
+    /** How loud each of [n] equal pieces of [x] is, next to the loudest: what draws it as bars. */
+    fun levels(x: FloatArray, n: Int): List<Float> {
+        val loud = List(n) { i ->
+            val from = (i.toLong() * x.size / n).toInt(); val to = ((i + 1L) * x.size / n).toInt(); var sum = 0.0
+            for (k in from until to) sum += x[k] * x[k]
+            if (to > from) kotlin.math.sqrt(sum / (to - from)).toFloat() else 0f
+        }
+        val top = loud.max(); return loud.map { if (top > 0f) it / top else 0f }
+    }
 }

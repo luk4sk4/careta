@@ -61,12 +61,12 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         val info = doc.documentInformation
         val xmp = xmp(c.getDictionaryObject(COSName.METADATA))
         val authors = (listOfNotNull(info.author) + xmp.named("creator") + xmp.named("Author")).map(String::trim).filter(String::isNotEmpty).distinct()
-        if (authors.isNotEmpty()) out += Finding(Level.WHO, tr("Who wrote it"), authors.joinToString(", "))
+        if (authors.isNotEmpty()) out += Finding(Level.WHO, tr("Author"), authors.joinToString(", "), brief = true)
         val titles = (listOfNotNull(info.title, info.subject, info.keywords) + xmp.named("title")).map(String::trim).filter(String::isNotEmpty).distinct()
-        if (titles.isNotEmpty()) out += Finding(Level.WHO, tr("Title and keywords"), titles.joinToString("\n"))
+        if (titles.isNotEmpty()) out += Finding(Level.WHO, tr("Title"), titles.joinToString("\n"), brief = true)
         val made = date(info.cosObject.getString(COSName.CREATION_DATE)) ?: xmp.named("CreateDate").firstNotNullOfOrNull(::iso)
         val changed = date(info.cosObject.getString(COSName.MOD_DATE)) ?: xmp.named("ModifyDate").firstNotNullOfOrNull(::iso)
-        if (made != null || changed != null) out += Finding(Level.WHO, tr("When it was made"), listOfNotNull(made?.let { tr("Created {0}", it.toLocalDateTime().format(SHOWN)) }, changed?.takeIf { it != made }?.let { tr("Changed {0}", it.toLocalDateTime().format(SHOWN)) }).joinToString("\n") + (made ?: changed)!!.offset.let { tr("\nTime zone UTC{0}", if (it.totalSeconds == 0) "" else it.id) })
+        if (made != null || changed != null) out += Finding(Level.WHO, tr("Date"), listOfNotNull(made?.let { tr("Created {0}", it.toLocalDateTime().format(SHOWN)) }, changed?.takeIf { it != made }?.let { tr("Changed {0}", it.toLocalDateTime().format(SHOWN)) }).joinToString("\n") + (made ?: changed)!!.offset.let { tr("\nTime zone UTC{0}", if (it.totalSeconds == 0) "" else it.id) }, brief = true)
         photos(doc).let { out += it }
         val files = mutableListOf<String>()
         everything(doc) { d -> if (d.getItem(COSName.EF) != null) files += d.getString(COSName.UF) ?: d.getString(COSName.F) ?: tr("a file") }
@@ -75,7 +75,7 @@ class PdfJob(private val file: File, private val work: File, private val step: (
         if (away.isNotEmpty()) out += Finding(Level.WHO, tr("Links to files on a computer"), list(away))
 
         val tools = (listOfNotNull(info.creator, info.producer) + xmp.named("CreatorTool") + xmp.named("Producer")).map(String::trim).filter(String::isNotEmpty).distinct()
-        if (tools.isNotEmpty()) out += Finding(Level.MINOR, tr("Which program made it"), tools.joinToString("\n"))
+        if (tools.isNotEmpty()) out += Finding(Level.MINOR, tr("Program"), tools.joinToString("\n"), brief = true)
         var scripts = false; var private = false
         everything(doc) { d -> if (d.getItem(COSName.JS) != null) scripts = true; if (d.getItem("PieceInfo") != null) private = true }
         if (scripts) out += Finding(Level.MINOR, tr("Scripts"), tr("Small programs that run when someone opens it"))

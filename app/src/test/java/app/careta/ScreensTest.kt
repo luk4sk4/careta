@@ -63,25 +63,43 @@ class ScreensTest {
     /** All that is on the screen, with a sheet over the rest. */
     private fun shot(name: String) { ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/$name.png") }
     private fun shot(name: String, content: @Composable () -> Unit) {
-        ui.setContent { CaretaTheme(content) }
+        ui.setContent { Cloak(looks[11].palette, content) }
         save(name)
     }
     private fun save(name: String) { ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle(); ui.onRoot().captureRoboImage("build/screens/$name.png") }
-    private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { CaretaTheme { App(store, nav) } } }
+    private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { App(store, nav) } }
+    /** With the start behind, which is where leaving goes. */
+    private fun over(s: Screen) = Navigator(listOf(Screen.Home, s)).also { nav -> ui.setContent { App(store, nav) } }
 
+    /** A recording as loud along the way as [Voice.levels] says of this one, which goes up and down. */
+    private val spoken = app.careta.core.Voice.levels(FloatArray(27_000) { i -> kotlin.math.sin(i * .3f) * kotlin.math.abs(kotlin.math.sin(i / 2_500f)) }, 27)
     @Test fun `a voice note gets another voice, and a new one each time`() {
         var made = 0; var closed = false; val file = java.io.File.createTempFile("audio", ".ogg").apply { writeText("sound") }
-        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit) = step(1f); override fun make(step: (Float) -> Unit) = file.also { made++; step(1f) }; override fun close() { closed = true } } }
-        val nav = app(Screen.Voice(Uri.parse("content://x/1"))); until("Listen to it first"); save("voice"); assertEquals(1, made)
-        ui.onNodeWithText("Try another voice").performClick(); soon { made == 2 }; until("Listen to it first")
+        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit) = spoken.also { step(1f) }; override fun make(step: (Float) -> Unit) = app.careta.media.Spoken(file, spoken.reversed()).also { made++; step(1f) }; override fun close() { closed = true } } }
+        val nav = over(Screen.Voice(Uri.parse("content://x/1"))); until("The new one"); save("voice"); assertEquals(1, made)
+        ui.onNodeWithText("Try another voice").performScrollTo().performClick(); soon { made == 2 }; until("The new one")
         ui.onNodeWithText("Share").performClick(); soon { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java)!!; assertEquals("audio/ogg", sent.type)
-        ui.runOnIdle { nav.tab(Screen.Home) }; soon { closed }
+        // It has gone somewhere, so nothing is lost for leaving.
+        ui.onNodeWithContentDescription("Close").performClick(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) }; soon { closed }
+    }
+    @Test fun `the new voice is saved once, and says where`() {
+        val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
+        val file = java.io.File.createTempFile("audio", ".ogg").apply { writeText("sound") }
+        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit) = spoken; override fun make(step: (Float) -> Unit) = app.careta.media.Spoken(file, spoken); override fun close() {} } }
+        app(Screen.Voice(Uri.parse("content://x/1"))); until("The new one"); ui.onNodeWithText("Save").performClick(); until("Saved in Download/Safe as"); save("voice-saved"); ui.onNodeWithText("Save").assertIsNotEnabled()
+        assertEquals("sound", media.rows.values.single().file.readText())
+    }
+    @Test fun `while it works it says how far it is, and leaving stops it`() {
+        val go = java.util.concurrent.CountDownLatch(1); var stopped = false; var closed = false
+        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit): List<Float> { step(1f); go.await(); try { step(1f) } catch (e: kotlinx.coroutines.CancellationException) { stopped = true; throw e }; return spoken }; override fun make(step: (Float) -> Unit) = error("It was left"); override fun close() { closed = true } } }
+        val nav = over(Screen.Voice(Uri.parse("content://x/1"))); until("55%"); save("waiting"); ui.onNodeWithContentDescription("Close").performClick(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) }
+        go.countDown(); soon { stopped && closed }
     }
 
     @Test fun `a recording that can't be opened says why`() {
-        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit): Unit = throw NotSafe("It’s too short."); override fun make(step: (Float) -> Unit) = error("no"); override fun close() {} } }
-        app(Screen.Voice(Uri.parse("content://x/1"))); until("It’s too short."); ui.onNodeWithText("Close").assertExists()
+        openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit): List<Float> = throw NotSafe("It’s too short."); override fun make(step: (Float) -> Unit) = error("no"); override fun close() {} } }
+        val nav = over(Screen.Voice(Uri.parse("content://x/1"))); until("It’s too short."); save("voice-refused"); ui.onNodeWithText("Close").performClick(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) }
     }
 
     /** Without asking the screen something, Android's queue doesn't move. */
@@ -441,8 +459,8 @@ class ScreensTest {
             override fun close() {}
         } }
     }
-    private val found = listOf(Finding(Level.CRITICAL, "Covered text you can still copy", "“48.200 €”\n“Calle Mayor 12”"), Finding(Level.CRITICAL, "2 comments or drawings", "By Ana López\n“¿Bajamos el precio?”"),
-        Finding(Level.WHO, "Who wrote it", "Ana López"), Finding(Level.WHO, "When it was made", "Created 3 September 2026, 18:22\nTime zone UTC+02:00"), Finding(Level.MINOR, "Which program made it", "Microsoft® Word para Microsoft 365"))
+    private val found = listOf(Finding(Level.WHO, "Author", "Ana López", brief = true), Finding(Level.CRITICAL, "Covered text you can still copy", "“48.200 €”\n“Calle Mayor 12”\n“Calle Menor 3”\n“The last one”"), Finding(Level.CRITICAL, "2 comments or drawings", "By Ana López\n“¿Bajamos el precio?”"),
+        Finding(Level.WHO, "Date", "Created 3 September 2026, 18:22\nTime zone UTC+02:00", brief = true), Finding(Level.MINOR, "Program", "Microsoft® Word para Microsoft 365", brief = true))
     private val comments = Ask("This PDF has comments", "Take them out", "Notes go. Highlights and drawings become part of the page.", "Keep them", "They get the made-up name and dates.")
 
     @Test fun `each kind of file opens its own screen`() {
@@ -457,29 +475,44 @@ class ScreensTest {
     }
     @Test fun documentCopy() {
         val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
-        val makes = mutableListOf<String>(); doc(found, comments, signed = true, makes = makes)
-        app(Screen.Doc(Uri.parse("content://x/1"))); ui.waitUntil(10_000) { ui.onAllNodesWithText("This file gives away 5 things").fetchSemanticsNodes().isNotEmpty() }; save("doc")
-        val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); val copy = "Copy as ${who.cityKey}"
-        ui.onNodeWithText(copy).assertIsNotEnabled(); ui.onNodeWithText("Keep them").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("Name of the copy").performScrollTo().performTextReplacement("Nota de Ana"); save("doc-end"); ui.onNodeWithText("This name still says “Ana”.").assertExists()
-        ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("bad"); ui.onNodeWithText(copy).performClick()
-        ui.waitUntil(10_000) { ui.onAllNodesWithText("No copy was made. Page 2 would look different.").fetchSemanticsNodes().isNotEmpty() }; save("doc-problem")
-        ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("Contrato"); ui.onNodeWithText(copy).performClick()
-        ui.waitUntil(10_000) { ui.onAllNodesWithText("Copy ready").fetchSemanticsNodes().isNotEmpty() }; save("doc-done")
-        assertEquals(listOf("${who.name}|true|bad", "${who.name}|true|Contrato"), makes)
+        val makes = mutableListOf<String>(); doc(found, comments, signed = true, makes = makes); val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); val copy = "As ${who.cityName}"
+        // Five things inside, and its own name.
+        app(Screen.Doc(Uri.parse("content://x/1"))); until("Gives away 6 things"); save("doc"); ui.onNodeWithText("Contrato Ana López.pdf").assertExists(); ui.onNodeWithText("The signature only counts on the original.").assertExists()
+        assertTrue(ui.onNodeWithText("2 comments or drawings").fetchSemanticsNode().positionInRoot.y < ui.onNodeWithText("Author").fetchSemanticsNode().positionInRoot.y)
+        ui.onNodeWithText("Name of the copy").performScrollTo().performClick(); ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("Nota de Ana"); shot("doc-name"); ui.onAllNodesWithText("This name still says “Ana”.").onLast().assertExists()
+        ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("bad"); ui.onNodeWithText("Done").performClick(); ui.waitForIdle(); ui.onNodeWithText("This name still says “Ana”.").assertDoesNotExist()
+        // What to do with the comments is asked when the copy is, and closing the question makes none.
+        ui.onNodeWithText(copy).performClick(); until("This PDF has comments"); shot("doc-question"); androidx.test.espresso.Espresso.pressBack(); ui.waitForIdle(); assertTrue(makes.isEmpty())
+        ui.onNodeWithText(copy).performClick(); until("This PDF has comments"); ui.onNodeWithText("Keep them").performClick(); until("No copy was made. Page 2 would look different."); save("doc-problem")
+        ui.onNodeWithText("Name of the copy").performScrollTo().performClick(); ui.onNodeWithContentDescription("Name of the copy").performTextReplacement("Contrato"); ui.onNodeWithText("Done").performClick(); ui.waitForIdle()
+        ui.onNodeWithText("No data").performClick(); until("This PDF has comments"); ui.onNodeWithText("Take them out").performClick(); until("Copy ready"); save("doc-done")
+        assertEquals(listOf("${who.name}|true|bad", "null|false|Contrato"), makes); ui.onNodeWithText("Contrato.pdf").assertExists()
+        ui.onNodeWithText("Share").performClick(); val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java)!!
+        assertEquals("application/pdf", sent.type); assertEquals("x", ui.activity.contentResolver.openInputStream(sent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)!!)!!.readBytes().decodeToString())
     }
-    @Test fun documentClean() { doc(emptyList(), null, people = emptySet()); app(Screen.Doc(Uri.parse("content://x/1"))); ui.waitUntil(10_000) { ui.onAllNodesWithText("This file gives nothing away").fetchSemanticsNodes().isNotEmpty() }; save("doc-clean"); ui.onNodeWithText("Copy with nothing").assertIsEnabled() }
-    @Test fun documentRefused() { doc(emptyList(), null, fail = "This PDF needs a password. Careta doesn’t open protected files."); app(Screen.Doc(Uri.parse("content://x/1"))); ui.waitUntil(10_000) { ui.onAllNodesWithText("No copy of this one").fetchSemanticsNodes().isNotEmpty() }; save("doc-refused") }
+    @Test fun documentClean() { doc(emptyList(), null, people = emptySet()); app(Screen.Doc(Uri.parse("content://x/1"))); until("It says nothing about you"); save("doc-clean"); ui.onNodeWithText("No data").assertIsEnabled() }
+    @Test fun documentRefused() { doc(emptyList(), null, fail = "This PDF needs a password. Careta doesn’t open protected files."); val nav = over(Screen.Doc(Uri.parse("content://x/1"))); until("There’s no copy"); save("doc-refused"); ui.onNodeWithText("Close").performClick(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) } }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallDocument() { RuntimeEnvironment.setFontScale(1.5f); doc(found, comments); app(Screen.Doc(Uri.parse("content://x/1"))); until("Gives away 6 things"); save("doc-small"); ui.onNodeWithText("No data").assertIsDisplayed(); ui.onNodeWithText("Name of the copy").performScrollTo().assertIsDisplayed() }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallVoice() {
+        RuntimeEnvironment.setFontScale(1.5f); val file = java.io.File.createTempFile("audio", ".ogg"); openVoice = { _, _ -> object : VoiceWork { override fun read(step: (Float) -> Unit) = spoken; override fun make(step: (Float) -> Unit) = app.careta.media.Spoken(file, spoken); override fun close() {} } }
+        app(Screen.Voice(Uri.parse("content://x/1"))); until("The new one"); save("voice-small"); ui.onNodeWithText("Yours").performScrollTo().assertIsDisplayed(); ui.onNodeWithText("Share").assertIsDisplayed()
+    }
+    @Test fun `stopping a copy goes back to what the document says`() {
+        val go = java.util.concurrent.CountDownLatch(1); doc(found, null); val real = openDoc; var stopped = false
+        openDoc = { c, u -> val d = real(c, u); object : DocWork by d { override fun make(who: Author?, keep: Boolean, name: String, step: (Float) -> Unit): Made { step(.3f); go.await(); try { step(.6f) } catch (e: kotlinx.coroutines.CancellationException) { stopped = true; throw e }; return d.make(who, keep, name, step) } } }
+        app(Screen.Doc(Uri.parse("content://x/1"))); until("Gives away 6 things"); ui.onNodeWithText("No data").performClick(); until("30%"); ui.onNodeWithContentDescription("Close").performClick(); until("Gives away 6 things")
+        go.countDown(); soon { stopped }; ui.onNodeWithText("Copy ready").assertDoesNotExist()
+    }
     @Test fun documentShare() {
         val pm = org.robolectric.Shadows.shadowOf(ui.activity.packageManager)
         for ((name, label) in listOf("com.instagram.android" to "Instagram", "com.wallapop" to "Wallapop", "mail" to "Email")) {
             val c = android.content.ComponentName(name, "$name.A"); pm.addActivityIfNotPresent(c).also { it.exported = true; it.nonLocalizedLabel = label }; pm.addIntentFilterForActivity(c, android.content.IntentFilter("android.intent.action.SEND", "application/pdf").apply { addCategory("android.intent.category.DEFAULT") })
         }
         val makes = mutableListOf<String>(); doc(found, null, makes = makes); var closed = false
-        ui.setContent { CaretaTheme { DocScreen(store.now, Uri.parse("content://x/1"), sending = true) { closed = true } } }
-        ui.waitUntil(10_000) { ui.onAllNodesWithText("Choose where to send it").fetchSemanticsNodes().isNotEmpty() }; save("doc-sending"); ui.onNodeWithText("Choose where to send it").performClick()
-        ui.onNodeWithText("Wallapop").performClick(); ui.onNodeWithText("Nothing").assertExists(); ui.onNodeWithText("Email").performClick(); save("doc-where")
-        val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); ui.onNodeWithText("Share as ${who.cityKey}").performClick(); ui.waitUntil(10_000) { closed }
+        ui.setContent { DocScreen(store.now, Uri.parse("content://x/1"), sending = true) { closed = true } }
+        until("Gives away 6 things"); save("doc-sending"); ui.onNodeWithText("Share").performClick(); save("doc-where")
+        ui.onNodeWithText("Wallapop").performClick(); ui.onNodeWithText("No data").assertExists(); ui.onNodeWithText("Share").assertExists(); ui.onNodeWithText("Email").performClick()
+        val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); ui.onNodeWithText(who.name).assertExists(); ui.onNodeWithText("As ${who.cityName}").performClick(); soon { closed }
         val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity; assertEquals("mail", sent.component!!.packageName); assertEquals("application/pdf", sent.type); assertEquals(listOf("${who.name}|false|Contrato"), makes)
     }
 }

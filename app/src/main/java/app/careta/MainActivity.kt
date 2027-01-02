@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import app.careta.data.Store
 import app.careta.ui.Away
-import app.careta.ui.CaretaTheme
 import app.careta.ui.Gate
 import app.careta.work.Watcher
 
@@ -28,7 +27,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         open = !store.now.settings.lock
-        setContent { CaretaTheme { Gate(store, open, ::unlock) } }
+        setContent { Gate(store, open, ::unlock) }
         if (!open) unlock()
     }
 

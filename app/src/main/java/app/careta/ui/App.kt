@@ -127,9 +127,6 @@ fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
     if (open) App(store, nav, kept) else Locked(state.today().slot, onUnlock)
 }
 
-/** Screens still without the new look, which are light. */
-private val Screen.old get() = this is Screen.Doc || this is Screen.Voice
-
 @Composable
 fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
     val state by store.state.collectAsStateWithLifecycle(); val context = LocalContext.current
@@ -139,12 +136,10 @@ fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveab
         BackHandler(nav.stack.size > 1) { nav.back() }
         Column {
             val top = nav.top
-            Bars(when (top) { Screen.Home -> !state.settings.auto || month.on != Color.White; is Screen.Edit -> looks[top.slot].text != Color.White; Screen.Text -> true; else -> top.old })
+            Bars(when (top) { Screen.Home -> !state.settings.auto || month.on != Color.White; is Screen.Edit -> looks[top.slot].text != Color.White; Screen.Text -> true; else -> false })
             // Closing a screen forgets what it had. Opening another on top, or changing tab, doesn't.
             DisposableEffect(top.key) { onDispose { if (top !in nav.stack && top !in Screen.tabs) kept.removeState(top.key) } }
-            Box(Modifier.weight(1f)) { kept.SaveableStateProvider(top.key) {
-                if (top.old) CaretaTheme { Box(Modifier.fillMaxSize().background(Ground)) { Show(top, store, state, nav) } } else Show(top, store, state, nav)
-            } }
+            Box(Modifier.weight(1f)) { kept.SaveableStateProvider(top.key) { Show(top, store, state, nav) } }
             if (top in Screen.tabs && !nav.busy) Tabs(nav, state.problems.isNotEmpty())
         }
     } }
@@ -162,7 +157,7 @@ private fun Show(s: Screen, store: Store, state: AppState, nav: Navigator) = whe
     is Screen.Edit -> Cloak(looks[s.slot].palette) { EditIdentity(store, state, s.slot, nav) }
     is Screen.Compare -> Compare(store, state, s.copy, nav)
     Screen.Inspector -> Inspector(nav)
-    is Screen.Voice -> VoiceScreen(s.uri) { nav.back() }
+    is Screen.Voice -> VoiceScreen(state.today().slot, s.uri) { nav.back() }
     Screen.Text -> TextScreen(store, "", null, LocalContext.current.let { c -> remember { Drafts(c) } }, nav::back)
     Screen.Apps -> Apps(store, state, nav)
     Screen.Settings -> SettingsScreen(store, state, nav)

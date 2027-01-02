@@ -1,7 +1,7 @@
 <resources>
-    <color name="ground">#EDF1F5</color>
+    <color name="ground">#14213A</color>
     <color name="yellow">#F7C02D</color>
-    <style name="Careta" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Careta" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
     </style>
 </resources>

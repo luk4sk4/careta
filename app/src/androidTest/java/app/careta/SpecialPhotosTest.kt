@@ -175,7 +175,7 @@ class SpecialPhotosTest {
             val said = runCatching {
                 val f = processor.facts(uri); assertTrue(f.width > 0)
                 for ((slot, id) in listOf("disguised" to identity, "galaxy" to identity.copy(phoneKey = "s24"), "clean" to null)) File(out, "$name.$slot.jpg").writeBytes(processor.make(uri, 5, id, DateMode.KEEP, 9).bytes)
-                "${"HDR ".takeIf { Build.VERSION.SDK_INT >= 34 && BitmapFactory.decodeFile(File(out, "$name.disguised.jpg").path)?.hasGainmap() == true } ?: ""}${f.width}x${f.height} ${f.phone} ${f.taken} ${f.leaks.map { it.title + ": " + it.detail }}"
+                "${"HDR ".takeIf { Build.VERSION.SDK_INT >= 34 && BitmapFactory.decodeFile(File(out, "$name.disguised.jpg").path)?.hasGainmap() == true } ?: ""}${f.width}x${f.height} ${f.phone} ${f.taken} ${f.leaks.map { it.what + ": " + it.value }}"
             }.getOrElse { "$it <- ${it.cause}" }
             Log.i("special", "$name: $said")
         }

@@ -70,7 +70,7 @@ class VoiceNotesTest {
     @Test fun aNoteComesOutWithAnotherVoiceAndNothingElse() {
         record(6, 120f); assertNotNull("the recording should say where", says(note, MediaMetadataRetriever.METADATA_KEY_LOCATION))
         val work = Audios(app, Uri.fromFile(note)); work.read {}; assertEquals(6f, work.sound.size / 16_000f, 0.2f); assertEquals(120f, Voice.middle(Voice.pitches(work.sound)), 8f)
-        val first = work.make {}; val second = work.make {}
+        val first = work.make {}.file; val second = work.make {}.file
         for (f in listOf(first, second)) {
             for (key in listOf(MediaMetadataRetriever.METADATA_KEY_LOCATION, MediaMetadataRetriever.METADATA_KEY_DATE, MediaMetadataRetriever.METADATA_KEY_TITLE)) assertNull(says(f, key))
             val e = MediaExtractor().apply { setDataSource(f.path) }; assertEquals(1, e.trackCount); assertEquals("audio/opus", e.getTrackFormat(0).getString(MediaFormat.KEY_MIME)); e.release()
@@ -100,7 +100,7 @@ class VoiceNotesTest {
         val work = Audios(app, Uri.fromFile(note)); var t = System.nanoTime(); fun took() = ((System.nanoTime() - t) / 1e9).also { t = System.nanoTime() }
         var most = 0L; fun look() { most = maxOf(most, Runtime.getRuntime().run { totalMemory() - freeMemory() }) }
         work.read { look() }; tell("$minutes min: read in %.1f s".format(took())); val parts = ArrayList<String>(); val from = t
-        val f = work.make { look(); parts += "%.0f%% %.1f".format(it * 100, (System.nanoTime() - from) / 1e9) }
+        val f = work.make { look(); parts += "%.0f%% %.1f".format(it * 100, (System.nanoTime() - from) / 1e9) }.file
         tell("$minutes min: seconds at each step: " + parts.filterIndexed { i, _ -> i % maxOf(1, parts.size / 14) == 0 || i > parts.size - 6 }.joinToString())
         tell("$minutes min: new voice in %.1f s, ${f.length() / 1024} KB, at most ${most shr 20} MB in use of ${Runtime.getRuntime().maxMemory() shr 20}".format(took()))
         assertEquals(minutes * 60f, says(f, MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() / 1000f, minutes * 60 * 0.08f); work.close()

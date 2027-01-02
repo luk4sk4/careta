@@ -33,7 +33,7 @@ class KeepTest {
         store.update { s -> s.copy(ready = true, identities = Generator.year(11), copies = (0L until 60).map { Copy(it, 100 + it, 0, "a.jpg", System.currentTimeMillis()) }) }
         loadThumb = { _, _, _ -> scene(64, 64, 1).asImageBitmap() }; loadFacts = { _, _ -> null }
     }
-    private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { CaretaTheme { App(store, nav) } } }
+    private fun app(first: Screen) = Navigator(first).also { nav -> ui.setContent { App(store, nav) } }
     private fun until(what: String) = ui.waitUntil(5_000) { ui.onAllNodes(hasText(what, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun `a text is still there after leaving the screen`() {
@@ -59,7 +59,7 @@ class KeepTest {
     }
 
     @Test fun `a text is there even after Android closes the app, until it is deleted`() {
-        val saved = StateRestorationTester(ui); saved.setContent { CaretaTheme { Gate(store, true) {} } }
+        val saved = StateRestorationTester(ui); saved.setContent { Gate(store, true) {} }
         ui.onNodeWithText("Text for an AI").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What the AI reads")
         val fake = Drafts(ui.activity).let { d -> saved.emulateSavedInstanceStateRestore(); until("What the AI reads"); d.read(7).swaps.first { it.real == "Marta" }.fake }
@@ -70,7 +70,7 @@ class KeepTest {
     }
 
     @Test fun `unlocking goes back to where the person was`() {
-        val open = mutableStateOf(true); ui.setContent { CaretaTheme { Gate(store, open.value) {} } }
+        val open = mutableStateOf(true); ui.setContent { Gate(store, open.value) {} }
         ui.onNodeWithText("Text for an AI").performScrollTo().performClick(); ui.onNodeWithContentDescription("Your text").performTextInput("Hola")
         ui.runOnIdle { open.value = false }; ui.onNodeWithText("Careta is locked").assertExists(); ui.onNodeWithContentDescription("Your text").assertDoesNotExist()
         ui.runOnIdle { open.value = true }; ui.onNodeWithContentDescription("Your text").assertTextContains("Hola")
@@ -94,16 +94,16 @@ class KeepTest {
     }
 
     @Test fun `a change in an identity can be undone even after Android closes the app`() {
-        val saved = StateRestorationTester(ui); val nav = Navigator(listOf(Screen.Home, Screen.Edit(3))); saved.setContent { CaretaTheme { App(store, nav) } }; val before = store.now.identity(3)
+        val saved = StateRestorationTester(ui); val nav = Navigator(listOf(Screen.Home, Screen.Edit(3))); saved.setContent { App(store, nav) }; val before = store.now.identity(3)
         ui.onNodeWithText("Somebody else").performClick(); assertNotEquals(before, store.now.identity(3)); saved.emulateSavedInstanceStateRestore()
         ui.onNodeWithText("Undo").performClick(); assertEquals(before, store.now.identity(3))
     }
 
     @Test fun `a new voice asks before it is lost`() {
         val file = java.io.File.createTempFile("audio", ".ogg").apply { writeText("sound") }
-        openVoice = { _, _ -> object : app.careta.media.VoiceWork { override fun read(step: (Float) -> Unit) = step(1f); override fun make(step: (Float) -> Unit) = file; override fun close() {} } }
-        val nav = app(Screen.Home); ui.runOnIdle { nav.open(Screen.Voice(Uri.parse("content://x/1"))) }; until("Listen to it first"); ui.onNodeWithContentDescription("Back").performClick()
-        ui.onNodeWithText("Leave without this voice?").assertExists(); shot("leave-voice"); ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) }
+        openVoice = { _, _ -> object : app.careta.media.VoiceWork { override fun read(step: (Float) -> Unit) = listOf(1f, .5f).also { step(1f) }; override fun make(step: (Float) -> Unit) = app.careta.media.Spoken(file, listOf(.5f, 1f)); override fun close() {} } }
+        val nav = app(Screen.Home); ui.runOnIdle { nav.open(Screen.Voice(Uri.parse("content://x/1"))) }; until("The new one"); ui.onNodeWithContentDescription("Close").performClick()
+        ui.onNodeWithText("Leave without this voice?").assertExists(); ui.onNodeWithText("Stay here").performClick(); ui.waitForIdle(); ui.onNodeWithText("Leave without this voice?").assertDoesNotExist(); ui.onNodeWithContentDescription("Close").performClick(); ui.onNodeWithText("Leave").performClick(); ui.waitForIdle(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) }
     }
 
     @Test fun `what was covered asks before it is lost`() {
