@@ -117,6 +117,11 @@ class KeepTest {
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(2, closed) }
     }
 
+    @Test fun `opening the app again doesn't put another on top`() {
+        val icon = ui.activity.packageManager.getLaunchIntentForPackage(ui.activity.packageName)!!; val main = ui.activity.packageManager.getActivityInfo(icon.component!!, 0)
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP, main.launchMode)
+    }
+
     @Test fun `every screen can be opened again from what is saved`() {
         val u = Uri.parse("content://media/a b/1?x=y"); val all = Screen.tabs + listOf(Screen.Doc(u), Screen.Video(u), Screen.Voice(u), Screen.Edit(7), Screen.Compare(store.now.copies[3]), Screen.Inspector, Screen.Text, Screen.Rules, Screen.Settings)
         assertEquals(all, all.map { Screen.of(it.key) }); assertEquals(all.size, all.map { it.key }.toSet().size); assertNull(Screen.of("Gone"))

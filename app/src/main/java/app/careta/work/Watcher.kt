@@ -6,7 +6,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
@@ -19,7 +18,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import app.careta.MainActivity
 import app.careta.R
 import app.careta.data.AppState
 import app.careta.data.Store
@@ -59,7 +57,7 @@ class TidyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = c.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("change", tr("Identity changes"), NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName)!!, PendingIntent.FLAG_IMMUTABLE) // as its icon does, so it goes back to what was open
         // The identity stays out of the lock screen; people nearby don't need to know it.
         manager.notify(1, NotificationCompat.Builder(c, "change").setSmallIcon(R.drawable.ic_mask)
             .setContentTitle(tr("You have a new identity")).setContentText(tr("Open Careta to see who you are this month."))
