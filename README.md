@@ -206,6 +206,17 @@ Needs JDK 17 or newer and the Android SDK.
 Release builds are signed when `signing.properties` and `careta.jks` are in this folder. Keep both private and safe:
 updates only install over the current app if they are signed with the same key.
 
+R8 takes out of a release what Careta doesn't use, so what goes wrong there may not show in the other tests. These run on a phone with that same
+build, and say in the log how long the slow parts take with its newest photo:
+
+    ./gradlew -PtestBuildType=release :app:assembleRelease :app:assembleReleaseAndroidTest
+    adb install -r app/build/outputs/apk/release/app-release.apk
+    adb install -r app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+    adb shell am instrument -w -e speed 5 app.careta.test/androidx.test.runner.AndroidJUnitRunner
+    adb logcat -d -s speed
+
+`app/src/main/baseline-prof.txt` says what Android should translate before the first start.
+
 The part in `core/` doesn't need the Android SDK. This compiles it and runs its tests, videos included:
 
     ./gradlew -p core-tests test
@@ -270,6 +281,7 @@ The screens come from an emulator with invented data. The photos in them are fro
 **1.5** (not released yet)
 
 - A new look, in the colours of the mask of each month, with what you send on the home screen and one button that takes any file
+- It opens sooner, finds faces and writing in less time, and takes up less than half the space
 - Several copies can be shared, kept or deleted at once
 - Copies of an ID for one use, marked with who they are for
 - Text for an AI: made-up data instead of yours, and yours back in the answer. Also on a computer, for the clipboard

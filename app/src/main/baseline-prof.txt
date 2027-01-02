@@ -1,0 +1,20 @@
+# What Android translates ahead of time when Careta is installed, so its first start and the first look at each screen aren't
+# slower than the rest. Compose and other libraries bring their own. Documents and voice stay out: they'd only make it larger.
+Lapp/careta/*;
+HSPLapp/careta/*;->**(**)**
+Lapp/careta/ui/**;
+HSPLapp/careta/ui/**;->**(**)**
+Lapp/careta/data/**;
+HSPLapp/careta/data/**;->**(**)**
+Lapp/careta/share/**;
+HSPLapp/careta/share/**;->**(**)**
+Lapp/careta/core/**;
+HSPLapp/careta/core/**;->**(**)**
+Lapp/careta/media/**;
+HSPLapp/careta/media/**;->**(**)**
+Lapp/careta/work/**;
+HPLapp/careta/work/**;->**(**)**
+Lkotlinx/serialization/**;
+HSPLkotlinx/serialization/**;->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/coroutines/**;->**(**)**

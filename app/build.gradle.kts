@@ -34,7 +34,14 @@ android {
         }
     }
     buildTypes {
-        release { signingConfig = signingConfigs.findByName("release") }
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            isMinifyEnabled = true; isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
+            // The tests call what the app itself may not, so that stays too.
+            if (providers.gradleProperty("testBuildType").orNull == "release") proguardFile("tests.pro")
+            testProguardFile("tests-apk.pro")
+        }
     }
     // To try the build people get on a phone: -PtestBuildType=release.
     testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
