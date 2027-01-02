@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -212,14 +214,15 @@ private fun Line3(label: String, a: String?, b: String?, head: Boolean = false) 
 fun Inspector(store: Store, state: AppState, nav: Navigator, chosen: Long? = null) {
     val context = LocalContext.current
     val library = remember { Library(context) }
-    var id by remember { mutableStateOf(chosen) }
+    var id by rememberSaveable { mutableStateOf(chosen) }
+    val place = rememberLazyGridState() // here, and not with the photos, so it is still there after looking at one
     val recent by produceState(emptyList<Long>()) { value = withContext(Dispatchers.IO) { runCatching { library.recent(120) }.getOrDefault(emptyList()) } }
     val current = id
     Column(Modifier.fillMaxSize()) {
         Bar(tr("Scan a photo"), { if (id != null && chosen == null) id = null else nav.back() })
         if (current == null) {
             Note(tr("Pick a photo to see what it gives away."), Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
-            LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), place, contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(recent, key = { it }) { p -> Photo(library.uri(p), Modifier.aspectRatio(1f).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = tr("Inspect")) { id = p }, tr("Photo")) }
             }
         } else Report(library.uri(current), video = false) { id = null }

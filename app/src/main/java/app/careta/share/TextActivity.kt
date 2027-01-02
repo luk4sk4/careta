@@ -17,6 +17,6 @@ class TextActivity : ComponentActivity() {
         val chosen = intent.action == Intent.ACTION_PROCESS_TEXT
         val text = (if (chosen) intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) else intent.getCharSequenceExtra(Intent.EXTRA_TEXT))?.toString().orEmpty()
         val replace = if (chosen && !intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)) { new: String -> setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, new)); finish() } else null
-        setContent { CaretaTheme { TextScreen(Store.get(this), text, replace, ::finish) } }
+        setContent { CaretaTheme { TextScreen(Store.get(this), text, replace, onClose = ::finish) } }
     }
 }

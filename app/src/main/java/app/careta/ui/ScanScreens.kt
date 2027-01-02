@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,8 +139,8 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
     var stage by remember { mutableStateOf<Stage>(Stage.Reading) }
     var doc by remember { mutableStateOf<DocWork?>(null) }
     var report by remember { mutableStateOf<Report?>(null) }
-    var keep by remember { mutableStateOf<Boolean?>(null) }
-    var name by remember { mutableStateOf("") }
+    var keep by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
     var progress by remember { mutableFloatStateOf(0f) }
     var working by remember { mutableStateOf<Job?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -154,7 +155,7 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
             withContext(Dispatchers.IO + NonCancellable) { doc = openDoc(context, uri) }
             val d = doc!!
             val r = heavy { d.scan(it) }
-            report = r; name = Names.suggest(d.name, r.people); if (r.ask == null) keep = false
+            report = r; if (name.isEmpty()) name = Names.suggest(d.name, r.people); if (r.ask == null) keep = false
             stage = Stage.Found
             awaitCancellation()
         } catch (e: NotSafe) {

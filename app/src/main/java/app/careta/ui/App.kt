@@ -11,17 +11,24 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.careta.data.Copy
+import app.careta.data.Drafts
 import app.careta.data.Store
+import app.careta.data.json
 
 /** Remembers that Careta itself opened another screen, such as the file picker, so coming back soon doesn't ask for the fingerprint. */
 object Away {
@@ -47,25 +54,59 @@ sealed interface Screen {
     data class Voice(val uri: Uri) : Screen
     data object Rules : Screen
     data object Settings : Screen
+
+    /** A name for what is remembered about this screen, which also says how to open it again. */
+    val key get() = when (this) {
+        is Doc -> "Doc $uri"; is Video -> "Video $uri"; is Voice -> "Voice $uri"; is Edit -> "Edit $slot"; is Compare -> "Compare ${json.encodeToString(Copy.serializer(), copy)}"
+        else -> toString()
+    }
+
+    companion object {
+        /** The ones with a button below. They remember where they were even after going to another. */
+        val tabs by lazy { listOf(Home, Identities, Scan, Photos) } // not before the screens themselves exist
+        private val plain by lazy { tabs + listOf(Inspector, Text, Rules, Settings) }
+        fun of(key: String): Screen? {
+            val what = key.substringAfter(' ', "")
+            return when (key.substringBefore(' ')) {
+                "Doc" -> Doc(Uri.parse(what)); "Video" -> Video(Uri.parse(what)); "Voice" -> Voice(Uri.parse(what)); "Edit" -> Edit(what.toInt())
+                "Compare" -> Compare(json.decodeFromString(Copy.serializer(), what)); else -> plain.firstOrNull { it.key == key }
+            }
+        }
+    }
 }
 
-class Navigator(first: Screen = Screen.Home) {
-    val stack = mutableStateListOf(first)
+class Navigator(screens: List<Screen>) {
+    constructor(first: Screen = Screen.Home) : this(listOf(first))
+    val stack = mutableStateListOf<Screen>().apply { addAll(screens) }
     val top get() = stack.last()
     fun open(s: Screen) { stack.add(s) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun tab(s: Screen) { stack.clear(); stack.add(Screen.Home); if (s != Screen.Home) stack.add(s) }
+
+    companion object {
+        val Saver = listSaver<Navigator, String>({ it.stack.map(Screen::key) }, { keys -> Navigator(keys.mapNotNull(Screen::of).ifEmpty { listOf(Screen.Home) }) })
+    }
+}
+
+/** The app, or the lock in front of it. Where the person was stays outside, so unlocking goes back there and not to the start. */
+@Composable
+fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
+    val nav = rememberSaveable(saver = Navigator.Saver) { Navigator() }; val kept = rememberSaveableStateHolder()
+    if (open) App(store, nav, kept) else Locked(onUnlock)
 }
 
 @Composable
-fun App(store: Store, nav: Navigator = remember { Navigator() }) {
-    val state by store.state.collectAsStateWithLifecycle()
+fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
+    val state by store.state.collectAsStateWithLifecycle(); val context = LocalContext.current
     Box(Modifier.fillMaxSize().background(Ground)) {
         if (!state.ready) { Setup(store, state); return@Box }
         BackHandler(nav.stack.size > 1) { nav.back() }
         Column {
-            Box(Modifier.weight(1f)) {
-                when (val s = nav.top) {
+            val top = nav.top
+            // Closing a screen forgets what it had. Opening another on top, or changing tab, doesn't.
+            DisposableEffect(top.key) { onDispose { if (top !in nav.stack && top !in Screen.tabs) kept.removeState(top.key) } }
+            Box(Modifier.weight(1f)) { kept.SaveableStateProvider(top.key) {
+                when (val s = top) {
                     Screen.Home -> Home(store, state, nav)
                     Screen.Identities -> Identities(store, state, nav)
                     Screen.Scan -> Scan(state, nav)
@@ -76,12 +117,12 @@ fun App(store: Store, nav: Navigator = remember { Navigator() }) {
                     is Screen.Compare -> Compare(store, state, s.copy, nav)
                     Screen.Inspector -> Inspector(store, state, nav)
                     is Screen.Voice -> VoiceScreen(s.uri) { nav.back() }
-                    Screen.Text -> TextScreen(store, "", null, nav::back)
+                    Screen.Text -> TextScreen(store, "", null, remember { Drafts(context) }, nav::back)
                     Screen.Rules -> Rules(store, state, nav)
                     Screen.Settings -> SettingsScreen(store, state, nav)
                 }
-            }
-            if (nav.top in listOf(Screen.Home, Screen.Identities, Screen.Scan, Screen.Photos)) Tabs(nav)
+            } }
+            if (top in Screen.tabs) Tabs(nav)
         }
     }
 }

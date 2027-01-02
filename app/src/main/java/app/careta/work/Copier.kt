@@ -6,9 +6,11 @@ import android.net.Uri
 import android.util.Log
 import app.careta.core.Rotation
 import app.careta.data.Copy
+import app.careta.data.Drafts
 import app.careta.data.NOTHING
 import app.careta.data.Problem
 import app.careta.data.Store
+import app.careta.data.Swaps
 import app.careta.data.UNKNOWN
 import app.careta.media.Access
 import app.careta.media.Library
@@ -30,6 +32,7 @@ import java.time.LocalDate
 /** Makes copies for the Safe album and keeps the list of them honest. */
 class Copier(context: Context) {
     private val store = Store.get(context)
+    private val drafts = Drafts(context); private val swaps = Swaps(context)
     private val library = Library(context)
     private val processor = Processor(context)
     private val videos = Videos(context)
@@ -128,6 +131,8 @@ class Copier(context: Context) {
         val gone = (old + kept.filter { !library.exists(it.id, it.video) }).map { it.id }.toSet()
         store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems.filter { p -> library.exists(p.sourceId, p.video) }) }
         library.clearShared(now - 86_400_000L)
+        // Reading them deletes what is too old.
+        store.now.settings.keepDays.let { drafts.read(it); swaps.all(it) }
     }
 
     /** Watching starts from now; older photos are left alone. */

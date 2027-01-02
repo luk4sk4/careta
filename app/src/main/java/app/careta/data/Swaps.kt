@@ -19,22 +19,24 @@ class Swaps(context: Context) {
     private fun read(days: Int) = runCatching { json.decodeFromString(list, file.readFully().decodeToString()) }.getOrDefault(emptyList()).filter { it.day > LocalDate.now().toEpochDay() - days }
 
     /** Those used in the last [days]. The older ones are deleted. */
-    fun all(days: Int): List<Swap> {
+    fun all(days: Int): List<Swap> = synchronized(lock) {
         if (!file.baseFile.exists()) return emptyList()
         val kept = read(days); write(kept); return kept.map { it.swap }
     }
 
-    fun keep(used: List<Swap>, days: Int) {
+    fun keep(used: List<Swap>, days: Int): Unit = synchronized(lock) {
         if (used.isEmpty()) return
         val today = LocalDate.now().toEpochDay(); val keys = used.mapTo(HashSet()) { it.key }
         write(read(days).filter { it.swap.key !in keys } + used.map { Kept(it, today) })
     }
 
-    fun forget() = file.delete()
+    fun forget() = synchronized(lock) { file.delete() }
 
     private fun write(kept: List<Kept>) {
         if (kept.isEmpty()) return forget()
         val out = file.startWrite()
         try { out.write(json.encodeToString(list, kept).toByteArray()); file.finishWrite(out) } catch (e: Exception) { file.failWrite(out); throw e }
     }
+
+    private companion object { val lock = Any() }
 }

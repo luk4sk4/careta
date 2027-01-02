@@ -127,6 +127,10 @@ or a street. The numbers come from ranges nobody has been given: phones starting
 [keeps for when mobiles need more](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2010-5251), or with 99, which [has no use yet](https://www.boe.es/buscar/act.php?id=BOE-A-2004-21841), accounts of a bank that doesn't exist, and `example.com`. What stands for what stays in a
 private file on the phone, for as many days as copies do.
 
+What you write, and the answer you paste, are still there when you come back to the screen. They stay in another private file (`data/Draft.kt`)
+until you delete them, and for no more days than copies do. Text that comes from another app is not kept there, and never shows the one that is: that
+way in doesn't ask for the fingerprint.
+
 **How you write** (`core/Style.kt`). It can also remove habits a program can count: emojis, laughs, exclamations, shortened words, missing
 accents, fillers, favourite connectors and very long sentences. It makes two texts harder to link, not impossible, and nobody has measured by how
 much yet. The other choice adds a line that asks the AI to rewrite the text. In
