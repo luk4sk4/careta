@@ -226,7 +226,7 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
             Arrangement.spacedBy(18.dp),
         ) {
-            Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are these {0} going?", photos.size), 28.sp, Modifier.padding(horizontal = 20.dp), FontWeight.Bold)
+            Title(if (photos.size == 1) tr("Where is it going?") else tr("Where are these {0} going?", photos.size), 28.sp, Modifier.padding(horizontal = 20.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp)) {
                 item { AppChoice(safe, app == safe) { app = safe; problem = null } }
                 items(apps, key = { it.app + it.activity }) { a -> AppChoice(a, a == app) { app = a; problem = null } }

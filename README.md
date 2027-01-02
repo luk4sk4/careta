@@ -318,5 +318,5 @@ Careta is free software under the [GNU Affero General Public License 3.0](LICENS
 ## Libraries
 
 PDFBox for Android 2.0.27.0 (Apache License 2.0), Bouncy Castle 1.87 (MIT-style licence), AndroidX and Kotlin (Apache
-License 2.0). Models: YuNet for faces (MIT) and PP-OCRv3 text detection (Apache License 2.0), with their licences in
-`licenses/`. Fonts: Gabarito and Instrument Sans (SIL Open Font License).
+License 2.0). Models: YuNet for faces (MIT) and PP-OCRv3 text detection (Apache License 2.0). Fonts: Platypi and Host
+Grotesk (SIL Open Font License), cut down to the letters the app needs. Their licences are in `licenses/`.

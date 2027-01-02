@@ -42,9 +42,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
@@ -63,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -83,10 +82,10 @@ val Sky = Color(0xFFA9D3F2)
 val Danger = Color(0xFFA32A12)
 val Off = Color(0xFF7C899C)
 
-val Gabarito = FontFamily(Font(R.font.gabarito_700, FontWeight.Bold), Font(R.font.gabarito_800, FontWeight.ExtraBold))
-val Instrument = FontFamily(
-    Font(R.font.instrument_400, FontWeight.Normal), Font(R.font.instrument_600, FontWeight.SemiBold), Font(R.font.instrument_700, FontWeight.Bold),
-)
+/** For names and titles, always in its heaviest weight. */
+val Platypi = FontFamily(Font(R.font.platypi_800, FontWeight.ExtraBold))
+/** For everything to read. */
+val Host = FontFamily(Font(R.font.host_400, FontWeight.Normal), Font(R.font.host_600, FontWeight.SemiBold), Font(R.font.host_700, FontWeight.Bold))
 
 @Composable
 fun CaretaTheme(content: @Composable () -> Unit) = MaterialTheme(
@@ -95,77 +94,17 @@ fun CaretaTheme(content: @Composable () -> Unit) = MaterialTheme(
         onSurfaceVariant = Muted, outline = Off, error = Danger, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White, surfaceContainerLow = Ground,
     ),
     typography = Typography().run {
-        copy(bodyLarge = bodyLarge.copy(fontFamily = Instrument), bodySmall = bodySmall.copy(fontFamily = Instrument), bodyMedium = bodyMedium.copy(fontFamily = Instrument, fontSize = 16.sp, lineHeight = 22.sp))
+        copy(bodyLarge = bodyLarge.copy(fontFamily = Host), bodySmall = bodySmall.copy(fontFamily = Host), bodyMedium = bodyMedium.copy(fontFamily = Host, fontSize = 16.sp, lineHeight = 22.sp))
     },
 ) {
     CompositionLocalProvider(
         LocalContentColor provides Ink,
-        LocalTextStyle provides TextStyle(fontFamily = Instrument, fontSize = 16.sp, lineHeight = 22.sp, color = Ink),
+        LocalTextStyle provides TextStyle(fontFamily = Host, fontSize = 16.sp, lineHeight = 22.sp, color = Ink),
         content = content,
     )
 }
 
-/** The twelve masks: a face, its colours and the colour behind it. */
-class MaskLook(val back: Color, val face: Int, val eyes: Int, val mouth: Int, val detail: Int, val main: Color, val half: Color, val accent: Color) {
-    val text get() = if (back == Green || back == Blue) Color.White else Ink
-}
-
-private val W = Color.White
-val looks = listOf( // January first
-    MaskLook(Sky, 1, 2, 2, 1, Coral, W, Yellow), MaskLook(Pink, 2, 3, 1, 2, Green, Yellow, W), MaskLook(Green, 1, 0, 2, 0, Yellow, W, Coral),
-    MaskLook(Coral, 0, 1, 1, 3, Sky, W, Yellow), MaskLook(Blue, 2, 2, 0, 1, Pink, W, Yellow), MaskLook(W, 0, 3, 2, 2, Coral, Pink, Yellow),
-    MaskLook(Yellow, 1, 1, 0, 2, Green, Sky, W), MaskLook(Sky, 2, 0, 1, 0, W, Coral, Blue), MaskLook(Pink, 0, 2, 0, 1, Blue, W, Yellow),
-    MaskLook(Green, 2, 1, 2, 3, Pink, W, Coral), MaskLook(Coral, 1, 3, 1, 0, Yellow, W, Blue), MaskLook(Yellow, 0, 0, 0, 0, W, Blue, Coral),
-)
-
-private val faces = listOf(
-    "M14 22 Q60 4 106 22 Q112 84 60 134 Q8 84 14 22Z", "M20 40 Q20 8 60 8 Q100 8 100 40 L100 84 Q100 132 60 132 Q20 132 20 84Z",
-    "M12 10 L40 26 Q60 20 80 26 L108 10 Q116 90 60 132 Q4 90 12 10Z",
-).map(::path)
-private val halves = listOf(
-    "M60 13 Q86 13 106 22 Q112 84 60 134Z", "M60 8 Q100 8 100 40 L100 84 Q100 132 60 132Z", "M60 23 Q70 23 80 26 L108 10 Q116 90 60 132Z",
-).map(::path)
-private val eyes = listOf(
-    "M26 56 Q40 42 54 58 Q40 68 26 56Z M94 56 Q80 42 66 58 Q80 68 94 56Z",
-    "M31 58 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0Z M69 58 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0Z",
-    "M27 62 A13 13 0 0 1 53 62Z M67 62 A13 13 0 0 1 93 62Z", "M40 45 L52 58 L40 71 L28 58Z M80 45 L92 58 L80 71 L68 58Z",
-).map(::path)
-private val mouths = listOf(
-    "M40 100 Q60 120 80 100 Q60 107 40 100Z", "M52 106 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0Z", "M43 104 L60 97 L77 104 L60 112Z",
-).map(::path)
-private val nose = path("M60 58 L68 86 L52 86Z")
-private val gem = path("M60 22 L68 33 L60 44 L52 33Z")
-private val cheeks = path("M26 84 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0Z M80 84 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0Z")
-
 private fun path(d: String): Path = PathParser().parsePathString(d).toPath()
-
-@Composable
-fun Mask(slot: Int, width: Dp, modifier: Modifier = Modifier, grey: Boolean = false) {
-    val look = looks[slot]
-    fun c(color: Color) = if (!grey) color else (0.3f * color.red + 0.59f * color.green + 0.11f * color.blue).let { Color(it, it, it) }
-    Canvas(modifier.size(width, width * 140 / 120)) {
-        scale(size.width / 120f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
-            drawPath(faces[look.face], c(look.main))
-            if (look.detail % 2 == 0) drawPath(halves[look.face], c(look.half))
-            if (look.detail == 1 || look.detail == 2) drawPath(cheeks, c(look.accent))
-            if (look.detail == 0 || look.detail == 3) drawPath(gem, c(look.accent))
-            drawPath(eyes[look.eyes], Ink); drawPath(nose, c(look.accent)); drawPath(mouths[look.mouth], Ink)
-        }
-    }
-}
-
-/** The same mask on a picture that will be saved. [width] is in pixels and the middle is at [x], [y]. */
-fun paintMask(canvas: android.graphics.Canvas, slot: Int, x: Float, y: Float, width: Float) {
-    val look = looks[slot]; val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    canvas.save(); canvas.translate(x - width / 2, y - width * 70 / 120); canvas.scale(width / 120, width / 120)
-    fun draw(p: Path, c: Color) { paint.color = c.toArgb(); canvas.drawPath(p.asAndroidPath(), paint) }
-    draw(faces[look.face], look.main)
-    if (look.detail % 2 == 0) draw(halves[look.face], look.half)
-    if (look.detail == 1 || look.detail == 2) draw(cheeks, look.accent)
-    if (look.detail == 0 || look.detail == 3) draw(gem, look.accent)
-    draw(eyes[look.eyes], Ink); draw(nose, look.accent); draw(mouths[look.mouth], Ink)
-    canvas.restore()
-}
 
 enum class Glyph(d: String) {
     HOME("M4 11 L12 4 L20 11 V20 H4Z"), MASK("M5 5 Q12 2 19 5 Q20 15 12 21 Q4 15 5 5Z M8.5 10h2 M13.5 10h2"),
@@ -193,13 +132,13 @@ fun Icon(glyph: Glyph, size: Dp = 24.dp, color: Color = LocalContentColor.curren
 
 /** With [least], it stays on one line and gets smaller to fit, down to that size. */
 @Composable
-fun Title(text: String, size: TextUnit, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.ExtraBold, color: Color = LocalContentColor.current, least: TextUnit? = null) = Text(
-    text, modifier.semantics { heading() }, fontFamily = Gabarito, fontSize = size, lineHeight = size * 1.05f, fontWeight = weight, color = color,
-    autoSize = least?.let { TextAutoSize.StepBased(it, size, 1.sp) }, maxLines = if (least == null) Int.MAX_VALUE else 1,
+fun Title(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: TextUnit? = null, align: TextAlign? = null) = Text(
+    text, modifier.semantics { heading() }, fontFamily = Platypi, fontSize = size, lineHeight = size * 1.06f, fontWeight = FontWeight.ExtraBold, color = color, letterSpacing = if (size.value > 24) (-0.025).em else (-0.012).em,
+    textAlign = align, autoSize = least?.let { TextAutoSize.StepBased(it, size, 1.sp) }, maxLines = if (least == null) Int.MAX_VALUE else 1,
 )
 
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier) = Title(text, 20.sp, modifier, FontWeight.Bold)
+fun Section(text: String, modifier: Modifier = Modifier) = Title(text, 20.sp, modifier)
 
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign? = null) =
@@ -216,7 +155,7 @@ fun Bar(title: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) = R
     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     IconButton(Glyph.BACK, tr("Back"), onClick = onBack)
-    Title(title, 28.sp, Modifier.weight(1f), FontWeight.Bold)
+    Title(title, 28.sp, Modifier.weight(1f))
     end()
 }
 
@@ -290,7 +229,7 @@ fun <T> Choices(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit
 @Composable
 fun Field(value: String, label: String, hint: String = "", modifier: Modifier = Modifier, numbers: Boolean = false, lines: Int = 1, onChange: (String) -> Unit) = OutlinedTextField(
     value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = lines == 1, minLines = lines, maxLines = lines * 2, keyboardOptions = if (numbers) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
-    placeholder = { Text(hint, color = Muted) }, shape = RoundedCornerShape(16.dp), textStyle = TextStyle(fontFamily = Instrument, fontSize = 16.sp),
+    placeholder = { Text(hint, color = Muted) }, shape = RoundedCornerShape(16.dp), textStyle = TextStyle(fontFamily = Host, fontSize = 16.sp),
 )
 
 /** A pill naming an identity, or "Nothing" for no metadata. */

@@ -78,7 +78,7 @@ fun Identities(store: Store, state: AppState, nav: Navigator) {
                 ) {
                     Mask(slot, 60.dp)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(who.cityName, fontFamily = Gabarito, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = look.text, maxLines = 1)
+                        Text(who.cityName, fontFamily = Platypi, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = look.text, maxLines = 1)
                         Text(if (slot == now) tr("Now") else monthName(slot), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = look.text)
                     }
                 }
@@ -206,7 +206,7 @@ private fun placeName(name: String) = when (name) { "Home" -> tr("House"); "Work
 @Composable
 private fun Places(who: Identity, tint: Color, modifier: Modifier) {
     val measure = rememberTextMeasurer()
-    val style = TextStyle(fontFamily = Instrument, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+    val style = TextStyle(fontFamily = Host, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
     Canvas(modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFDDE5D9)).semantics { contentDescription = tr("Usual places around {0}", who.city.area) }) {
         val radius = size.height / 2 - 14.dp.toPx()
         val perMetre = radius / 1000f

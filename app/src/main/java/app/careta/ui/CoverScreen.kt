@@ -170,7 +170,7 @@ fun CoverScreen(s: Sights, slot: Int, faces: Fill, onFaces: (Fill) -> Unit, mark
 
     Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Title(tr("Cover"), 28.sp, Modifier.weight(1f), FontWeight.Bold, Color.White)
+            Title(tr("Cover"), 28.sp, Modifier.weight(1f), Color.White)
             IconButton(Glyph.UNDO, tr("Undo"), color = Color.White, enabled = s.canUndo, onClick = s::undo)
             IconButton(Glyph.REDO, tr("Redo the change"), color = Color.White, enabled = s.canRedo, onClick = s::redo)
         }

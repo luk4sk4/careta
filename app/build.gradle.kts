@@ -52,6 +52,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 tasks.withType<Test>().configureEach {
+    maxParallelForks = 2
     systemProperty("robolectric.graphicsMode", "NATIVE")
     // Tests look for the English sentences, whatever the computer speaks.
     systemProperty("user.language", "en"); systemProperty("user.country", "US")

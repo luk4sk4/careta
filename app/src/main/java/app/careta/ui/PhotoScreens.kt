@@ -202,7 +202,7 @@ private suspend fun shareAsIs(context: Context, library: Library, c: Copy) {
 private fun Line3(label: String, a: String?, b: String?, head: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.weight(0.27f), fontSize = 15.sp, lineHeight = 20.sp, color = Muted)
-        if (head) { Title(a.orEmpty(), 18.sp, Modifier.weight(0.37f), FontWeight.Bold); Title(b.orEmpty(), 18.sp, Modifier.weight(0.36f), FontWeight.Bold) }
+        if (head) { Title(a.orEmpty(), 18.sp, Modifier.weight(0.37f)); Title(b.orEmpty(), 18.sp, Modifier.weight(0.36f)) }
         else {
             Text(a ?: tr("No data"), Modifier.weight(0.37f), fontSize = 15.sp, lineHeight = 20.sp)
             Text(b ?: tr("No data"), Modifier.weight(0.36f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
