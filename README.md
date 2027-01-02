@@ -281,7 +281,7 @@ The screens come from an emulator with invented data. The photos in them are fro
 **1.5** (not released yet)
 
 - A new look, in the colours of the mask of each month, with what you send on the home screen and one button that takes any file
-- It opens sooner, finds faces and writing in less time, and takes up less than half the space
+- It opens a little sooner, finds faces and writing in less time, and takes up less than half the space
 - Several copies can be shared, kept or deleted at once
 - Copies of an ID for one use, marked with who they are for
 - Text for an AI: made-up data instead of yours, and yours back in the answer. Also on a computer, for the clipboard
