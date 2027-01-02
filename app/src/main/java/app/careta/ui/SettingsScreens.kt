@@ -227,6 +227,12 @@ private fun askToKeepRunning(context: Context) = try {
     openAppSettings(context)
 }
 
+/** What opens Careta when it is locked. */
+const val UNLOCKS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+
+/** Without a lock on the phone there is nothing to open Careta with: it would stay closed forever. */
+fun canLock(context: Context) = BiometricManager.from(context).canAuthenticate(UNLOCKS) == BiometricManager.BIOMETRIC_SUCCESS
+
 private enum class Asking { DATE, FOLDERS, DAYS, BACKUP }
 
 /** Everything in one list, each line with what it is now. */
@@ -257,9 +263,8 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
             Line(tr("Deleted after"), if (s.keepDays == 1) tr("1 day") else tr("{0} days", s.keepDays), last = true) { asking = Asking.DAYS }
             Part("Careta")
             Line(tr("Say when my identity changes"), checked = s.tell) { store.settings { it.copy(tell = !it.tell) } }
-            Line(tr("Fingerprint lock"), checked = s.lock) {
-                if (!s.lock && BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) != BiometricManager.BIOMETRIC_SUCCESS) say(tr("Set up a screen lock on your phone first")) else store.settings { it.copy(lock = !it.lock) }
-            }
+            val locks = s.lock && canLock(context)
+            Line(tr("Fingerprint lock"), checked = locks) { if (!locks && !canLock(context)) say(tr("Set up a screen lock on your phone first")) else store.settings { it.copy(lock = !locks) } }
             Line(tr("Backup"), last = true) { asking = Asking.BACKUP }
         }
     }

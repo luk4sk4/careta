@@ -293,7 +293,7 @@ class ScreensTest {
     @Test fun `a photo without a copy says why, and can be tried again or forgotten`() {
         val id = album().add("new.jpg", "DCIM/Camera/", ByteArray(1)); store.update { s -> s.copy(problems = listOf(s.problems[0].copy(sourceId = id))) }
         app(Screen.Photos); ui.onNodeWithText("No copy").performClick(); ui.onNodeWithText("This photo has no copy").assertExists(); ui.onNodeWithText("The photo couldn’t be read. It may have been moved or deleted.").assertExists()
-        ui.onNodeWithText("Dismiss").performClick(); assertTrue(store.now.problems.isEmpty()); ui.onNodeWithText("Without a copy").assertDoesNotExist()
+        ui.onNodeWithText("Dismiss").performClick(); soon { store.now.problems.isEmpty() }; ui.onNodeWithText("Without a copy").assertDoesNotExist()
     }
     @Test fun compare() {
         val c = store.now.copies[0]; val who = store.now.identity(c.slot); app(Screen.Compare(c)); until("39.4621, -0.3744"); save("compare")
@@ -302,8 +302,10 @@ class ScreensTest {
     @Test fun `a copy whose original is gone says so`() { val old = loadFacts; loadFacts = { c, u -> if ((u.lastPathSegment ?: "0").toLong() >= 100) null else old(c, u) }; app(Screen.Compare(store.now.copies[0])); until("The original photo isn’t on this phone any more."); save("compare-lost"); ui.onNodeWithText("Redo").assertDoesNotExist() }
     @Test fun compareKept() {
         val kept = store.now.copies[0].copy(id = 50, kept = true); store.update { it.copy(copies = it.copies + kept) }
-        app(Screen.Compare(kept)); save("compare-kept"); ui.onNodeWithText("You saved this copy, so it isn’t deleted by itself.").assertExists(); ui.onNodeWithText("Redo").assertDoesNotExist()
-        ui.onNodeWithText("Delete").performScrollTo().performClick(); ui.onAllNodesWithText("Delete").onLast().performClick(); assertTrue(store.now.copies.none { it.id == 50L }); assertEquals(9, store.now.copies.size)
+        val nav = Navigator(listOf(Screen.Home, Screen.Inspector, Screen.Compare(kept))); ui.setContent { App(store, nav) }; save("compare-kept"); ui.onNodeWithText("You saved this copy, so it isn’t deleted by itself.").assertExists(); ui.onNodeWithText("Redo").assertDoesNotExist()
+        ui.onNodeWithText("Delete").performScrollTo().performClick(); ui.onNodeWithText("Delete this copy?").assertExists()
+        // Touched twice in a hurry, it is deleted once, and only this screen closes.
+        ui.waitForIdle(); ui.mainClock.autoAdvance = false; repeat(2) { ui.onAllNodesWithText("Delete").onLast().performClick(); ui.mainClock.advanceTimeBy(48) }; ui.mainClock.autoAdvance = true; soon { store.now.copies.none { it.id == 50L } }; assertEquals(9, store.now.copies.size); ui.runOnIdle { assertEquals(Screen.Inspector, nav.top) }
     }
     private val photo = Uri.parse("content://media/external/images/media/100")
     private fun find(vararg spots: app.careta.core.Spot) { loadUpright = { _, _ -> scene(900, 1200) }; isMoving = { _, _ -> false }; findSpots = { _, _, _, _ -> spots.toList() } }
@@ -345,6 +347,17 @@ class ScreensTest {
     }
     @Test fun `the lock needs a phone with a lock`() {
         org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(ui.activity.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false); settings("Fingerprint lock"); assertFalse(store.now.settings.lock); assertEquals("Set up a screen lock on your phone first", org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
+
+    @Test fun `Careta stays open on a phone without a lock, and closed on one with it`() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity)
+        // As after bringing a backup to another phone, or taking the lock off this one.
+        store.update { it.copy(settings = it.settings.copy(lock = true)) }; val phone = org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(ui.activity.getSystemService(android.hardware.biometrics.BiometricManager::class.java))
+        for (can in listOf(false, true)) {
+            phone.setCanAuthenticate(can)
+            androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use { ui.onAllNodesWithText("Careta is locked").assertCountEquals(if (can) 1 else 0); ui.onAllNodesWithText("Identities").assertCountEquals(if (can) 0 else 1) }
+        }
+        phone.setCanAuthenticate(false); app(Screen.Settings); ui.onNodeWithText("Fingerprint lock").performScrollTo().assertIsOff()
+    }
 
     @Test fun moveTheTime() {
         settings("Date"); shot("settings-date"); fun type(label: String, text: String) = ui.onNodeWithContentDescription(label).performTextReplacement(text)
