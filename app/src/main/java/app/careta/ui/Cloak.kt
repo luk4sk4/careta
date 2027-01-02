@@ -7,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -150,7 +154,7 @@ fun Line(title: String, value: String? = null, last: Boolean = false, checked: B
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-        if (value != null) Text(value, Modifier.widthIn(max = 190.dp), color = p.lit, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+        if (value != null) Text(value, Modifier.widthIn(max = 190.dp), color = p.lit, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
         if (checked != null) Knob(checked) else Icon(Glyph.GO, 20.dp, p.soft)
     }
     if (!last) HorizontalDivider(color = if (up) p.ruleUp else p.rule)
@@ -158,14 +162,24 @@ fun Line(title: String, value: String? = null, last: Boolean = false, checked: B
 
 /** One of a list to choose from. */
 @Composable
-fun Option(text: String, on: Boolean, note: String? = null, last: Boolean = false, onClick: () -> Unit) {
+fun Option(text: String, on: Boolean, note: String? = null, last: Boolean = false, end: @Composable () -> Unit = {}, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.selectable(on, role = Role.RadioButton, onClick = onClick).fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), color = if (on) p.lit else Color.White, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
         if (note != null) Text(note, color = p.soft, fontSize = 15.sp, textAlign = TextAlign.End)
+        end()
         if (on) Icon(Glyph.CHECK, 22.dp, p.lit)
     }
     if (!last) HorizontalDivider(color = p.ruleUp)
+}
+
+/** A list to choose from in a sheet, with the one taken in sight. */
+@Composable
+fun <T> ColumnScope.Choose(all: List<T>, key: (T) -> String, on: (T) -> Boolean, name: (T) -> String, note: (T) -> String? = { null }, above: (@Composable () -> Unit)? = null, end: @Composable (T) -> Unit = {}, onPick: (T) -> Unit) = LazyColumn(
+    Modifier.weight(1f, fill = false).heightIn(max = 480.dp).selectableGroup(), rememberLazyListState(if (above == null) (all.indexOfFirst(on) - 2).coerceAtLeast(0) else 0),
+) {
+    if (above != null) item(key = "above") { above() }
+    items(all, key = key) { Option(name(it), on(it), note(it), it == all.last(), { end(it) }) { onPick(it) } }
 }
 
 /** A few choices in a row, one of them taken. [quiet] when it isn't the main thing on the screen. */
@@ -174,7 +188,7 @@ fun <T> Segments(options: List<Pair<T, String>>, chosen: T, quiet: Boolean = fal
     val p = LocalPalette.current; val shape = RoundedCornerShape(26.dp); val back = if (quiet) Color.White else p.lit
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).border(2.dp, p.soft, shape).clip(shape).selectableGroup()) {
         for ((value, label) in options) Box(
-            Modifier.weight(label.length + 4f).fillMaxHeight().heightIn(min = 50.dp).background(if (value == chosen) back else Color.Transparent, shape).selectable(value == chosen, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = 6.dp, vertical = 8.dp),
+            Modifier.weight(if (options.size == 2) 1f else label.length + 4f).fillMaxHeight().heightIn(min = 50.dp).background(if (value == chosen) back else Color.Transparent, shape).selectable(value == chosen, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = 6.dp, vertical = 8.dp),
             Alignment.Center,
         ) { Text(label, color = if (value == chosen) p.deep else Color.White, fontSize = 15.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
     }
@@ -210,10 +224,11 @@ fun Entry(
 ) = Column(modifier) {
     val p = LocalPalette.current
     if (above) Text(label, Modifier.padding(bottom = 6.dp).clearAndSetSemantics { }, color = p.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    val style = TextStyle(fontFamily = if (numbers) Platypi else Host, fontSize = size, fontWeight = if (numbers) FontWeight.ExtraBold else FontWeight.SemiBold, textAlign = align)
     OutlinedTextField(
         value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = true, shape = RoundedCornerShape(16.dp),
-        textStyle = TextStyle(fontFamily = if (numbers) Platypi else Host, fontSize = size, fontWeight = if (numbers) FontWeight.ExtraBold else FontWeight.SemiBold, textAlign = align),
-        placeholder = if (hint.isEmpty()) null else ({ Text(hint, color = p.soft) }), visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        textStyle = style,
+        placeholder = if (hint.isEmpty()) null else ({ Text(hint, Modifier.fillMaxWidth(), color = p.soft, style = if (numbers) style else style.copy(fontWeight = FontWeight.Normal)) }), visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = if (numbers) KeyboardOptions(keyboardType = KeyboardType.Number) else if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = p.deep, unfocusedContainerColor = p.deep, focusedBorderColor = p.lit, unfocusedBorderColor = Color.Transparent, cursorColor = p.lit, focusedTextColor = Color.White, unfocusedTextColor = Color.White),
     )

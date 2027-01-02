@@ -120,7 +120,7 @@ class KeepTest {
     }
 
     @Test fun `every screen can be opened again from what is saved`() {
-        val u = Uri.parse("content://media/a b/1?x=y"); val all = Screen.tabs + listOf(Screen.Doc(u), Screen.Video(u), Screen.Voice(u), Screen.Edit(7), Screen.Compare(store.now.copies[3]), Screen.Inspector, Screen.Text, Screen.Rules, Screen.Look(u), Screen.Picked(listOf(u, Uri.parse("content://x/2"))))
+        val u = Uri.parse("content://media/a b/1?x=y"); val all = Screen.tabs + listOf(Screen.Doc(u), Screen.Video(u), Screen.Voice(u), Screen.Edit(7), Screen.Compare(store.now.copies[3]), Screen.Inspector, Screen.Text, Screen.Apps, Screen.Look(u), Screen.Picked(listOf(u, Uri.parse("content://x/2"))))
         assertEquals(all, all.map { Screen.of(it.key) }); assertEquals(all.size, all.map { it.key }.toSet().size); assertNull(Screen.of("Gone"))
     }
 

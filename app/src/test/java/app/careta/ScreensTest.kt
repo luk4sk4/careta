@@ -277,28 +277,72 @@ class ScreensTest {
         ui.onNodeWithText("Cover sensitive parts").performClick()
         assertTrue(org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getBooleanExtra(app.careta.share.COVER, false))
     }
-    @Test fun rules() { app(Screen.Rules); save("rules")
-        ui.onNodeWithText("Screenshots").performScrollTo().performClick(); assertTrue(Folder.SCREENSHOTS in store.now.settings.folders)
-        ui.onNodeWithText("Remove").performScrollTo().performClick(); assertEquals(app.careta.core.DateMode.REMOVE, store.now.settings.dates); save("rules-end"); ui.onNodeWithText("How much").assertDoesNotExist() }
-    // Without its dialog: there, a text field never lets the screen come to rest in these tests.
-    @Test fun moveTheTime() {
-        var by = 0; shot("shift-usual") { Box(Modifier.background(Color.White).padding(24.dp)) { ShiftFields(0) { by = it } } }
-        fun type(label: String, text: String) = ui.onNodeWithContentDescription(label).performTextReplacement(text)
-        ui.onNodeWithText("Copies move 3 days, 1 hour and 27 minutes earlier, as usual.").assertExists()
-        type("Days", "2x"); type("Hours", "3"); ui.onNodeWithText("Copies move 2 days and 3 hours earlier.").assertExists(); assertEquals(-51 * 60, by)
-        ui.onNodeWithText("Later").performClick(); type("Days", ""); type("Minutes", "1"); ui.onNodeWithText("Copies move 3 hours and 1 minute later.").assertExists(); assertEquals(181, by); save("shift")
-        type("Hours", ""); type("Minutes", "0"); assertEquals(0, by)
+    /** Opens a line of the settings by its name. */
+    private fun settings(line: String) { app(Screen.Settings); ui.onNodeWithText(line).performScrollTo().performClick(); ui.waitForIdle() }
+
+    @Test fun settings() {
+        app(Screen.Settings); save("settings"); ui.onNodeWithText("3 days earlier").assertExists(); ui.onNodeWithText("2 apps").assertExists()
+        ui.onNodeWithText("Say when my identity changes").performScrollTo().assertIsOn().performClick().assertIsOff(); assertFalse(store.now.settings.tell)
+        ui.onNodeWithText("Deleted after").performScrollTo().performClick(); shot("settings-days"); ui.onNodeWithText("30 days").performClick(); soon { store.now.settings.keepDays == 30 }; ui.onNodeWithText("30 days").assertExists()
     }
-    @Test fun movedTime() { store.update { it.copy(settings = it.settings.copy(shift = -1501)) }; app(Screen.Rules); ui.onNodeWithText("1 day, 1 hour and 1 minute earlier").performScrollTo().assertExists(); save("rules-shift") }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallSettings() { RuntimeEnvironment.setFontScale(1.5f); app(Screen.Settings); save("settings-small"); ui.onNodeWithText("Backup").performScrollTo().assertIsDisplayed(); save("settings-small-end") }
+    @Test fun `the phone is asked to let Careta run, and the warning goes once it does`() {
+        app(Screen.Settings); ui.onNodeWithText("Your phone may stop Careta").assertExists(); ui.onNodeWithText("Prevent it").performClick(); assertEquals(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, sent().action)
+        org.robolectric.Shadows.shadowOf(ui.activity.getSystemService(android.os.PowerManager::class.java)).setIgnoringBatteryOptimizations(ui.activity.packageName, true)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED).moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); ui.onNodeWithText("Your phone may stop Careta").assertDoesNotExist(); save("settings-free")
+    }
+    @Test fun `the lock needs a phone with a lock`() {
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(ui.activity.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false); settings("Fingerprint lock"); assertFalse(store.now.settings.lock); assertEquals("Set up a screen lock on your phone first", org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
+
+    @Test fun moveTheTime() {
+        settings("Date"); shot("settings-date"); fun type(label: String, text: String) = ui.onNodeWithContentDescription(label).performTextReplacement(text)
+        type("days", "2x"); type("hours", "3"); type("minutes", ""); assertEquals(-51 * 60, store.now.settings.shift)
+        ui.onNodeWithText("Later").performClick(); type("days", ""); type("minutes", "1"); assertEquals(181, store.now.settings.shift); ui.onNodeWithText("If it would be in the future: 3 days earlier.").assertExists(); shot("settings-later")
+        // Nothing at all would be the real time, which has its own button.
+        type("hours", ""); type("minutes", "0"); assertEquals(app.careta.core.Faker.USUAL, store.now.settings.shift)
+        ui.onNodeWithText("No date").performClick(); assertEquals(app.careta.core.DateMode.REMOVE, store.now.settings.dates); ui.onNodeWithContentDescription("days").assertDoesNotExist(); ui.onNodeWithText("no date").assertExists(); shot("settings-undated")
+        ui.onNodeWithText("Real").performClick(); assertEquals(app.careta.core.DateMode.KEEP, store.now.settings.dates)
+    }
+    @Test fun `the time that was chosen is there when it's opened again`() {
+        store.update { it.copy(settings = it.settings.copy(shift = -1501)) }; app(Screen.Settings); ui.onNodeWithText("1 day earlier").performClick()
+        for ((label, text) in listOf("days" to "1", "hours" to "1", "minutes" to "1")) ui.onNodeWithContentDescription(label).assertTextContains(text)
+        store.update { it.copy(settings = it.settings.copy(shift = -400 * 1440)) }; ui.onNodeWithText("If that phone wasn’t sold yet: no date.").assertExists()
+    }
     @Test fun ownFolders() {
         val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
         repeat(3) { media.add("a.jpg", "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/", ByteArray(1)) }; media.add("b.jpg", "Pictures/Trips/", ByteArray(1)); media.add("c.jpg", "DCIM/Camera/", ByteArray(1)); media.add("d.jpg", Library.ALBUM, ByteArray(1))
-        app(Screen.Rules); ui.onNodeWithText("Add a folder").performScrollTo().performClick(); ui.waitUntil(10_000) { ui.onAllNodesWithText("Trips").fetchSemanticsNodes().isNotEmpty() }; save("folders")
-        ui.onNodeWithText("Another folder…").assertExists(); ui.onNodeWithText("Pictures/Safe", substring = true).assertDoesNotExist(); ui.onNodeWithText("DCIM/Camera", substring = true).assertDoesNotExist()
-        ui.onNodeWithText("WhatsApp Images").performClick(); assertEquals(setOf("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/"), store.now.settings.own); ui.waitForIdle(); save("rules-folders")
-        ui.onNodeWithContentDescription("Stop watching WhatsApp Images").performScrollTo().performClick(); assertEquals(emptySet<String>(), store.now.settings.own)
+        settings("Folders"); ui.onNodeWithText("Screenshots").performClick(); assertTrue(Folder.SCREENSHOTS in store.now.settings.folders)
+        ui.onNodeWithText("Another folder").performClick(); until("Trips"); shot("settings-more"); ui.onNodeWithText("Safe").assertDoesNotExist(); ui.onNodeWithText("Camera").assertDoesNotExist()
+        ui.onNodeWithText("WhatsApp Images").performClick(); assertEquals(setOf("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/"), store.now.settings.own); shot("settings-folders"); ui.onNodeWithText("Camera, Screenshots, WhatsApp Images").assertExists()
+        ui.onNodeWithText("WhatsApp Images").assertIsOn().performClick(); assertEquals(emptySet<String>(), store.now.settings.own)
+        ui.onNodeWithText("Another folder").performClick(); ui.onNodeWithText("Look for it on the phone").performClick(); assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE, sent().action)
     }
-    @Test fun settings() { app(Screen.Settings); save("settings"); ui.onNodeWithText("30 days").performScrollTo().performClick(); assertEquals(30, store.now.settings.keepDays) }
+    @Test fun appRules() {
+        val pm = org.robolectric.Shadows.shadowOf(ui.activity.packageManager)
+        for ((app, name) in listOf("com.whatsapp" to "WhatsApp", "org.telegram" to "Telegram")) {
+            val info = android.content.pm.ActivityInfo().apply { packageName = app; this.name = "$app.Send"; exported = true; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = app; nonLocalizedLabel = name } }
+            pm.installPackage(android.content.pm.PackageInfo().apply { packageName = app; applicationInfo = info.applicationInfo; activities = arrayOf(info) }); pm.addResolveInfoForIntent(android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/jpeg"), android.content.pm.ResolveInfo().apply { activityInfo = info; nonLocalizedLabel = name })
+        }
+        settings("What each app sees"); save("apps"); val city = store.now.identity(4).cityName; ui.onNodeWithText("The rest").assertExists()
+        ui.onNodeWithText("Add an app").performClick(); until("Telegram"); shot("apps-add"); ui.onNodeWithText("WhatsApp").performClick(); shot("apps-who"); until("This month’s")
+        fun choose(what: String) { ui.onNode(hasScrollToNodeAction() and hasAnyDescendant(isSelectable())).performScrollToNode(hasText(what)); ui.onNode(hasText(what) and isSelectable()).performClick() }
+        fun again() { ui.onNodeWithText("WhatsApp").performClick(); ui.waitForIdle() }
+        choose(city); soon { store.now.rules["com.whatsapp"] == 4 }; save("apps-after"); ui.onNodeWithText(city).assertExists()
+        again(); ui.onNode(hasText(city) and isSelectable()).assertIsSelected(); choose("No data"); soon { store.now.rules["com.whatsapp"] == app.careta.data.NOTHING }
+        again(); choose("This month’s"); soon { "com.whatsapp" !in store.now.rules }; ui.onNodeWithText("WhatsApp").assertDoesNotExist()
+    }
+    @Test fun `a backup goes out to a file and comes back`() {
+        val file = java.io.File(ui.activity.cacheDir, "b.bin"); val uri = Uri.fromFile(file); val before = store.now.identities; val copies = store.now.copies
+        val picker = object : androidx.activity.result.ActivityResultRegistry() { override fun <I, O> onLaunch(code: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) { dispatchResult(code, android.app.Activity.RESULT_OK, android.content.Intent().setData(uri)) } }
+        ui.setContent { androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides object : androidx.activity.result.ActivityResultRegistryOwner { override val activityResultRegistry = picker }) { App(store, Navigator(Screen.Settings)) } }
+        fun open() { ui.onNodeWithText("Backup").performScrollTo().performClick(); ui.waitForIdle() }
+        fun said(text: String) { soon { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == text }; soon { ui.onAllNodesWithContentDescription("Password").fetchSemanticsNodes().isEmpty() } }
+        open(); ui.onNodeWithText("Save file").assertIsNotEnabled(); ui.onNodeWithContentDescription("Password").performTextInput("1234567"); ui.onNodeWithText("Save file").assertIsNotEnabled(); ui.onNodeWithContentDescription("Password").performTextReplacement("correct horse"); shot("settings-backup")
+        ui.onNodeWithText("Save file").performClick(); said("Backup saved"); assertTrue(file.length() > 1000)
+        store.update { it.copy(identities = app.careta.core.Generator.year(99, "x"), settings = it.settings.copy(keepDays = 1)) }; assertNotEquals(before, store.now.identities)
+        open(); ui.onNodeWithText("Restore").performClick(); ui.onNodeWithContentDescription("Password").performTextInput("wrong horse"); ui.onNodeWithText("Choose file").performClick(); said("Wrong password, or this isn’t a Careta backup"); assertNotEquals(before, store.now.identities)
+        open(); ui.onNodeWithText("Restore").performClick(); ui.onNodeWithContentDescription("Password").performTextInput("correct horse"); shot("settings-restore"); ui.onNodeWithText("Choose file").performClick(); said("Identities restored"); assertEquals(before, store.now.identities); assertEquals(7, store.now.settings.keepDays); assertEquals(copies, store.now.copies)
+    }
     private fun setup(step: Int) { ui.setContent { Cloak(looks[store.now.today().slot].palette) { Setup(store, store.now, step) } }; save("setup$step") }
     @Test fun setup1() { setup(1); ui.onNodeWithText("Photos talk. Give them a mask.").assertIsDisplayed(); ui.onNodeWithText("Allow access to photos").assertIsDisplayed() }
     @Test fun setup2() { setup(2); ui.onNodeWithText("Use these identities").performClick(); ui.onNodeWithText("Start using Careta").assertExists() }
@@ -349,11 +393,10 @@ class ScreensTest {
         app(Screen.Compare(c)); until("Samsung SM-S921B"); until("0:12"); save("compare-video"); ui.onNodeWithText("Your video").assertExists()
     }
     @Test fun videosSwitch() {
-        app(Screen.Rules); ui.onNodeWithText("Videos too").performScrollTo().performClick(); ui.waitForIdle(); assertFalse("It needs permission first", store.now.settings.videos)
+        settings("Videos"); assertFalse("It needs permission first", store.now.settings.videos)
         org.robolectric.Shadows.shadowOf(ui.activity.application).grantPermissions(android.Manifest.permission.READ_MEDIA_VIDEO)
-        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity)
-        ui.onNodeWithText("Videos too").performClick(); ui.waitUntil(10_000) { store.now.settings.videos }; save("rules-videos")
-        ui.onNodeWithText("Videos too").performClick(); ui.waitForIdle(); assertFalse(store.now.settings.videos)
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity); ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED).moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ui.onNodeWithText("Videos").performClick(); ui.waitUntil(10_000) { store.now.settings.videos }; ui.onNodeWithText("Videos").assertIsOn().performClick(); ui.waitForIdle(); assertFalse(store.now.settings.videos)
     }
     @Test fun locked() { shot("locked") { Locked(11) {} } }
 

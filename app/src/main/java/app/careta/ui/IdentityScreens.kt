@@ -5,11 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -168,15 +164,6 @@ private fun Fact(what: String, value: String, last: Boolean = false, onClick: ()
         Text(what, Modifier.width(118.dp), color = p.soft, fontSize = 16.sp, lineHeight = 20.sp); Text(value, Modifier.weight(1f), fontWeight = FontWeight.Bold); Icon(Glyph.GO, 22.dp, p.soft)
     }
     if (!last) HorizontalDivider(color = p.rule)
-}
-
-/** A list in a sheet, with the one it has in sight. */
-@Composable
-private fun <T> ColumnScope.Choose(all: List<T>, key: (T) -> String, on: (T) -> Boolean, name: (T) -> String, note: (T) -> String? = { null }, above: (@Composable () -> Unit)? = null, onPick: (T) -> Unit) = LazyColumn(
-    Modifier.weight(1f, fill = false).heightIn(max = 480.dp).selectableGroup(), rememberLazyListState(if (above == null) (all.indexOfFirst(on) - 2).coerceAtLeast(0) else 0),
-) {
-    if (above != null) item(key = "above") { above() }
-    items(all, key = key) { Option(name(it), on(it), note(it), it == all.last()) { onPick(it) } }
 }
 
 /** Something to write, saved when the sheet closes, however that is. */

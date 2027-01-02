@@ -81,7 +81,8 @@ sealed interface Screen {
     data object Inspector : Screen
     data object Text : Screen
     data class Voice(val uri: Uri) : Screen
-    data object Rules : Screen
+    /** What each app sees. */
+    data object Apps : Screen
     data object Settings : Screen
 
     /** A name for what is remembered about this screen, which also says how to open it again. */
@@ -93,7 +94,7 @@ sealed interface Screen {
     companion object {
         /** The ones with a button below. They remember where they were even after going to another. */
         val tabs by lazy { listOf(Home, Photos, Identities, Settings) } // not before the screens themselves exist
-        private val plain by lazy { tabs + listOf(Inspector, Text, Rules) }
+        private val plain by lazy { tabs + listOf(Inspector, Text, Apps) }
         fun of(key: String): Screen? {
             val what = key.substringAfter(' ', "")
             return when (key.substringBefore(' ')) {
@@ -127,7 +128,7 @@ fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
 }
 
 /** Screens still without the new look, which are light. */
-private val Screen.old get() = this !in listOf(Screen.Home, Screen.Photos, Screen.Identities) && this !is Screen.Compare && this !is Screen.Edit
+private val Screen.old get() = this !in Screen.tabs && this != Screen.Apps && this !is Screen.Compare && this !is Screen.Edit
 
 @Composable
 fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
@@ -163,7 +164,7 @@ private fun Show(s: Screen, store: Store, state: AppState, nav: Navigator) = whe
     Screen.Inspector -> Inspector(nav)
     is Screen.Voice -> VoiceScreen(s.uri) { nav.back() }
     Screen.Text -> TextScreen(store, "", null, LocalContext.current.let { c -> remember { Drafts(c) } }, nav::back)
-    Screen.Rules -> Rules(store, state, nav)
+    Screen.Apps -> Apps(store, state, nav)
     Screen.Settings -> SettingsScreen(store, state, nav)
 }
 

@@ -22,7 +22,6 @@ enum class Folder {
     CAMERA, DOWNLOADS, SCREENSHOTS;
 
     val label get() = when (this) { CAMERA -> tr("Camera"); DOWNLOADS -> tr("Downloads"); SCREENSHOTS -> tr("Screenshots") }
-    val note get() = when (this) { CAMERA -> tr("New photos you take"); DOWNLOADS -> tr("Pictures, not documents"); SCREENSHOTS -> tr("They rarely hold a location") }
 }
 
 @Serializable
