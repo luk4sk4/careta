@@ -127,8 +127,35 @@ class ScreensTest {
         assertTrue(app.careta.data.Swaps(context).all(0).isEmpty()); assertTrue(app.careta.data.Swaps(context).all(30).isEmpty())
     }
 
-    @Test fun home() { app(Screen.Home); save("home")
-        ui.onNodeWithText("Change new photos").performClick(); assertFalse(store.now.settings.auto); save("home-paused") }
+    private val uses = listOf("Document", "Photo", "ID card", "Text for an AI", "Video", "Voice note")
+    @Test fun home() {
+        org.robolectric.Shadows.shadowOf(ui.activity.application).grantPermissions(android.Manifest.permission.READ_MEDIA_IMAGES)
+        app(Screen.Home); save("home"); for (u in uses) ui.onNodeWithText(u).assertIsDisplayed(); ui.onNodeWithText("7 today").assertExists(); ui.onNodeWithText("Careta can’t see new photos").assertDoesNotExist()
+        ui.onNodeWithText("Change new photos").performClick(); assertFalse(store.now.settings.auto); ui.onNodeWithText("Paused").assertExists(); save("home-paused")
+        ui.onNodeWithText("Text for an AI").performClick(); ui.onNodeWithContentDescription("Your text").assertExists()
+    }
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun `the six uses are in sight on a small phone`() {
+        org.robolectric.Shadows.shadowOf(ui.activity.application).grantPermissions(android.Manifest.permission.READ_MEDIA_IMAGES)
+        app(Screen.Home); save("home-small"); for (u in uses) ui.onNodeWithText(u).assertIsDisplayed()
+    }
+    @Test fun `home says what is wrong and what was left half done`() {
+        Drafts(ui.activity).keep(Draft("Hola")); RuntimeEnvironment.setFontScale(1.5f)
+        app(Screen.Home); until("Go on with your text"); save("home-large"); ui.onNodeWithText("Careta can’t see new photos").assertExists()
+        ui.onNodeWithContentDescription("Delete the text you left").performScrollTo().performClick(); ui.onNodeWithText("Delete this text?").assertExists(); ui.onNodeWithText("Delete").performClick(); ui.waitForIdle()
+        ui.onNodeWithText("Go on with your text").assertDoesNotExist(); assertTrue(Drafts(ui.activity).read(7).empty)
+    }
+    @Test fun `a dot tells that something has no copy, until it has`() {
+        app(Screen.Home); val missing = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Something has no copy")
+        ui.onNode(hasText("Copies") and missing).assertExists(); store.update { it.copy(problems = emptyList()) }; ui.onNode(hasText("Copies") and missing).assertDoesNotExist()
+    }
+    @Test fun months() {
+        // The names that are hardest to fit, one for each month.
+        val names = listOf("Dijon", "Lyon", "Aix-en-Provence", "Tours", "Rennes", "La Spezia", "Montpellier", "Orléans", "Florence", "Saint-Étienne", "Reggio Emilia", "Clermont-Ferrand")
+        ui.setContent { Cloak(looks[11].palette) { androidx.compose.foundation.layout.Column { for (row in 0 until 4) androidx.compose.foundation.layout.Row { for (i in row * 3 until row * 3 + 3) Box(Modifier.size(130.dp, 211.dp)) { androidx.compose.ui.platform.LocalDensity.current.let { d ->
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density / 3, d.fontScale)) { Hero(i, names[i], 360.dp) { c -> androidx.compose.material3.Text("Galaxy A35", color = c) } }
+        } } } } } }
+        save("months")
+    }
     @Test fun `a new photo in the same place shows itself, not the last one`() {
         val colours = listOf(android.graphics.Color.RED, android.graphics.Color.GREEN)
         loadThumb = { _, uri, _ -> android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(colours[uri.lastPathSegment!!.toInt() - 1]) }.asImageBitmap() }
@@ -198,9 +225,10 @@ class ScreensTest {
         ui.onNodeWithContentDescription("Stop watching WhatsApp Images").performScrollTo().performClick(); assertEquals(emptySet<String>(), store.now.settings.own)
     }
     @Test fun settings() { app(Screen.Settings); save("settings"); ui.onNodeWithText("30 days").performScrollTo().performClick(); assertEquals(30, store.now.settings.keepDays) }
-    @Test fun setup1() { shot("setup1") { Setup(store, store.now, 1) } }
-    @Test fun setup2() { shot("setup2") { Setup(store, store.now, 2) } }
-    @Test fun setup3() { shot("setup3") { Setup(store, store.now, 3) } }
+    private fun setup(step: Int) { ui.setContent { Cloak(looks[store.now.today().slot].palette) { Setup(store, store.now, step) } }; save("setup$step") }
+    @Test fun setup1() { setup(1); ui.onNodeWithText("Photos talk. Give them a mask.").assertIsDisplayed(); ui.onNodeWithText("Allow access to photos").assertIsDisplayed() }
+    @Test fun setup2() { setup(2); ui.onNodeWithText("Use these identities").performClick(); ui.onNodeWithText("Start using Careta").assertExists() }
+    @Test fun setup3() { store.update { it.copy(ready = false, rules = emptyMap()) }; androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ui.activity); setup(3); ui.onNodeWithText("Start using Careta").performClick(); assertTrue(store.now.ready); assertEquals(store.now.today().slot, store.now.toldSlot) }
     @Test fun share() {
         val apps = listOf(ShareApp("com.instagram.android", "a", "Instagram"), ShareApp("mail", "b", "Email"), ShareApp("com.wallapop", "c", "Wallapop"), ShareApp("wa", "d", "WhatsApp"), ShareApp("tg", "e", "Telegram"))
         val sent = mutableListOf<String>()
@@ -254,7 +282,7 @@ class ScreensTest {
         ui.onNodeWithText("Videos too").performClick(); ui.waitUntil(10_000) { store.now.settings.videos }; save("rules-videos")
         ui.onNodeWithText("Videos too").performClick(); ui.waitForIdle(); assertFalse(store.now.settings.videos)
     }
-    @Test fun locked() { shot("locked") { Locked {} } }
+    @Test fun locked() { shot("locked") { Locked(11) {} } }
 
     private fun doc(findings: List<Finding>, ask: Ask?, signed: Boolean = false, people: Set<String> = setOf("Ana López"), fail: String? = null, makes: MutableList<String> = mutableListOf()) {
         val cache = ui.activity.cacheDir

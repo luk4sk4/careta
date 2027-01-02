@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,11 +31,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.careta.core.Rotation
 import app.careta.data.AppState
 import app.careta.data.Drafts
 import app.careta.data.NOTHING
@@ -69,109 +70,90 @@ fun rememberAccess(): State<Access> {
 @Composable
 fun Home(store: Store, state: AppState, nav: Navigator) {
     val context = LocalContext.current
-    val today = LocalDate.now()
-    val who = state.today(today)
-    val on = state.settings.auto
-    val look = looks[who.slot]
-    val back = if (on) look.back else Color(0xFFC3CCD8)
-    val ink = if (on) look.text else Ink
+    val today = LocalDate.now(); val who = state.today(today)
+    val on = state.settings.auto; val p = looks[who.slot].palette
     val access by rememberAccess()
     val made = state.copies.count { day(it.made) == today }
     val drafts = remember { Drafts(context) }
     var left by remember { mutableStateOf(false) }; var deleting by remember { mutableStateOf(false) }
     // Later than the text's own screen, which keeps it as it closes.
     LaunchedEffect(Unit) { left = !drafts.read(state.settings.keepDays).empty }
+    val blind = access != Access.ALL && on
 
     val doc = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Doc(uri)) }
     val card = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) context.startActivity(shareIntent(context, uris, video = false, mark = true)) }
     val film = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Video(uri)) }
     val sound = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Voice(uri)) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Tall phones get bigger buttons, and on the rest all six are still in sight without scrolling.
-        val tall = ((maxHeight - 396.dp - if (left) 72.dp else 0.dp) / 3).coerceIn(100.dp, 132.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.deep)) {
+        val rows = 65.dp + (if (left) 56.dp else 0.dp) + if (blind) 56.dp else 0.dp
+        // On a small phone the mask gives way, so that the six are in sight without scrolling.
+        val tall = (maxHeight - rows - 290.dp).coerceIn(210.dp, 360.dp); val rest = (maxHeight - tall - rows).coerceAtLeast(270.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)).background(back).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp)) {
-                Row(Modifier.fillMaxWidth().clickable(onClickLabel = tr("Edit this identity")) { nav.open(Screen.Edit(who.slot)) }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                    Mask(who.slot, 76.dp, grey = !on)
-                    Column(Modifier.weight(1f)) {
-                        Title(if (on) who.cityName else tr("Paused"), 46.sp, color = ink, least = 22.sp)
-                        Text(if (on) tr("{0}, until {1}", who.phone.label, Rotation.next(today, state.seed).minusDays(1).format(dayMonth)) else tr("New photos are left alone"), fontSize = 15.sp, lineHeight = 20.sp, color = ink)
-                    }
-                }
+            Hero(who.slot, if (on) who.cityName else tr("Paused"), tall, grey = !on, Modifier.clickable(onClickLabel = tr("Edit this identity")) { nav.open(Screen.Edit(who.slot)) }) { c -> if (on) Text(who.phone.label, Modifier.padding(top = 8.dp), color = c, fontWeight = FontWeight.SemiBold) }
+            Column(Modifier.padding(horizontal = 20.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp).toggleable(on, role = Role.Switch) { turnOn ->
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Switch) { turnOn ->
                         if (turnOn) Copier(context).startFromNow()
                         store.update { it.copy(settings = it.settings.copy(auto = turnOn)) }
                         if (turnOn) Watcher.start(context)
                     },
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (state.settings.videos && Library(context).seesVideos()) tr("Change new photos and videos") else tr("Change new photos"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink)
-                        Text(if (!on) tr("Turn on to make copies again") else if (made == 1) tr("1 copy made today") else tr("{0} copies made today", made), fontSize = 14.sp, lineHeight = 19.sp, color = ink)
-                    }
-                    Switch(on, ink, back)
+                    Text(if (state.settings.videos && Library(context).seesVideos()) tr("Change new photos and videos") else tr("Change new photos"), Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (on && made > 0) Text(tr("{0} today", made), color = p.soft, fontSize = 15.sp)
+                    Knob(on)
                 }
-            }
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)) {
-                when {
-                    access != Access.ALL && on -> Alert(tr("Careta can’t see new photos")) { openAppSettings(context) }
-                    state.problems.isNotEmpty() -> Alert(tr("{0} {1} couldn’t be changed", state.problems.size, things(state.problems.size, state.problems.count { it.video }))) { nav.tab(Screen.Photos) }
+                if (blind) Notice(Glyph.WARN, tr("Careta can’t see new photos")) { openAppSettings(context) }
+                if (left) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Notice(Glyph.PEN, tr("Go on with your text"), Modifier.weight(1f)) { nav.open(Screen.Text) }
+                    IconButton(Glyph.CLOSE, tr("Delete the text you left")) { deleting = true }
                 }
-                if (left) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(24.dp)).background(Ink).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).heightIn(min = 64.dp).clickable(role = Role.Button) { nav.open(Screen.Text) }.padding(start = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        Icon(Glyph.PEN, 24.dp, Color.White)
-                        Column {
-                            Text(tr("Go on with your text"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text(tr("It’s as you left it"), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFD5DCE6))
-                        }
-                    }
-                    IconButton(Glyph.CLOSE, tr("Delete the text you left"), color = Color.White) { deleting = true }
-                }
-                Title(tr("What are you sending?"), 28.sp, Modifier.padding(top = 8.dp, bottom = 12.dp))
-                Tools(tall, listOf(
-                    Tool(Glyph.FILE, tr("Document"), tr("No hidden data")) { Away.leaving(); doc.launch(Documents.types.toTypedArray()) },
-                    Tool(Glyph.PHOTOS, tr("Photo"), tr("Covers faces and text")) { nav.open(Screen.Inspector) },
-                    Tool(Glyph.PERSON, tr("ID card"), tr("Good for one use")) { Away.leaving(); card.launch(arrayOf("image/*")) },
-                    Tool(Glyph.PEN, tr("Text for an AI"), tr("With made-up data")) { nav.open(Screen.Text) },
-                    Tool(Glyph.PLAY, tr("Video"), tr("No place or time")) { Away.leaving(); film.launch(arrayOf("video/*")) },
-                    Tool(Glyph.MIC, tr("Voice note"), tr("In another voice")) { Away.leaving(); sound.launch(arrayOf("audio/*", "application/ogg")) },
+                HorizontalDivider(Modifier.padding(top = 8.dp), color = p.rule)
+                Things(who.slot, rest, listOf(
+                    Use(Thing.DOCUMENT, tr("Document")) { Away.leaving(); doc.launch(Documents.types.toTypedArray()) },
+                    Use(Thing.PHOTO, tr("Photo")) { nav.open(Screen.Inspector) },
+                    Use(Thing.CARD, tr("ID card")) { Away.leaving(); card.launch(arrayOf("image/*")) },
+                    Use(Thing.TEXT, tr("Text for an AI")) { nav.open(Screen.Text) },
+                    Use(Thing.VIDEO, tr("Video")) { Away.leaving(); film.launch(arrayOf("video/*")) },
+                    Use(Thing.VOICE, tr("Voice note")) { Away.leaving(); sound.launch(arrayOf("audio/*", "application/ogg")) },
                 ))
-                Note(tr("You can also share a video, a recording or a document to Careta from another app. Your original is never changed."), Modifier.padding(top = 16.dp))
             }
         }
     }
-    if (deleting) Ask(tr("Delete this text?"), tr("What you wrote and its answer are deleted from this phone."), tr("Delete"), { deleting = false }) { deleting = false; left = false; drafts.forget() }
+    if (deleting) Confirm(tr("Delete this text?"), null, tr("Delete"), tr("Cancel"), { deleting = false }) { deleting = false; left = false; drafts.forget() }
 }
 
-private class Tool(val glyph: Glyph, val name: String, val note: String, val onClick: () -> Unit)
-
-/** Two in each row, all at least [tall] and as tall as the one beside them. */
+/** The mask of [slot] worn, as tall as [tall], with a name at its side and what [under] says below it. */
 @Composable
-private fun Tools(tall: Dp, tools: List<Tool>) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    for (pair in tools.chunked(2)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
-        for (t in pair) Column(
-            Modifier.weight(1f).fillMaxHeight().heightIn(min = tall).clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(role = Role.Button, onClick = t.onClick)
-                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 12.dp),
-            Arrangement.SpaceBetween,
-        ) {
-            Icon(t.glyph, 28.dp)
-            Column(Modifier.padding(top = 8.dp)) {
-                Text(t.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                Text(t.note, fontSize = 13.sp, lineHeight = 17.sp, color = Muted)
-            }
-        }
+fun Hero(slot: Int, name: String, tall: Dp, grey: Boolean = false, modifier: Modifier = Modifier, top: Dp = 30.dp, under: @Composable (Color) -> Unit) {
+    val look = looks[slot]; val ink = if (grey) Color(0xFF14213A) else look.text
+    BoxWithConstraints(modifier.fillMaxWidth().height(tall).background(if (grey) Color(0xFFC3CCD8) else look.back)) {
+        Figure(slot, Modifier.fillMaxSize(), grey)
+        // As far as the figure, which grows with the height and not with the width.
+        val room = maxWidth - 20.dp - tall * (if (look.profile) 200f else 186f) / 330f
+        Column(Modifier.statusBarsPadding().padding(start = 20.dp, top = top).width(room.coerceIn(120.dp, 320.dp))) { CityName(name, 62.sp, color = ink); under(ink) }
     }
 }
 
 @Composable
-private fun Alert(text: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-) {
-    Icon(Glyph.WARN, 22.dp, Danger)
-    Text(text, Modifier.weight(1f), color = Danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    Icon(Glyph.GO, 20.dp, Danger)
+private fun Notice(glyph: Glyph, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) = LocalPalette.current.let { p ->
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Icon(glyph, 24.dp, p.lit); Text(text, Modifier.weight(1f), color = p.lit, fontSize = 16.sp, fontWeight = FontWeight.Bold); Icon(Glyph.GO, 20.dp, p.lit)
+    }
+}
+
+private class Use(val thing: Thing, val name: String, val onClick: () -> Unit)
+
+/** Three in each row, spread over a place at least [tall]. */
+@Composable
+private fun Things(slot: Int, tall: Dp, all: List<Use>) = Column(Modifier.fillMaxWidth().heightIn(min = tall), Arrangement.SpaceEvenly) {
+    for (row in all.chunked(3)) Row(Modifier.fillMaxWidth()) {
+        for (u in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = u.onClick).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            u.thing.Picture(slot)
+            Text(u.name, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 @Composable
@@ -185,61 +167,55 @@ fun Setup(store: Store, state: AppState, first: Int = 1) {
     val test by produceState<Pair<ImageBitmap?, String?>?>(null, step) {
         if (step == 3) value = withContext(Dispatchers.IO) { tryOne(context, state) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Sky).safeDrawingPadding()) {
-      Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.SpaceBetween) {
-        Row(Modifier.semantics { contentDescription = tr("Step {0} of 3", step) }, Arrangement.spacedBy(6.dp)) {
-            for (i in 1..3) Box(Modifier.weight(1f).height(6.dp).background(if (i <= step) Ink else Ink.copy(alpha = 0.22f), CircleShape))
+    val who = state.today(); val p = looks[who.slot].palette
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.deep)) {
+        val art = (maxHeight * .5f).coerceIn(220.dp, 460.dp)
+        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight), Arrangement.SpaceBetween) {
+            Box(Modifier.fillMaxWidth().height(art)) {
+                when (step) {
+                    1 -> Box(Modifier.fillMaxSize().background(p.back)) { Figure(who.slot, Modifier.fillMaxSize()) }
+                    2 -> Column { for (row in 0 until 3) Row(Modifier.weight(1f)) { for (i in row * 4 until row * 4 + 4) Box(Modifier.weight(1f).fillMaxHeight().background(looks[i].back), Alignment.BottomCenter) { Mask(i, 64.dp, Modifier.padding(bottom = 18.dp)) } } }
+                    else -> test?.first.let { photo ->
+                        if (photo != null) Image(photo, tr("Your newest photo"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(p.back)) { Figure(who.slot, Modifier.fillMaxSize()) }
+                        if (photo != null) Box(Modifier.align(Alignment.BottomEnd).padding(20.dp).size(112.dp).background(p.back, CircleShape), Alignment.Center) { Mask(who.slot, 62.dp) }
+                    }
+                }
+            }
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp).navigationBarsPadding()) {
+                when (step) {
+                    1 -> {
+                        Title(tr("Photos talk. Give them a mask."), 40.sp, color = p.lit)
+                        Text(
+                            if (partial) tr("Careta needs to see all your photos to notice new ones. It has no internet access: they stay on your phone.")
+                            else tr("Every photo says which phone you have, the time and often where you live. Your copies will say something else."),
+                            Modifier.padding(top = 14.dp, bottom = 26.dp),
+                        )
+                        Primary(if (partial) tr("Open settings") else tr("Allow access to photos")) {
+                            if (Library(context).access() == Access.ALL) step = 2 else if (partial) openAppSettings(context) else ask.launch(Library.permissions)
+                        }
+                    }
+                    2 -> {
+                        Title(tr("Meet your next 12 months"), 40.sp, color = p.lit)
+                        Text(tr("Each one has its city and its phone."), Modifier.padding(top = 14.dp, bottom = 26.dp))
+                        Primary(tr("Use these identities")) { step = 3 }
+                    }
+                    else -> {
+                        val problem = test?.second
+                        Title(if (problem == null) tr("This month you’re in {0}", who.cityName) else tr("Ready for your next photo"), 40.sp, color = p.lit)
+                        Text(problem ?: tr("New photos get a copy from a {0}. Your originals never change.", who.phone.label), Modifier.padding(top = 14.dp, bottom = 26.dp))
+                        Primary(tr("Start using Careta")) {
+                            Copier(context).startFromNow()
+                            store.update { s -> s.copy(ready = true, toldSlot = s.today().slot, rules = s.rules.ifEmpty { firstRules(context) }) }
+                            Watcher.start(context)
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 18.dp).align(Alignment.CenterHorizontally).semantics { contentDescription = tr("Step {0} of 3", step) }, Arrangement.spacedBy(8.dp)) {
+                    for (i in 1..3) Box(Modifier.size(if (i == step) 24.dp else 8.dp, 8.dp).background(if (i == step) p.lit else p.rule, CircleShape))
+                }
+            }
         }
-        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp).heightIn(min = 330.dp), Alignment.Center) {
-            when (step) {
-                1 -> Mask(0, 240.dp)
-                2 -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (row in 0 until 3) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 4) (row * 4 + i).let { Box(Modifier.size(78.dp, 92.dp).background(looks[it].back.takeIf { c -> c != Sky } ?: Color.White.copy(alpha = 0.55f), RoundedCornerShape(18.dp)), Alignment.Center) { Mask(it, 56.dp) } } }
-                }
-                else -> state.today().slot.let { slot -> if (test != null && test?.first == null) Mask(slot, 240.dp) else TestPhoto(test?.first, slot) }
-            }
-        }
-        Column { when (step) {
-            1 -> {
-                Title(tr("Photos talk. Give them a mask."), 40.sp)
-                Text(
-                    if (partial) tr("Careta needs access to all photos, or it can’t notice new ones. It has no internet access, so they stay on your phone.")
-                    else tr("Every photo carries your phone, the time and often your address. Careta makes copies that say something else."),
-                    Modifier.padding(top = 14.dp, bottom = 26.dp), fontSize = 17.sp, lineHeight = 24.sp,
-                )
-                BigButton(if (partial) tr("Open settings") else tr("Allow access to photos")) {
-                    if (Library(context).access() == Access.ALL) step = 2 else if (partial) openAppSettings(context) else ask.launch(Library.permissions)
-                }
-            }
-            2 -> {
-                Title(tr("Meet your next 12 months"), 40.sp)
-                Text(tr("Each one has a phone, a city and daily places that fit together. You can change any of them later."), Modifier.padding(top = 14.dp, bottom = 26.dp), fontSize = 17.sp, lineHeight = 24.sp)
-                BigButton(tr("Use these identities")) { step = 3 }
-            }
-            else -> {
-                val who = state.today()
-                val problem = test?.second
-                Title(if (problem == null) tr("This month you’re in {0}", who.cityName) else tr("Ready for your next photo"), 40.sp)
-                Text(
-                    problem ?: tr("New photos get a copy that says {0}, {1}. Your originals never change.", who.phone.label, who.cityName),
-                    Modifier.padding(top = 14.dp, bottom = 26.dp), fontSize = 17.sp, lineHeight = 24.sp,
-                )
-                BigButton(tr("Start using Careta")) {
-                    Copier(context).startFromNow()
-                    store.update { s -> s.copy(ready = true, toldSlot = s.today().slot, rules = s.rules.ifEmpty { firstRules(context) }) }
-                    Watcher.start(context)
-                }
-            }
-        } }
-      }
     }
-}
-
-@Composable
-private fun TestPhoto(photo: ImageBitmap?, slot: Int) = Box(Modifier.size(290.dp, 340.dp)) {
-    if (photo != null) Image(photo, tr("Your newest photo"), Modifier.size(256.dp, 312.dp).clip(RoundedCornerShape(32.dp)), contentScale = ContentScale.Crop)
-    else Box(Modifier.size(256.dp, 312.dp).background(Color.White.copy(alpha = 0.5f), RoundedCornerShape(32.dp)))
-    Box(Modifier.align(Alignment.BottomEnd).size(128.dp).background(Sky, CircleShape).padding(6.dp).background(looks[slot].back, CircleShape), Alignment.Center) { Mask(slot, 72.dp) }
 }
 
 /** Runs the newest photo through the whole process, without saving anything. */
