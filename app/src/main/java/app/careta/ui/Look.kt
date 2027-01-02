@@ -1,5 +1,8 @@
 package app.careta.ui
 
+import android.graphics.Canvas as Paper
+import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -8,17 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
-import android.graphics.Canvas as Paper
-import android.graphics.Paint
-import android.graphics.Path
 
 private val W = Color.White
 private val Navy = Color(0xFF14213A)

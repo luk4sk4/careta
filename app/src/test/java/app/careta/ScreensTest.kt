@@ -60,6 +60,8 @@ class ScreensTest {
         }
     }
 
+    /** All that is on the screen, with a sheet over the rest. */
+    private fun shot(name: String) { ui.waitForIdle(); Thread.sleep(250); ui.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/$name.png") }
     private fun shot(name: String, content: @Composable () -> Unit) {
         ui.setContent { CaretaTheme(content) }
         save(name)
@@ -170,18 +172,38 @@ class ScreensTest {
         }
         assertEquals(colours.take(1), seen()); id = 2; assertEquals(colours.drop(1), seen())
     }
-    @Test fun identities() { app(Screen.Identities); save("identities") }
-    @Test fun edit() {
-        val slot = store.now.today().slot; app(Screen.Edit(slot)); save("edit")
-        val before = store.now.identity(slot)
-        ui.onNodeWithText("Generate another").performClick(); assertEquals(before, store.now.identity(slot))
-        ui.onNodeWithText("Snapseed").performScrollTo().performClick()
-        ui.onNode(hasText("Save", substring = true)).performScrollTo(); save("edit-end"); ui.onNode(hasText("Save", substring = true)).performClick()
-        assertNotEquals(before.cityKey, store.now.identity(slot).cityKey); assertEquals("Snapseed", store.now.identity(slot).editor.label)
+    @Test fun identities() {
+        app(Screen.Identities); save("identities"); for (i in store.now.identities) ui.onNodeWithText(i.cityName).assertIsDisplayed()
+        ui.onNodeWithText(store.now.identity(3).cityName).performClick(); ui.onNodeWithText(store.now.identity(3).phone.label).assertExists()
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun `the quilt can be seen whole on a small phone`() {
+        RuntimeEnvironment.setFontScale(1.5f); app(Screen.Identities); save("identities-small"); for (i in store.now.identities) ui.onNodeWithText(i.cityName).performScrollTo().assertIsDisplayed()
+    }
+    @Test fun `what is changed in an identity is saved at once, and undone step by step`() {
+        val slot = store.now.today().slot; app(Screen.Edit(slot)); val first = store.now.identity(slot); save("edit"); ui.onNodeWithText("Undo").assertDoesNotExist()
+        ui.onNodeWithText("Somebody else").performClick(); val second = store.now.identity(slot); assertNotEquals(first.cityKey, second.cityKey); ui.onNodeWithText(second.cityName).assertExists()
+        ui.onNodeWithText("Edits with").performScrollTo().performClick(); ui.onNodeWithText("Snapseed").performClick(); soon { store.now.identity(slot).editor.label == "Snapseed" }; save("edit-changed"); ui.onNodeWithText("Edits with").assertExists()
+        ui.onNodeWithText("Undo").performClick(); assertEquals(second, store.now.identity(slot)); ui.onNodeWithText("Undo").performClick(); assertEquals(first, store.now.identity(slot)); ui.onNodeWithText("Undo").assertDoesNotExist()
+    }
+    @Test fun `the phone and the area are chosen from a list, and the other months keep theirs`() {
+        val slot = store.now.today().slot; app(Screen.Edit(slot)); val before = store.now.identities
+        ui.onNodeWithText("Phone").performClick(); shot("edit-phone"); val phone = app.careta.core.Catalog.phones.first { it.key != before[slot].phoneKey && it.model != android.os.Build.MODEL }
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(phone.label)); ui.onNodeWithText(phone.label).performClick(); soon { store.now.identity(slot).phoneKey == phone.key }
+        ui.onNodeWithText("Area").performClick(); shot("edit-area"); val free = app.careta.core.Catalog.cities.first { c -> c.given && before.none { it.cityKey == c.key } }
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(free.area)); ui.onNode(hasText(free.area) and isSelectable()).performClick(); soon { store.now.identity(slot).cityKey == free.key }
+        assertTrue(store.now.identity(slot).places.all { app.careta.core.Geo.metres(it.lat, it.lon, free.lat, free.lon) < 1100 }); assertEquals(before.filter { it.slot != slot }, store.now.identities.filter { it.slot != slot })
+    }
+    @Test fun editName() {
+        val slot = store.now.today().slot; app(Screen.Edit(slot)); val old = store.now.identity(slot).name
+        fun write(row: String, label: String, text: String) { ui.onNodeWithText(row).performScrollTo().performClick(); ui.onNodeWithContentDescription(label).performTextReplacement(text); shot("edit-write"); ui.onNodeWithText("Done").performClick(); ui.waitForIdle() }
+        write("Documents", "Name in documents", " Robin Petit "); assertEquals("Robin Petit", store.now.identity(slot).name); write("Author in photos", "Author in photos", "Robin"); assertEquals("Robin", store.now.identity(slot).author)
+        // Documents always have a name. Photos needn't.
+        write("Documents", "Name in documents", ""); assertEquals("Robin Petit", store.now.identity(slot).name); write("Author in photos", "Author in photos", ""); assertEquals("", store.now.identity(slot).author); ui.onNodeWithText("Nobody").assertExists(); assertNotEquals(old, "Robin Petit")
     }
     @Test fun allNew() {
-        app(Screen.Identities); val keep = store.now.today()
-        ui.onNodeWithContentDescription("Make 11 new identities").performClick(); ui.onNodeWithText("Make new ones").performClick()
+        app(Screen.Identities); val keep = store.now.today(); val before = store.now.identities
+        ui.onNodeWithText("Renew").performClick(); shot("identities-renew"); ui.onNodeWithText("Cancel").performClick(); ui.waitForIdle(); assertEquals(before, store.now.identities)
+        ui.onNodeWithText("Renew").performClick(); ui.onAllNodesWithText("Renew").onLast().performClick(); soon { store.now.identities != before }
         assertEquals(keep, store.now.today()); assertEquals(12, store.now.identities.map { it.cityKey }.toSet().size)
     }
     /** A collection like the phone's, with a file for each copy and its original. Returns the copies. */
@@ -384,9 +406,5 @@ class ScreensTest {
         ui.onNodeWithText("Wallapop").performClick(); ui.onNodeWithText("Nothing").assertExists(); ui.onNodeWithText("Email").performClick(); save("doc-where")
         val who = store.now.today(java.time.LocalDate.now().minusMonths(3)); ui.onNodeWithText("Share as ${who.cityKey}").performClick(); ui.waitUntil(10_000) { closed }
         val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity; assertEquals("mail", sent.component!!.packageName); assertEquals("application/pdf", sent.type); assertEquals(listOf("${who.name}|false|Contrato"), makes)
-    }
-    @Test fun editName() {
-        val slot = store.now.today().slot; app(Screen.Edit(slot)); ui.onNodeWithContentDescription("Name in documents").performScrollTo().performTextReplacement("Robin Petit"); save("edit-name")
-        ui.onNode(hasText("Save", substring = true)).performScrollTo().performClick(); assertEquals("Robin Petit", store.now.identity(slot).name)
     }
 }

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.launch
 
 /** Everything that goes out is under the cloak: dark, in the colours of a month, with light writing. */
 @Composable
@@ -179,21 +180,27 @@ fun <T> Segments(options: List<Pair<T, String>>, chosen: T, quiet: Boolean = fal
     }
 }
 
-/** What is asked comes up from below, with the screen still seen behind it. */
+/** What is asked comes up from below, with the screen still seen behind it. What it holds can send it back down, and do something once it's gone. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
-    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    containerColor = LocalPalette.current.lift, contentColor = Color.White, scrimColor = Color.Black.copy(alpha = .55f), dragHandle = null,
-) {
-    Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp)) { Title(title, 28.sp, Modifier.padding(bottom = 12.dp), Color.White); content() }
+fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(hide: (then: () -> Unit) -> Unit) -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true); val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onClose, sheetState = state, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = LocalPalette.current.lift, contentColor = Color.White, scrimColor = Color.Black.copy(alpha = .55f), dragHandle = null,
+    ) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp)) {
+            Title(title, 28.sp, Modifier.padding(bottom = 12.dp), Color.White)
+            content { then -> scope.launch { state.hide() }.invokeOnCompletion { then() } }
+        }
+    }
 }
 
 /** Something to confirm. [yes] says what will happen. */
 @Composable
-fun Confirm(title: String, text: String?, yes: String, no: String, onNo: () -> Unit, onClose: () -> Unit = onNo, onYes: () -> Unit) = Sheet(title, onClose) {
+fun Confirm(title: String, text: String?, yes: String, no: String, onNo: () -> Unit, onClose: () -> Unit = onNo, onYes: () -> Unit) = Sheet(title, onClose) { hide ->
     if (text != null) Text(text)
-    Buttons(Modifier.padding(top = 22.dp)) { Quiet(no, Modifier.weight(1f).fillMaxHeight(), onClick = onNo); Primary(yes, Modifier.weight(1f).fillMaxHeight(), onClick = onYes) }
+    Buttons(Modifier.padding(top = 22.dp)) { Quiet(no, Modifier.weight(1f).fillMaxHeight()) { hide(onNo) }; Primary(yes, Modifier.weight(1f).fillMaxHeight()) { hide(onYes) } }
 }
 
 /** A place to write, with its name above, or in it when there is no other. */

@@ -1,7 +1,5 @@
 package app.careta.ui
 
-import app.careta.core.tr
-import app.careta.media.Originals
 import android.content.Context
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Animatable
@@ -18,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -66,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import app.careta.R
+import app.careta.core.tr
+import app.careta.media.Originals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -299,3 +302,35 @@ fun LightBars() {
 }
 
 fun Modifier.ring(on: Boolean, radius: Dp) = if (on) border(3.dp, Ink, RoundedCornerShape(radius)).padding(6.dp) else padding(6.dp)
+
+/** Before leaving something that would be lost. [save] is what keeps it, when it can be kept, and touching outside stays. */
+@Composable
+fun Leave(title: String, text: String, onStay: () -> Unit, onLeave: () -> Unit, save: String? = null, onSave: () -> Unit = {}) = AlertDialog(
+    onDismissRequest = onStay, containerColor = Color.White, title = { Title(title, 24.sp) }, text = { Text(text) },
+    confirmButton = {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            if (save != null) BigButton(save, onClick = onSave)
+            BigButton(tr("Stay here"), light = save != null, back = if (save != null) Ground else Ink, onClick = onStay)
+            TextButton(tr("Leave and lose it"), Danger, onLeave)
+        }
+    },
+)
+
+@Composable
+fun Ask(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss, containerColor = Color.White,
+    title = { Title(title, 24.sp) }, text = { Text(text) },
+    confirmButton = { TextButton(yes, onYes) }, dismissButton = { TextButton(tr("Cancel"), onDismiss) },
+)
+
+@Composable
+fun <T> Pick(title: String, options: List<T>, onDismiss: () -> Unit, onPick: (T) -> Unit, row: @Composable (T) -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss, containerColor = Color.White, title = { Title(title, 24.sp) },
+    text = {
+        // Eight rows and a half, so that it shows there are more.
+        LazyColumn(Modifier.heightIn(max = 442.dp)) {
+            items(options) { o -> Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(o) }.padding(vertical = 6.dp), Alignment.CenterStart) { row(o) } }
+        }
+    },
+    confirmButton = { TextButton(tr("Cancel"), onDismiss) },
+)

@@ -44,11 +44,11 @@ import app.careta.media.Facts
 import app.careta.media.Library
 import app.careta.share.ShareActivity
 import app.careta.work.Copier
+import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.util.Locale
 
 private fun dayName(d: LocalDate, today: LocalDate) = when (d) { today -> tr("Today"); today.minusDays(1) -> tr("Yesterday"); else -> d.format(dayMonth) }
 

@@ -1,7 +1,5 @@
 package app.careta.ui
 
-import app.careta.core.listed
-import app.careta.core.tr
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -37,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.careta.core.DateMode
 import app.careta.core.Faker
+import app.careta.core.listed
+import app.careta.core.tr
 import app.careta.data.AppState
 import app.careta.data.Backup
 import app.careta.data.Folder
@@ -45,13 +45,12 @@ import app.careta.data.Settings
 import app.careta.data.Store
 import app.careta.docs.DocKind
 import app.careta.media.Library
-import app.careta.share.ShareActivity
 import app.careta.work.Copier
 import app.careta.work.Watcher
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
 fun openAppSettings(context: Context) =
     context.startActivity(Intent(Phone.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))

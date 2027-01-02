@@ -93,13 +93,10 @@ class KeepTest {
         ui.onNodeWithContentDescription("Your text").assertTextContains("Hola\ny adiós")
     }
 
-    @Test fun `an identity half changed asks before it is lost`() {
-        val nav = app(Screen.Identities); fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
-        fun edit() { ui.runOnIdle { nav.open(Screen.Edit(3)) }; ui.onNodeWithContentDescription("Author name in photos").performScrollTo().performTextInput("Robin") }
-        ui.runOnIdle { nav.open(Screen.Edit(3)) }; ui.waitForIdle(); back(); ui.runOnIdle { assertEquals(Screen.Identities, nav.top) } // nothing changed, nothing asked
-        edit(); back(); ui.onNodeWithText("Save the changes?").assertExists(); shot("leave-identity"); ui.onNodeWithText("Stay here").performClick(); ui.onNodeWithContentDescription("Author name in photos").assertTextContains("Robin")
-        ui.onNodeWithContentDescription("Back").performScrollTo().performClick(); ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(Screen.Identities, nav.top); assertEquals("", store.now.identity(3).author) }
-        edit(); back(); ui.onAllNodesWithText("Save ${store.now.identity(3).cityName}").onLast().performClick(); ui.runOnIdle { assertEquals(Screen.Identities, nav.top); assertEquals("Robin", store.now.identity(3).author) }
+    @Test fun `a change in an identity can be undone even after Android closes the app`() {
+        val saved = StateRestorationTester(ui); val nav = Navigator(listOf(Screen.Home, Screen.Edit(3))); saved.setContent { CaretaTheme { App(store, nav) } }; val before = store.now.identity(3)
+        ui.onNodeWithText("Somebody else").performClick(); assertNotEquals(before, store.now.identity(3)); saved.emulateSavedInstanceStateRestore()
+        ui.onNodeWithText("Undo").performClick(); assertEquals(before, store.now.identity(3))
     }
 
     @Test fun `a new voice asks before it is lost`() {
@@ -127,5 +124,5 @@ class KeepTest {
         assertEquals(all, all.map { Screen.of(it.key) }); assertEquals(all.size, all.map { it.key }.toSet().size); assertNull(Screen.of("Gone"))
     }
 
-    private fun shot(name: String) { ui.waitForIdle(); ui.onAllNodes(isRoot()).onLast().captureRoboImage("build/screens/$name.png") }
+    private fun shot(name: String) { ui.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/$name.png") }
 }

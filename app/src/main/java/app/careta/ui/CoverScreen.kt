@@ -1,7 +1,5 @@
 package app.careta.ui
 
-import app.careta.core.listed
-import app.careta.core.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -36,7 +34,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import app.careta.core.Sight
 import app.careta.core.Spot
 import app.careta.core.Stamp
+import app.careta.core.listed
+import app.careta.core.tr
 import app.careta.media.Cover
 import app.careta.media.Covers
 import app.careta.media.Fill
@@ -55,14 +54,13 @@ import app.careta.media.Looker
 import app.careta.media.Processor
 import app.careta.media.Stamps
 import app.careta.media.Tool
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** Replaced in tests, where there is no photo to look at. */
 var loadUpright: (Context, Uri) -> Bitmap? = { context, uri -> runCatching { Processor(context).upright(uri, Looker.PREVIEW) }.getOrNull() }

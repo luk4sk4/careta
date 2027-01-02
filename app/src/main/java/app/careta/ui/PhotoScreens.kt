@@ -1,44 +1,31 @@
 package app.careta.ui
 
-import app.careta.core.spoken
-import app.careta.core.tr
-import android.content.ClipData
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.careta.data.AppState
-import app.careta.data.Copy
-import app.careta.data.NOTHING
-import app.careta.data.Problem
-import app.careta.data.Store
+import app.careta.core.tr
 import app.careta.media.Facts
 import app.careta.media.Leak
 import app.careta.media.LeakKind
@@ -49,13 +36,9 @@ import app.careta.media.Videos
 import app.careta.share.COVER
 import app.careta.share.MARK
 import app.careta.share.ShareActivity
-import app.careta.work.Copier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** Replaced in tests, where there are no photos to read. */
 var loadFacts: (Context, Uri) -> Facts? = { context, uri -> runCatching { if (Originals(context).isVideo(uri)) Videos(context).facts(uri) else Processor(context).facts(uri) }.getOrNull() }

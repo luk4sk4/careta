@@ -1,6 +1,5 @@
 package app.careta.ui
 
-import app.careta.core.tr
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.careta.core.Identity
+import app.careta.core.tr
 import app.careta.data.AppState
 import app.careta.data.NOTHING
 import app.careta.docs.*
@@ -42,8 +42,8 @@ import app.careta.media.Library
 import app.careta.media.NotSafe
 import app.careta.share.AppChoice
 import app.careta.share.WhoCard
-import kotlinx.coroutines.*
 import java.io.IOException
+import kotlinx.coroutines.*
 
 /** What a document screen works with, so tests can use their own. */
 interface DocWork {

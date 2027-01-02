@@ -1,41 +1,27 @@
 package app.careta.ui
 
-import app.careta.core.tr
 import android.content.Context
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import app.careta.core.Kind
-import app.careta.docs.Documents
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.net.Uri
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ripple
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.semantics.stateDescription
-import app.careta.data.AppState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
@@ -44,17 +30,31 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.careta.core.Kind
+import app.careta.core.tr
+import app.careta.data.AppState
 import app.careta.data.Copy
 import app.careta.data.Drafts
 import app.careta.data.Store
 import app.careta.data.json
+import app.careta.docs.Documents
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Remembers that Careta itself opened another screen, such as the file picker, so coming back soon doesn't ask for the fingerprint. */
 object Away {
@@ -127,7 +127,7 @@ fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
 }
 
 /** Screens still without the new look, which are light. */
-private val Screen.old get() = this !in listOf(Screen.Home, Screen.Photos) && this !is Screen.Compare
+private val Screen.old get() = this !in listOf(Screen.Home, Screen.Photos, Screen.Identities) && this !is Screen.Compare && this !is Screen.Edit
 
 @Composable
 fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
@@ -138,7 +138,7 @@ fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveab
         BackHandler(nav.stack.size > 1) { nav.back() }
         Column {
             val top = nav.top
-            Bars(when (top) { Screen.Home -> !state.settings.auto || month.on != Color.White; else -> top.old })
+            Bars(when (top) { Screen.Home -> !state.settings.auto || month.on != Color.White; is Screen.Edit -> looks[top.slot].text != Color.White; else -> top.old })
             // Closing a screen forgets what it had. Opening another on top, or changing tab, doesn't.
             DisposableEffect(top.key) { onDispose { if (top !in nav.stack && top !in Screen.tabs) kept.removeState(top.key) } }
             Box(Modifier.weight(1f)) { kept.SaveableStateProvider(top.key) {
@@ -158,7 +158,7 @@ private fun Show(s: Screen, store: Store, state: AppState, nav: Navigator) = whe
     is Screen.Doc -> DocScreen(state, s.uri, sending = false) { nav.back() }
     is Screen.Video -> VideoReport(s.uri, nav)
     Screen.Photos -> Photos(store, state, nav)
-    is Screen.Edit -> EditIdentity(store, state, s.slot, nav)
+    is Screen.Edit -> Cloak(looks[s.slot].palette) { EditIdentity(store, state, s.slot, nav) }
     is Screen.Compare -> Compare(store, state, s.copy, nav)
     Screen.Inspector -> Inspector(nav)
     is Screen.Voice -> VoiceScreen(s.uri) { nav.back() }
@@ -217,7 +217,7 @@ private fun RowScope.Tab(nav: Navigator, screen: Screen, glyph: Glyph, label: St
         Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Box { Icon(glyph, color = color); if (dot) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp).size(13.dp).background(p.deep, CircleShape).padding(2.dp).background(Coral, CircleShape)) }
-        Text(label, lineHeight = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = color, maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, 12.5.sp, 0.5.sp))
+        Text(label, lineHeight = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = color, maxLines = 1, autoSize = TextAutoSize.StepBased(7.sp, 12.5.sp, 0.5.sp))
     }
 }
 

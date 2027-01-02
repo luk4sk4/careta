@@ -1,6 +1,5 @@
 package app.careta.share
 
-import app.careta.core.tr
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
@@ -45,6 +44,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.careta.core.Identity
 import app.careta.core.Stamp
+import app.careta.core.tr
 import app.careta.data.AppState
 import app.careta.data.Store
 import app.careta.media.Cover
@@ -57,12 +57,12 @@ import app.careta.media.Processor
 import app.careta.media.Videos
 import app.careta.ui.*
 import app.careta.work.Copier
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 
 /** Asks [ShareActivity] to start with what can be seen. Any app may say so: the person still decides everything. */
 const val COVER = "app.careta.COVER"

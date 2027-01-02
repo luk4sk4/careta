@@ -1,33 +1,29 @@
 package app.careta.ui
 
-import app.careta.core.language
-import app.careta.core.tr
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,60 +31,55 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.careta.core.Catalog
+import app.careta.core.City
 import app.careta.core.Editor
 import app.careta.core.Generator
 import app.careta.core.Identity
 import app.careta.core.Rotation
+import app.careta.core.language
+import app.careta.core.spoken
+import app.careta.core.tr
 import app.careta.data.AppState
 import app.careta.data.Store
 import app.careta.data.json
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle as MonthStyle
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.random.Random
 
 fun monthName(slot: Int): String = Month.of(slot + 1).getDisplayName(MonthStyle.SHORT, language)
 
+/** The twelve masks sewn together, in the order they come, so it is the calendar too. The one of now takes four places. */
 @Composable
 fun Identities(store: Store, state: AppState, nav: Navigator) {
     var asking by remember { mutableStateOf(false) }
-    val now = state.today().slot
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Title(tr("Identities"), 34.sp, Modifier.weight(1f))
-            IconButton(Glyph.SWAP, tr("Make 11 new identities"), Color.White) { asking = true }
-        }
-        Note(tr("One a month, changing on a random day. Each photo uses the identity of the month it was taken."), Modifier.padding(top = 4.dp, bottom = 12.dp))
-        for (row in 0 until 4) Row(Modifier.padding(horizontal = 0.dp)) {
-            for (col in 0 until 3) {
-                val slot = (now + row * 3 + col) % 12
-                val who = state.identity(slot)
-                val look = looks[slot]
-                Column(
-                    Modifier.weight(1f).border(3.dp, if (slot == now) Ink else Color.Transparent, RoundedCornerShape(26.dp)).padding(6.dp).height(146.dp)
-                        .clip(RoundedCornerShape(20.dp)).background(look.back).clickable(role = Role.Button) { nav.open(Screen.Edit(slot)) }.padding(vertical = 10.dp),
-                    Arrangement.SpaceBetween, Alignment.CenterHorizontally,
-                ) {
-                    Mask(slot, 60.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(who.cityName, fontFamily = Platypi, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = look.text, maxLines = 1)
-                        Text(if (slot == now) tr("Now") else monthName(slot), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = look.text)
+    val now = state.today(); val until = Rotation.next(LocalDate.now(), state.seed).minusDays(1).format(dayMonth)
+    Column(Modifier.fillMaxSize().background(LocalPalette.current.deep)) {
+        Head(tr("Identities")) { Link(tr("Renew")) { asking = true } }
+        BoxWithConstraints(Modifier.weight(1f).padding(top = 22.dp)) {
+            val tall = (maxHeight / 5).coerceAtLeast(104.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f))
+            @Composable fun RowScope.one(i: Int) = Patch(state.identity((now.slot + i) % 12), Modifier.weight(1f)) { nav.open(Screen.Edit(it)) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(Modifier.height(tall * 2)) {
+                    Column(
+                        Modifier.weight(2f).fillMaxHeight().background(looks[now.slot].back).clickable(role = Role.Button) { nav.open(Screen.Edit(now.slot)) }.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val ink = looks[now.slot].text
+                        BoxWithConstraints(Modifier.weight(1f), Alignment.Center) { Mask(now.slot, minOf(150.dp, maxHeight * .84f)) }
+                        Title(now.cityName, 30.sp, Modifier.fillMaxWidth(), ink, least = 18.sp); Text(tr("until {0}", until), Modifier.fillMaxWidth(), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
+                    Column(Modifier.weight(1f)) { for (i in 1..2) Row(Modifier.weight(1f)) { one(i) } }
                 }
+                for (row in 1..3) Row(Modifier.height(tall)) { for (i in row * 3..row * 3 + 2) one(i) }
             }
         }
     }
-    if (asking) Ask(
-        tr("Make 11 new identities?"), tr("Everyone except {0} is replaced. Apps that always get one of them will see the new one.", state.today().cityName), tr("Make new ones"),
-        onDismiss = { asking = false },
-    ) {
+    if (asking) Confirm(tr("Renew the other 11?"), tr("{0} stays until {1}.", now.cityName, until), tr("Renew"), tr("Cancel"), { asking = false }) {
         asking = false
         store.update { s ->
             val keep = s.today()
@@ -100,117 +91,113 @@ fun Identities(store: Store, state: AppState, nav: Navigator) {
     }
 }
 
-/** Before leaving something that would be lost. [save] is what keeps it, when it can be kept, and touching outside stays. */
 @Composable
-fun Leave(title: String, text: String, onStay: () -> Unit, onLeave: () -> Unit, save: String? = null, onSave: () -> Unit = {}) = AlertDialog(
-    onDismissRequest = onStay, containerColor = Color.White, title = { Title(title, 24.sp) }, text = { Text(text) },
-    confirmButton = {
-        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            if (save != null) BigButton(save, onClick = onSave)
-            BigButton(tr("Stay here"), light = save != null, back = if (save != null) Ground else Ink, onClick = onStay)
-            TextButton(tr("Leave and lose it"), Danger, onLeave)
+private fun Patch(who: Identity, modifier: Modifier, onClick: (Int) -> Unit) = looks[who.slot].let { look ->
+    Box(modifier.fillMaxHeight().background(look.back).clickable(role = Role.Button) { onClick(who.slot) }) {
+        Text(monthName(who.slot), Modifier.padding(start = 9.dp, top = 6.dp), color = look.text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, top = 10.dp * LocalDensity.current.fontScale, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            BoxWithConstraints(Modifier.weight(1f), Alignment.Center) { Mask(who.slot, minOf(if (look.profile) 62.dp else 70.dp, maxHeight * .82f)) }
+            Text(who.cityName, color = look.text, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 17.sp, autoSize = TextAutoSize.StepBased(8.sp, 13.sp, .5.sp))
         }
-    },
-)
+    }
+}
 
-@Composable
-fun Ask(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss, containerColor = Color.White,
-    title = { Title(title, 24.sp) }, text = { Text(text) },
-    confirmButton = { TextButton(yes, onYes) }, dismissButton = { TextButton(tr("Cancel"), onDismiss) },
-)
+/** One after another, so that each can be undone. */
+private val steps = listSaver<MutableList<Identity>, String>({ it.map { i -> json.encodeToString(Identity.serializer(), i) } }, { it.map { i -> json.decodeFromString(Identity.serializer(), i) }.toMutableStateList() })
 
-@Composable
-fun <T> Pick(title: String, options: List<T>, onDismiss: () -> Unit, onPick: (T) -> Unit, row: @Composable (T) -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss, containerColor = Color.White, title = { Title(title, 24.sp) },
-    text = {
-        // Eight rows and a half, so that it shows there are more.
-        LazyColumn(Modifier.heightIn(max = 442.dp)) {
-            items(options) { o -> Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(o) }.padding(vertical = 6.dp), Alignment.CenterStart) { row(o) } }
-        }
-    },
-    confirmButton = { TextButton(tr("Cancel"), onDismiss) },
-)
+private enum class Ask { PHONE, CITY, EDITOR, NAME, AUTHOR }
 
+/** Who the person is for a month. What changes is saved at once, and can be undone while the screen is open. */
 @Composable
 fun EditIdentity(store: Store, state: AppState, slot: Int, nav: Navigator) {
-    val saved = state.identity(slot)
-    var draft by rememberSaveable(slot, stateSaver = Saver({ json.encodeToString(Identity.serializer(), it) }, { json.decodeFromString(Identity.serializer(), it) })) { mutableStateOf(saved) }
-    var leaving by remember { mutableStateOf(false) }
-    val leave = { if (draft == saved) nav.back() else leaving = true }
-    BackHandler(draft != saved, leave)
-    val save = {
-        val done = draft.copy(name = draft.name.trim().ifEmpty { if (draft.cityKey == saved.cityKey) saved.name else Catalog.name(draft.city, Random(Store.newSeed())) })
-        store.update { s -> s.copy(identities = s.identities.map { if (it.slot == slot) done else it }) }
-        nav.back()
-    }
-    var picking by remember { mutableStateOf("") }
-    val look = looks[slot]
-    val today = LocalDate.now()
-    val current = state.today(today).slot == slot
+    val who = state.identity(slot); val p = LocalPalette.current; val look = looks[slot]
+    val before = rememberSaveable(slot, saver = steps) { mutableStateListOf() }
+    var asking by rememberSaveable { mutableStateOf<Ask?>(null) }
+    fun put(i: Identity) = store.update { s -> s.copy(identities = s.identities.map { if (it.slot == slot) i else it }) }
+    fun change(i: Identity) { if (i != who) { before.add(who); put(i) } }
+    val today = LocalDate.now(); val current = state.today(today).slot == slot
     val year = if (slot >= today.monthValue - 1) today.year else today.year + 1
     val from = if (current) Rotation.start(today, state.seed) else Rotation.changeDay(year, slot + 1, state.seed)
-    val until = Rotation.next(from, state.seed).minusDays(1)
+    val until = Rotation.next(from, state.seed).minusDays(1); val short = spoken("d MMM")
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)).background(look.back).statusBarsPadding().padding(bottom = 22.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = leave).semantics { contentDescription = tr("Back") }, Alignment.Center) { Icon(Glyph.BACK, color = look.text) }
-                Text(tr("{0} to {1}", from.format(dayMonth), until.format(dayMonth)), Modifier.weight(1f), color = look.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
-            }
-            Row(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                Mask(slot, 100.dp)
-                Column {
-                    Title(draft.cityName, if (draft.cityName.length > 9) 34.sp else 44.sp, color = look.text)
-                    SmallButton(tr("Generate another"), Modifier.padding(top = 12.dp), Glyph.SWAP) {
-                        draft = Generator.another(draft, state.identities + draft, Store.newSeed(), Build.MODEL).copy(author = draft.author, editor = draft.editor)
-                    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.deep)) {
+        val tall = (maxHeight * .43f).coerceIn(230.dp, 360.dp)
+        Column {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Box {
+                    Hero(slot, who.cityName, tall, top = 58.dp) { c -> Text("${from.format(short)} – ${until.format(short)}", Modifier.padding(top = 8.dp), color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    Exit(tr("Back"), Glyph.BACK, color = look.text, onClick = nav::back)
+                }
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    Fact(tr("Phone"), who.phone.label) { asking = Ask.PHONE }; Fact(tr("Area"), who.city.area) { asking = Ask.CITY }
+                    Fact(tr("Edits with"), if (who.editor == Editor.NONE) tr("Nothing") else who.editor.label) { asking = Ask.EDITOR }
+                    Fact(tr("Documents"), who.name) { asking = Ask.NAME }; Fact(tr("Author in photos"), who.author.ifEmpty { tr("Nobody") }, last = true) { asking = Ask.AUTHOR }
                 }
             }
-        }
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding().imePadding()) {
-            val p = draft.phone
-            Item(tr("Phone: {0}", p.label), tr("{0} mm lens, f/{1}, {2} × {3}", p.focal35, p.fNumber, p.width, p.height)) { TextButton(tr("Change")) { picking = "phone" } }
-            Item(tr("Home area: {0}", draft.city.area), tr("Photos land within 1 km, near usual places")) { TextButton(tr("Change")) { picking = "city" } }
-            Places(draft, look.back, Modifier.padding(vertical = 14.dp))
-            Text(tr("Editing app"), Modifier.padding(bottom = 10.dp), fontWeight = FontWeight.Bold)
-            Choices(Editor.entries.map { it to if (it == Editor.NONE) tr("None") else it.label }, draft.editor) { draft = draft.copy(editor = it) }
-            Text(tr("Name in documents"), Modifier.padding(top = 20.dp, bottom = 8.dp), fontWeight = FontWeight.Bold)
-            Field(draft.name, tr("Name in documents"), state.identity(slot).name) { draft = draft.copy(name = it.take(60)) }
-            Text(tr("Author name in photos"), Modifier.padding(top = 20.dp, bottom = 8.dp), fontWeight = FontWeight.Bold)
-            Field(draft.author, tr("Author name in photos"), tr("Leave empty for no author")) { draft = draft.copy(author = it.take(60)) }
-            Spacer(Modifier.height(20.dp))
-            BigButton(tr("Save {0}", draft.cityName), onClick = save)
-            Note(tr("Copies you’ve already made don’t change."), Modifier.fillMaxWidth().padding(vertical = 12.dp), TextAlign.Center)
+            Buttons(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp).navigationBarsPadding()) {
+                Quiet(tr("Somebody else"), Modifier.weight(1.45f).fillMaxHeight(), Glyph.SWAP) { change(Generator.another(who, state.identities, Store.newSeed(), Build.MODEL).copy(author = who.author, editor = who.editor)) }
+                if (before.isNotEmpty()) Primary(tr("Undo"), Modifier.weight(1f).fillMaxHeight()) { put(before.removeAt(before.lastIndex)) }
+            }
         }
     }
-    if (leaving) Leave(tr("Save the changes?"), tr("You’ve changed this identity but haven’t saved it."), { leaving = false }, nav::back, tr("Save {0}", draft.cityName), save)
-    when (picking) {
-        "phone" -> Pick(tr("Phone"), Catalog.phones.filter { it.model != Build.MODEL }, { picking = "" }, { draft = draft.copy(phoneKey = it.key); picking = "" }) { Text(it.label, fontWeight = FontWeight.SemiBold) }
-        "city" -> Pick(
-            tr("City"), Catalog.cities.filter { c -> c.key == draft.cityKey || c.given && state.identities.none { it.cityKey == c.key && it.slot != slot } }.sortedWith(compareBy(java.text.Collator.getInstance()) { tr(it.key) }), { picking = "" },
-            {
+    val close = { asking = null }
+    when (asking) {
+        Ask.PHONE -> Sheet(tr("Phone"), close) { hide -> Choose(Catalog.phones.filter { it.model != Build.MODEL }, { it.key }, { it.key == who.phoneKey }, { it.label }) { change(who.copy(phoneKey = it.key)); hide(close) } }
+        Ask.CITY -> Sheet(tr("Area"), close) { hide ->
+            val names = remember { java.text.Collator.getInstance() }
+            val free = Catalog.cities.filter { c -> c.key == who.cityKey || c.given && state.identities.none { it.cityKey == c.key } }.sortedWith(compareBy<City> { it.key != who.cityKey }.thenBy(names) { tr(it.key) })
+            Choose(free, { it.key }, { it.key == who.cityKey }, { tr(it.key) }, { it.area }, { Places(who) }) {
                 val random = Random(Store.newSeed())
                 // Someone from Lyon who moves to Turin needs an Italian name.
-                val name = if (it.french == draft.city.french) draft.name else Catalog.name(it, random, state.identities.map { o -> o.name })
-                draft = draft.copy(cityKey = it.key, places = Generator.places(it.key, random), name = name); picking = ""
-            },
-        ) { Text("${tr(it.key)}, ${it.area}", fontWeight = FontWeight.SemiBold) }
+                val name = if (it.french == who.city.french) who.name else Catalog.name(it, random, state.identities.map { o -> o.name })
+                if (it.key != who.cityKey) change(who.copy(cityKey = it.key, places = Generator.places(it.key, random), name = name)); hide(close)
+            }
+        }
+        Ask.EDITOR -> Sheet(tr("Edits with"), close) { hide -> Choose(Editor.entries, { it.name }, { it == who.editor }, { if (it == Editor.NONE) tr("Nothing") else it.label }) { change(who.copy(editor = it)); hide(close) } }
+        // Without a name in its documents, it goes on with the one it had.
+        Ask.NAME -> Write(tr("Name in documents"), who.name, who.name, close) { change(who.copy(name = it.ifEmpty { who.name })) }
+        Ask.AUTHOR -> Write(tr("Author in photos"), who.author, tr("Nobody"), close) { change(who.copy(author = it)) }
+        null -> {}
     }
+}
+
+/** A line with what an identity has: the words on the left always take the same room. */
+@Composable
+private fun Fact(what: String, value: String, last: Boolean = false, onClick: () -> Unit) = LocalPalette.current.let { p ->
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Text(what, Modifier.width(118.dp), color = p.soft, fontSize = 16.sp, lineHeight = 20.sp); Text(value, Modifier.weight(1f), fontWeight = FontWeight.Bold); Icon(Glyph.GO, 22.dp, p.soft)
+    }
+    if (!last) HorizontalDivider(color = p.rule)
+}
+
+/** A list in a sheet, with the one it has in sight. */
+@Composable
+private fun <T> ColumnScope.Choose(all: List<T>, key: (T) -> String, on: (T) -> Boolean, name: (T) -> String, note: (T) -> String? = { null }, above: (@Composable () -> Unit)? = null, onPick: (T) -> Unit) = LazyColumn(
+    Modifier.weight(1f, fill = false).heightIn(max = 480.dp).selectableGroup(), rememberLazyListState(if (above == null) (all.indexOfFirst(on) - 2).coerceAtLeast(0) else 0),
+) {
+    if (above != null) item(key = "above") { above() }
+    items(all, key = key) { Option(name(it), on(it), note(it), it == all.last()) { onPick(it) } }
+}
+
+/** Something to write, saved when the sheet closes, however that is. */
+@Composable
+private fun Write(title: String, now: String, hint: String, onClose: () -> Unit, onDone: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(now) }
+    val done = { onDone(text.trim()); onClose() }
+    Sheet(title, done) { hide -> Entry(text, title, hint = hint, above = false) { text = it.take(60) }; Primary(tr("Done"), Modifier.padding(top = 20.dp).fillMaxWidth()) { hide(done) } }
 }
 
 /** Identities keep the English word, because they are saved. */
 private fun placeName(name: String) = when (name) { "Home" -> tr("House"); "Work" -> tr("Work"); else -> tr("Café") }
 
-/** Where the usual places sit around the middle of the area. Not a street map: Careta can't download one. */
+/** Where the photos fall: within a kilometre, near the places this person goes to. Not a street map: Careta can't download one. */
 @Composable
-private fun Places(who: Identity, tint: Color, modifier: Modifier) {
-    val measure = rememberTextMeasurer()
-    val style = TextStyle(fontFamily = Host, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
-    Canvas(modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFDDE5D9)).semantics { contentDescription = tr("Usual places around {0}", who.city.area) }) {
-        val radius = size.height / 2 - 14.dp.toPx()
-        val perMetre = radius / 1000f
-        drawCircle(tint.copy(alpha = 0.55f), radius); drawCircle(Ink, radius, style = Stroke(2.dp.toPx()))
+private fun Places(who: Identity) {
+    val measure = rememberTextMeasurer(); val palette = LocalPalette.current; val said = tr("Usual places around {0}", who.city.area)
+    val style = TextStyle(fontFamily = Host, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.on)
+    Canvas(Modifier.fillMaxWidth().padding(bottom = 6.dp).height(176.dp).semantics { contentDescription = said }) {
+        val radius = size.height / 2 - 4.dp.toPx(); val perMetre = radius / 1000f
+        drawCircle(palette.back, radius); drawCircle(palette.lit, radius, style = Stroke(2.dp.toPx()))
         val taken = mutableListOf<Rect>()
         val spots = who.places.map { p ->
             val x = ((p.lon - who.city.lon) * 111_320 * cos(who.city.lat * PI / 180)).toFloat() * perMetre
@@ -218,7 +205,7 @@ private fun Places(who: Identity, tint: Color, modifier: Modifier) {
             (center + Offset(x, y)).also { taken += Rect(it, 8.dp.toPx()) }
         }
         who.places.zip(spots).forEach { (p, at) ->
-            drawCircle(Ink, 6.dp.toPx(), at)
+            drawCircle(palette.on, 6.dp.toPx(), at)
             val label = measure.measure(placeName(p.name), style)
             val w = label.size.width.toFloat(); val h = label.size.height.toFloat(); val gap = 10.dp.toPx()
             val left = Offset(-w - gap, -h / 2); val right = Offset(gap, -h / 2)
@@ -228,6 +215,6 @@ private fun Places(who: Identity, tint: Color, modifier: Modifier) {
             taken += box
             drawText(label, topLeft = box.topLeft)
         }
-        drawText(measure.measure("1 km", style.copy(fontWeight = FontWeight.SemiBold)), topLeft = Offset(center.x + radius + 10.dp.toPx(), center.y - 9.dp.toPx()))
+        drawText(measure.measure("1 km", style.copy(color = palette.soft, fontWeight = FontWeight.Normal)), topLeft = Offset(center.x + radius + 10.dp.toPx(), center.y - 9.dp.toPx()))
     }
 }
