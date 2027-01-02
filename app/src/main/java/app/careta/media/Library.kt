@@ -53,6 +53,13 @@ class Library(private val context: Context) {
 
     fun exists(id: Long, video: Boolean = false) = resolver.query(uri(id, video), arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } ?: false
 
+    /** Those of [all] that aren't on the phone any more. Asking about each one takes long when there are many, so only what isn't in the whole list is looked for by itself: Android leaves out some that are there, such as those in the bin. */
+    fun <T> gone(all: List<T>, id: (T) -> Long, video: (T) -> Boolean): List<T> = all.groupBy(video).flatMap { (films, some) ->
+        val here = HashSet<Long>()
+        if (some.size > 1) resolver.query(if (films) videos else images, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { while (it.moveToNext()) here += it.getLong(0) }
+        some.filter { id(it) !in here && !exists(id(it), films) }
+    }
+
     /** How long a video is, in seconds. */
     fun seconds(id: Long): Int? = runCatching { resolver.query(uri(id, true), arrayOf(MediaStore.MediaColumns.DURATION), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) ((it.getLong(0) + 500) / 1000).toInt() else null } }.getOrNull()
 

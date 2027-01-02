@@ -287,6 +287,15 @@ class PhotoTest {
         assertEquals(setOf(photo), media.rows.keys)
     }
 
+    @Test fun `copies deleted in the gallery are forgotten, without asking for each one`() = runBlocking {
+        val store = readyStore(); val all = (1..60).map { media.add("c$it.jpg", "Pictures/Safe/", ByteArray(1)) }; val now = System.currentTimeMillis()
+        store.update { s -> s.copy(copies = all.map { Copy(it, it + 1000, 0, "c$it.jpg", now) }, problems = listOf(Problem(all[0], "x"), Problem(99_999, "x"))) }
+        media.rows.remove(all[3]); media.bin += all[5]; media.asked = 0
+        Copier(app).tidy()
+        assertEquals("One in the bin can come back", all - all[3], store.now.copies.map { it.id }); assertEquals(listOf(all[0]), store.now.problems.map { it.sourceId })
+        assertTrue("${media.asked} times", media.asked <= 6)
+    }
+
     @Test fun `state survives a restart and a backup opens only with its password`() {
         val store = readyStore()
         store.update { it.copy(rules = mapOf("x.y" to 4)) }

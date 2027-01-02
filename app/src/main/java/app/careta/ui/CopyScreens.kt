@@ -65,8 +65,9 @@ fun Photos(store: Store, state: AppState, nav: Navigator) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val marked = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<Long>() }
     // One may be deleted in the gallery, or by its age, while choosing.
-    val picked = state.copies.filter { it.id in marked }
+    val picked = if (marked.isEmpty()) emptyList() else state.copies.filter { it.id in marked }
     var deleting by remember { mutableStateOf(false) }; var broken by remember { mutableStateOf<Problem?>(null) }; var working by remember { mutableStateOf(false) }
+    val days = remember(state.copies) { state.copies.sortedByDescending { it.made }.groupBy { day(it.made) } }
     fun stop() { choosing = false; marked.clear() }
     fun touch(c: Copy) { if (!choosing) nav.open(Screen.Compare(c)) else if (!marked.remove(c.id)) marked.add(c.id) }
     DisposableEffect(choosing) { nav.busy = choosing; onDispose { nav.busy = false } }
@@ -84,7 +85,7 @@ fun Photos(store: Store, state: AppState, nav: Navigator) {
                     items(state.problems, key = { "p${it.sourceId}" }) { x -> Broken(x) { if (!choosing) broken = x } }
                 }
                 @Composable fun tile(c: Copy, modifier: Modifier) = Tile(state, c, if (choosing) c.id in marked else null, modifier, { choosing = true; if (c.id !in marked) marked.add(c.id) }) { touch(c) }
-                for ((d, copies) in state.copies.sortedByDescending { it.made }.groupBy { day(it.made) }) {
+                for ((d, copies) in days) {
                     item(span = { full }, key = "$d") { Day(dayName(d, today), end(d, copies, state.settings.keepDays, today)) }
                     // The newest one of all is the largest. Older days start with one twice the size of the rest.
                     val first = when { d == today -> 1; d < today.minusDays(1) && copies.size >= 3 -> 3; else -> 0 }

@@ -75,10 +75,15 @@ class FakeMedia : ContentProvider() {
     private fun row(uri: Uri) = rows[id(uri)]?.takeIf { it.isIn(uri) }
     override fun getType(uri: Uri) = row(uri)?.mime
 
+    /** What the person threw away in their gallery. Android only tells about it when asked for it by its number. */
+    val bin = mutableSetOf<Long>()
+    /** How many times somebody looked in the collection. */
+    var asked = 0
+
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
-        val cols = projection!!
+        asked++; val cols = projection!!
         val from = if (args != null) args[0].toLong() else Long.MIN_VALUE
-        var found = rows.values.filter { !it.pending && it.id > from && it.isIn(uri) && (id(uri) == null || id(uri) == it.id) }
+        var found = rows.values.filter { !it.pending && it.id > from && it.isIn(uri) && (if (id(uri) == null) it.id !in bin else id(uri) == it.id) }
         if (sort?.endsWith("DESC") == true) found = found.reversed()
         return MatrixCursor(cols).apply {
             for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> r.added; "duration" -> r.millis; "media_type" -> if (r.mime.startsWith("video/")) 3 else 1; else -> null } })

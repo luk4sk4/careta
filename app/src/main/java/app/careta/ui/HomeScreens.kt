@@ -71,7 +71,7 @@ fun Home(store: Store, state: AppState, nav: Navigator) {
     val today = LocalDate.now(); val who = state.today(today)
     val on = state.settings.auto; val p = looks[who.slot].palette
     val access by rememberAccess()
-    val made = state.copies.count { day(it.made) == today }
+    val made = remember(state.copies, today) { state.copies.count { day(it.made) == today } }
     val drafts = remember { Drafts(context) }
     var left by remember { mutableStateOf(false) }; var deleting by remember { mutableStateOf(false) }
     // Later than the text's own screen, which keeps it as it closes.

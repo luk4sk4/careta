@@ -129,8 +129,9 @@ class Copier(context: Context) {
         val limit = now - store.now.settings.keepDays * 86_400_000L
         val (old, kept) = store.now.copies.partition { it.made < limit && !it.kept }
         old.forEach { library.deleteCopy(it.id, it.video) }
-        val gone = (old + kept.filter { !library.exists(it.id, it.video) }).map { it.id }.toSet()
-        store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems.filter { p -> library.exists(p.sourceId, p.video) }) }
+        val gone = (old + library.gone(kept, { it.id }, { it.video })).map { it.id }.toSet()
+        val over = library.gone(store.now.problems, { it.sourceId }, { it.video }).toSet()
+        store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems - over) }
         library.clearShared(now - 86_400_000L)
         // Reading them deletes what is too old.
         store.now.settings.keepDays.let { drafts.read(it); swaps.all(it) }
