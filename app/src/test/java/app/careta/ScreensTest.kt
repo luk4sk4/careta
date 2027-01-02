@@ -92,7 +92,7 @@ class ScreensTest {
     private val copied get() = board.primaryClip!!.getItemAt(0).text.toString()
     private fun put(text: String) = board.setPrimaryClip(android.content.ClipData.newPlainText("", text))
     @Test fun `a text goes out with made-up data and its answer comes back with the real one`() {
-        app(Screen.Text); save("text-empty"); ui.onNodeWithText("Copy").assertDoesNotExist()
+        app(Screen.Text); save("text-empty"); ui.onNodeWithText("Copy text").assertDoesNotExist()
         put("holaaa soy Marta García, DNI 12345678Z!! escríbeme a marta@acme.es"); ui.onNodeWithText("Paste").performClick(); until("4 changes"); save("text-out")
         ui.onNodeWithText("4 changes").performClick(); until("What changes"); save("text-changes")
         // One of them stays as it is.
@@ -100,11 +100,11 @@ class ScreensTest {
         ui.onNodeWithText("Always change another word").performScrollTo().performClick(); ui.onNodeWithText("Add").assertIsNotEnabled()
         ui.onNodeWithContentDescription("A name or word").performScrollTo().performTextInput("escríbeme"); ui.onNodeWithText("Add").performScrollTo().performClick(); ui.waitUntil(5_000) { ui.onAllNodes(hasText("escríbeme") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }; assertEquals(setOf("escríbeme"), store.now.settings.words)
         ui.onNodeWithText("Plainer").performScrollTo().performClick(); ui.waitForIdle(); save("text-plain"); ui.onNodeWithText("Done").performClick(); ui.waitForIdle(); ui.onNodeWithText("What changes").assertDoesNotExist()
-        ui.onNodeWithText("Copy").performClick(); val sent = copied
+        ui.onNodeWithText("Copy text").performClick(); val sent = copied
         for (gone in listOf("Marta", "García", "12345678Z", "holaaa", "!!", "scríbeme")) assertFalse("$gone in $sent", gone in sent); assertTrue(sent, "marta@acme.es" in sent)
         val name = Regex("soy (\\S+)").find(sent)!!.groupValues[1]
         ui.onNodeWithText("I have its answer").performClick(); save("text-answer"); put("Estimada ${name.uppercase()}: gracias, $name."); ui.onNodeWithText("Paste").performClick(); until("With your data")
-        ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists(); save("text-back"); ui.onNodeWithText("Copy").performClick()
+        ui.onNodeWithText("Estimada MARTA: gracias, Marta.").assertExists(); save("text-back"); ui.onNodeWithText("Copy text").performClick()
         assertEquals("Estimada MARTA: gracias, Marta.", copied); assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
         // Back is the text, with its changes, and they can be forgotten.
         androidx.test.espresso.Espresso.pressBack(); until("What the AI reads"); ui.onNode(hasText("changes", substring = true) and hasClickAction()).performClick(); ui.onNodeWithText("Forget the changes of other texts").performScrollTo().performClick(); ui.waitForIdle()
@@ -115,10 +115,10 @@ class ScreensTest {
     }
     @Test fun `deleting the answer leaves the text`() {
         app(Screen.Text); put("Hola, qué tal"); ui.onNodeWithText("Paste").performClick(); until("No personal data found"); save("text-nothing"); ui.onNodeWithText("I have its answer").performClick(); put("Bien"); ui.onNodeWithText("Paste").performClick(); until("Nothing to put back"); save("text-back-nothing")
-        ui.onNodeWithText("Copy").assertDoesNotExist(); ui.onNodeWithText("Delete").performClick(); until("Delete this answer?"); ui.onAllNodesWithText("Delete").onLast().performClick(); ui.waitForIdle()
+        ui.onNodeWithText("Copy text").assertDoesNotExist(); ui.onNodeWithText("Delete").performClick(); until("Delete this answer?"); ui.onAllNodesWithText("Delete").onLast().performClick(); ui.waitForIdle()
         ui.onNodeWithContentDescription("Its answer").assertTextContains(""); ui.onNodeWithContentDescription("Back").performClick(); ui.onNodeWithContentDescription("Your text").assertTextContains("Hola, qué tal")
     }
-    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallText() { RuntimeEnvironment.setFontScale(1.5f); app(Screen.Text); save("text-small-empty"); put("Hola, soy Marta García y vivo en la calle de Alcalá, 45, 28014 Madrid"); ui.onNodeWithText("Paste").performClick(); until("What the AI reads"); save("text-small"); ui.onNodeWithText("Copy").assertIsDisplayed() }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallText() { RuntimeEnvironment.setFontScale(1.5f); app(Screen.Text); save("text-small-empty"); put("Hola, soy Marta García y vivo en la calle de Alcalá, 45, 28014 Madrid"); ui.onNodeWithText("Paste").performClick(); until("What the AI reads"); ui.onNodeWithContentDescription("Your text").assertHeightIsAtLeast(60.dp); save("text-small"); ui.onNodeWithText("Copy text").assertIsDisplayed() }
 
     @Test fun `the text screen in Spanish`() {
         val before = java.util.Locale.getDefault(); java.util.Locale.setDefault(java.util.Locale.forLanguageTag("es-ES"))

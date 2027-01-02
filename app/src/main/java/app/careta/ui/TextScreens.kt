@@ -7,20 +7,36 @@ import android.content.Context
 import android.content.Intent
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,12 +49,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -67,6 +89,7 @@ private const val LONGEST = 200_000
  * [first] is what another app sent, and [onReplace] puts the result where it was chosen. With [drafts], what is written is still there
  * next time. Not for other apps: they could show it without going through the lock.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, drafts: Drafts? = null, onClose: () -> Unit) {
     val context = LocalContext.current; val state by store.state.collectAsStateWithLifecycle()
@@ -79,7 +102,6 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
     val text = if (back) theirs else mine
     var off by remember { mutableStateOf(left.off) }
     var manner by remember { mutableStateOf(left.manner) }
-    var word by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf(false) }
     var out by remember { mutableStateOf<Outgoing?>(null) }
     // While the text is being written, each person keeps the same made-up name.
@@ -102,75 +124,115 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
     val answer = remember(text, back, known) { if (back && text.isNotBlank()) Swapper.restore(text, known) else null }
 
     fun remembered(o: Outgoing) { swaps.keep(o.swaps, days); known = swaps.all(days) }
+    fun write(new: String) = new.take(LONGEST).let { if (back) theirs = it else mine = it }
+    // What was written stays above. An answer is pasted whole, so the next one takes its place.
+    fun paste() { pasted(context)?.let { new -> write(if (back || mine.isBlank()) new else mine.trimEnd() + "\n" + new) } }
+    // The answer is behind the text, unless it came alone from another app.
+    val leave = { if (back && !(drafts == null && left.back)) back = false else onClose() }
+    BackHandler(back && !(drafts == null && left.back), leave)
+    var changing by rememberSaveable { mutableStateOf(false) }
+    val p = LocalPalette.current; val writing = WindowInsets.isImeVisible; val done = answer?.takeIf { it.marks.isNotEmpty() }?.text ?: out?.sent
 
-    Column(Modifier.fillMaxSize().background(Ground).imePadding()) {
-        Bar(tr("Text for an AI"), onClose) { if (mine.isNotEmpty() || theirs.isNotEmpty()) TextButton(tr("Delete")) { deleting = true } }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            Choices(listOf(false to tr("Before sending"), true to tr("Its answer")), back) { back = it }
-            Note(if (back) tr("Paste the answer and your real data goes back in its place.") else tr("Your data is changed for made-up data of the same kind, so the AI understands the text but not whose it is."), Modifier.padding(vertical = 14.dp))
-            Field(text, if (back) tr("The AI’s answer") else tr("Your text"), if (back) tr("The AI’s answer") else tr("Your text"), lines = 4) { new -> new.take(LONGEST).let { if (back) theirs = it else mine = it } }
-            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                // What was written stays above. An answer is pasted whole, so the next one takes its place.
-                SmallButton(tr("Paste"), light = true) { pasted(context)?.let { new -> if (back) theirs = new.take(LONGEST) else mine = (if (mine.isBlank()) new else mine.trimEnd() + "\n" + new).take(LONGEST) } }
-                if (drafts != null && text.isNotBlank()) Note(tr("Kept on this phone when you leave"), Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().background(p.deep).imePadding()) {
+        // What is above the cloak is the person's, on paper, and what is under it is what goes out.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
+            val room = maxHeight > 250.dp * LocalDensity.current.fontScale
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 6.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+                    IconButton(Glyph.BACK, tr("Back"), color = p.deep, onClick = leave); Spacer(Modifier.weight(1f))
+                    if (text.isNotEmpty()) { Link(tr("Paste"), color = p.deep, onClick = ::paste); Link(tr("Delete"), color = p.deep) { deleting = true } }
+                    else if (!back) Link(tr("I have its answer"), color = p.deep) { back = true }
+                }
+                val name = if (back) tr("Its answer") else tr("Your text"); val style = TextStyle(fontFamily = Host, fontSize = 18.sp, lineHeight = 1.5.em, color = p.deep)
+                Title(name, 38.sp, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp), p.deep)
+                BasicTextField(
+                    text, ::write, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).semantics { contentDescription = name }, textStyle = style, cursorBrush = SolidColor(p.deep),
+                    decorationBox = { field -> Box { if (text.isEmpty()) Text(if (back) tr("Paste here what it answered") else tr("Write or paste here"), style = style.copy(color = p.deep.copy(alpha = .62f))); field() } },
+                )
+                if (!writing && room) Figure(state.today().slot, Modifier.fillMaxWidth().height(132.dp))
             }
-
-            answer?.let { a ->
-                Section(if (a.marks.isEmpty()) tr("Nothing to put back") else tr("With your data"), Modifier.padding(top = 24.dp, bottom = 10.dp))
-                if (a.marks.isEmpty()) Note(tr("There is no made-up data from Careta in this text. It’s forgotten after {0} days.", days)) else Preview(a.text, a.marks)
+        }
+        if (!writing) Column(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                answer?.let { a ->
+                    Title(if (a.marks.isEmpty()) tr("Nothing to put back") else tr("With your data"), 28.sp, Modifier.padding(bottom = 14.dp))
+                    if (a.marks.isEmpty()) Text(tr("Careta didn’t change anything in this text, or it was more than {0} days ago.", days), color = p.soft) else Shown(a.text, a.marks)
+                }
+                out?.let { o -> Title(tr("What the AI reads"), 28.sp, Modifier.padding(bottom = 14.dp)); Shown(o.sent, remember(o) { Swapper.fakes(o.sent, o.swaps).map { it.first } }) }
             }
             out?.let { o ->
-                Section(tr("What the AI gets"), Modifier.padding(top = 24.dp, bottom = 10.dp))
-                Preview(o.sent, remember(o) { Swapper.fakes(o.sent, o.swaps).map { it.first } })
-                if (o.habits.isNotEmpty()) Note(tr("Changed in how you write: {0}.", listed(o.habits.map { "${it.name.lowercase()} (${it.times})" })), Modifier.padding(top = 10.dp))
-                Section(if (o.all.isEmpty()) tr("No personal data found") else tr("What changes"), Modifier.padding(top = 24.dp))
-                if (o.all.isEmpty()) Note(tr("Look for yourself too. Careta can’t tell who you mean by “my neighbour the florist”."), Modifier.padding(top = 6.dp))
-                for (s in o.all) Item(s.real, if (s.key in off) tr("{0}, stays as it is", s.kind.label) else tr("{0}, becomes {1}", s.kind.label, s.fake), checked = s.key !in off, onToggle = { on -> off = if (on) off - s.key else off + s.key })
-            }
-            if (!back) {
-                Section(tr("Your own words"), Modifier.padding(top = 24.dp, bottom = 6.dp))
-                Note(tr("Names of people, companies or projects that should always change."), Modifier.padding(bottom = 10.dp))
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Field(word, tr("A name or word"), tr("A name or word"), Modifier.weight(1f)) { word = it.take(60) }
-                    SmallButton(tr("Add")) { word.trim().takeIf { it.length > 1 }?.let { w -> store.update { it.copy(settings = it.settings.copy(words = it.settings.words + w)) }; word = "" } }
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = p.rule)
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween) {
+                    val n = o.swaps.size + o.habits.size
+                    Link(if (n == 0) tr("No personal data found") else if (n == 1) tr("1 change") else tr("{0} changes", n), color = p.lit) { changing = true }
+                    if (!back) Link(tr("I have its answer")) { back = true }
                 }
-                for (w in words.sortedBy { it.lowercase() }) Item(w, tr("Always changes")) { IconButton(Glyph.CLOSE, tr("Stop changing {0}", w)) { store.update { it.copy(settings = it.settings.copy(words = it.settings.words - w)) } } }
-                Section(tr("How you write"), Modifier.padding(top = 24.dp, bottom = 10.dp))
-                Choices(listOf(Manner.SAME to tr("As it is"), Manner.PLAIN to tr("Plainer"), Manner.ASK to tr("Ask the AI")), manner) { manner = it }
-                Note(when (manner) {
-                    Manner.SAME -> tr("Your habits stay: emojis, shortened words, accents you skip, favourite connectors.")
-                    Manner.PLAIN -> tr("Removes the habits a program can count. It makes texts harder to link, but what you say and in which order is still yours.")
-                    Manner.ASK -> tr("Adds a line asking the AI to write it in its own way. It hides you better from whoever reads the result, but the AI sees how you write.")
-                }, Modifier.padding(top = 10.dp))
             }
-            if (known.isNotEmpty()) {
-                Note(tr("Careta remembers what it changed for {0} days, only on this phone, to understand the answers.", days), Modifier.padding(top = 24.dp))
-                TextButton(tr("Forget it now")) { swaps.forget(); known = emptyList(); synchronized(session) { session.clear() } }
-            }
-            Spacer(Modifier.height(20.dp))
         }
-        val done = answer?.takeIf { it.marks.isNotEmpty() }?.text ?: out?.sent
-        if (done != null) Row(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-            BigButton(tr("Copy it"), Modifier.weight(1f), light = true, back = Ground) { out?.let(::remembered); copied(context, done, secret = back) }
-            if (onReplace != null) BigButton(tr("Put it in"), Modifier.weight(1f)) { out?.let(::remembered); onReplace(done) }
-            else if (!back) BigButton(tr("Share"), Modifier.weight(1f)) {
-                out?.let(::remembered); Away.leaving()
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, done), null))
+        Buttons(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = if (writing) 10.dp else 22.dp)) {
+            val half = Modifier.weight(1f).fillMaxHeight()
+            fun copy() { out?.let(::remembered); copied(context, done!!, secret = back) }
+            when {
+                text.isEmpty() -> Primary(tr("Paste"), half, onClick = ::paste)
+                done == null -> {}
+                onReplace != null -> { Quiet(tr("Copy text"), half, onClick = ::copy); Primary(tr("Put it in"), half) { out?.let(::remembered); onReplace(done) } }
+                back -> Primary(tr("Copy text"), half, onClick = ::copy)
+                else -> {
+                    Quiet(tr("Share"), half) {
+                        out?.let(::remembered); Away.leaving()
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, done), null))
+                    }
+                    Primary(tr("Copy text"), half, onClick = ::copy)
+                }
             }
         }
     }
-    if (deleting) Ask(tr("Delete this text?"), tr("What you wrote and its answer are deleted from this phone."), tr("Delete"), { deleting = false }) {
-        deleting = false; mine = ""; theirs = ""; off = emptySet(); synchronized(session) { session.clear() }; drafts?.forget()
+    if (changing) Sheet(tr("What changes"), { changing = false }) { hide ->
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            for (s in out?.all.orEmpty()) Change(s, s.key !in off) { off = if (s.key in off) off - s.key else off + s.key }
+            Own(words, { w -> store.update { it.copy(settings = it.settings.copy(words = it.settings.words + w)) } }) { w -> store.update { it.copy(settings = it.settings.copy(words = it.settings.words - w)) } }
+            Text(tr("The way you write"), Modifier.padding(top = 12.dp, bottom = 8.dp), color = p.soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Segments(listOf(Manner.SAME to tr("The same"), Manner.PLAIN to tr("Plainer"), Manner.ASK to tr("The AI changes it")), manner, quiet = true) { manner = it }
+            out?.habits?.takeIf { it.isNotEmpty() }?.let { h -> Text(listed(h.map { "${it.name.lowercase()} (${it.times})" }).replaceFirstChar(Char::uppercase), Modifier.padding(top = 10.dp), color = p.soft, fontSize = 15.sp) }
+            if (known.isNotEmpty()) Link(tr("Forget the changes of other texts"), Modifier.padding(top = 10.dp), p.soft) { swaps.forget(); known = emptyList() }
+        }
+        Primary(tr("Done"), Modifier.padding(top = 16.dp).fillMaxWidth()) { hide { changing = false } }
+    }
+    if (deleting) Confirm(if (back) tr("Delete this answer?") else tr("Delete this text?"), null, tr("Delete"), tr("Cancel"), { deleting = false }) {
+        deleting = false; theirs = ""
+        if (!back) { mine = ""; off = emptySet(); synchronized(session) { session.clear() }; drafts?.forget() }
     }
 }
 
+/** Something that changes, with what it becomes, and whether it should. */
 @Composable
-private fun Preview(text: String, marks: List<IntRange>) = Card(Color.White) {
-    SelectionContainer { Text(remember(text, marks) { marked(text, marks) }, fontSize = 16.sp, lineHeight = 24.sp) }
+private fun Change(s: Swap, on: Boolean, onToggle: () -> Unit) = LocalPalette.current.let { p ->
+    Row(Modifier.toggleable(on, role = Role.Checkbox) { onToggle() }.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(s.real, fontWeight = FontWeight.Bold); Text(if (on) s.fake else tr("Stays as it is"), color = if (on) p.lit else p.soft, fontSize = 15.sp) }
+        val shape = RoundedCornerShape(9.dp)
+        Box(Modifier.size(28.dp).then(if (on) Modifier.background(p.lit, shape) else Modifier.border(2.dp, p.soft, shape)), Alignment.Center) { if (on) Icon(Glyph.CHECK, 20.dp, p.deep) }
+    }
+    HorizontalDivider(color = p.ruleUp)
 }
 
-private fun marked(text: String, marks: List<IntRange>): AnnotatedString = buildAnnotatedString {
-    append(text); for (r in marks) addStyle(SpanStyle(background = Yellow, fontWeight = FontWeight.SemiBold), r.first, r.last + 1)
+/** The person's own words, which change in every text. */
+@Composable
+private fun Own(words: Set<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }; var word by rememberSaveable { mutableStateOf("") }; val p = LocalPalette.current
+    if (!adding) { Link(tr("Always change another word"), Modifier.fillMaxWidth().heightIn(min = 60.dp), p.lit, Glyph.PLUS) { adding = true }; return }
+    Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Entry(word, tr("A name or word"), Modifier.weight(1f), hint = tr("A name or word"), above = false) { word = it.take(60) }
+        Link(tr("Add"), Modifier.padding(horizontal = 6.dp), p.lit, enabled = word.trim().length > 1) { onAdd(word.trim()); word = "" }
+    }
+    for (w in words.sortedBy { it.lowercase() }) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(w, Modifier.weight(1f), fontWeight = FontWeight.SemiBold); IconButton(Glyph.CLOSE, tr("Stop changing {0}", w), color = p.soft) { onRemove(w) } }
+}
+
+/** A text with what changed in the colour of the month. */
+@Composable
+private fun Shown(text: String, marks: List<IntRange>) {
+    val color = LocalPalette.current.lit
+    SelectionContainer { Text(remember(text, marks, color) { buildAnnotatedString { append(text); for (r in marks) addStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold), r.first, r.last + 1) } }, fontSize = 18.sp, lineHeight = 1.5.em) }
+    Spacer(Modifier.height(16.dp))
 }
 
 private fun pasted(context: Context) = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()

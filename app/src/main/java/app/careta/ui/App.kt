@@ -128,7 +128,7 @@ fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
 }
 
 /** Screens still without the new look, which are light. */
-private val Screen.old get() = this is Screen.Doc || this is Screen.Voice || this == Screen.Text
+private val Screen.old get() = this is Screen.Doc || this is Screen.Voice
 
 @Composable
 fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
@@ -139,7 +139,7 @@ fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveab
         BackHandler(nav.stack.size > 1) { nav.back() }
         Column {
             val top = nav.top
-            Bars(when (top) { Screen.Home -> !state.settings.auto || month.on != Color.White; is Screen.Edit -> looks[top.slot].text != Color.White; else -> top.old })
+            Bars(when (top) { Screen.Home -> !state.settings.auto || month.on != Color.White; is Screen.Edit -> looks[top.slot].text != Color.White; Screen.Text -> true; else -> top.old })
             // Closing a screen forgets what it had. Opening another on top, or changing tab, doesn't.
             DisposableEffect(top.key) { onDispose { if (top !in nav.stack && top !in Screen.tabs) kept.removeState(top.key) } }
             Box(Modifier.weight(1f)) { kept.SaveableStateProvider(top.key) {
