@@ -108,6 +108,8 @@ class Navigator(screens: List<Screen>) {
     constructor(first: Screen = Screen.Home) : this(listOf(first))
     val stack = mutableStateListOf<Screen>().apply { addAll(screens) }
     val top get() = stack.last()
+    /** The screen has its own buttons below, in the place of the tabs. */
+    var busy by mutableStateOf(false)
     fun open(s: Screen) { stack.add(s) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun tab(s: Screen) { stack.clear(); stack.add(Screen.Home); if (s != Screen.Home) stack.add(s) }
@@ -125,7 +127,7 @@ fun Gate(store: Store, open: Boolean, onUnlock: () -> Unit) {
 }
 
 /** Screens still without the new look, which are light. */
-private val Screen.old get() = this !is Screen.Home
+private val Screen.old get() = this !in listOf(Screen.Home, Screen.Photos) && this !is Screen.Compare
 
 @Composable
 fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveableStateHolder()) {
@@ -142,7 +144,7 @@ fun App(store: Store, nav: Navigator, kept: SaveableStateHolder = rememberSaveab
             Box(Modifier.weight(1f)) { kept.SaveableStateProvider(top.key) {
                 if (top.old) CaretaTheme { Box(Modifier.fillMaxSize().background(Ground)) { Show(top, store, state, nav) } } else Show(top, store, state, nav)
             } }
-            if (top in Screen.tabs) Tabs(nav, state.problems.isNotEmpty())
+            if (top in Screen.tabs && !nav.busy) Tabs(nav, state.problems.isNotEmpty())
         }
     } }
 }

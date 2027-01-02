@@ -7,12 +7,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
@@ -29,8 +32,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -54,7 +62,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.core.view.WindowCompat
 
 /** Everything that goes out is under the cloak: dark, in the colours of a month, with light writing. */
@@ -216,7 +223,7 @@ fun CityName(name: String, size: TextUnit, modifier: Modifier = Modifier, color:
     )
 }
 
-private val shape = HashMap<String, androidx.compose.ui.graphics.Path>()
+private val shape = HashMap<String, Path>()
 private fun path(d: String) = synchronized(shape) { shape.getOrPut(d) { PathParser().parsePathString(d).toPath() } }
 
 /** Somebody with the mask of [slot] on, at the edge of the cloak that goes on below. As tall as its place, and always to the right. */
@@ -224,7 +231,7 @@ private fun path(d: String) = synchronized(shape) { shape.getOrPut(d) { PathPars
 fun Figure(slot: Int, modifier: Modifier = Modifier, grey: Boolean = false) = Canvas(modifier) {
     val look = looks[slot]; val k = size.height / 330
     fun tint(c: Color) = if (!grey) c else (0.3f * c.red + 0.59f * c.green + 0.11f * c.blue).let { Color(it, it, it) }
-    withTransform({ translate(size.width - 390 * k, 0f); scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) {
+    withTransform({ translate(size.width - 390 * k, 0f); scale(k, k, Offset.Zero) }) {
         val (a, b) = when { !look.profile -> 206 to 372; look.palette.back == looks[2].back -> 252 to 372; else -> 206 to 322 }
         // It starts far to the left, for screens wider than a phone's.
         drawPath(path("M-2000 332 V312 H0 C96 308 ${a - 38} 290 $a 236 L$b 236 Q${(b + 390) / 2} ${if (b > 350) 250 else 272} 390 ${if (b > 350) 254 else 276} V332Z"), tint(look.palette.deep))
@@ -242,7 +249,7 @@ enum class Thing(private val draw: Cut.() -> Unit) {
     VOICE({ halves("M50 4 a17 17 0 0 1 17 17 V43 a17 17 0 0 1 -34 0 V21 a17 17 0 0 1 17 -17Z"); left("M50 77 A29 29 0 0 1 21 48"); right("M50 77 A29 29 0 0 0 79 48"); accent("M50 79 V93 M34 93 H66", 7f) });
 
     private class Cut(val to: DrawScope, val p: Palette, val a: Color) {
-        private fun line(d: String, c: Color, w: Float) = to.drawPath(path(d), c, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        private fun line(d: String, c: Color, w: Float) = to.drawPath(path(d), c, style = Stroke(w, cap = StrokeCap.Round))
         fun halves(d: String, at: Float = 50f) { to.drawPath(path(d), Color.White); to.withTransform({ clipRect(at, 0f, 100f, 100f) }) { drawPath(path(d), p.lit.takeIf { it != Color.White } ?: looks[5].main) } }
         fun accent(d: String, w: Float = 0f) = if (w > 0) line(d, a, w) else to.drawPath(path(d), a)
         fun deep(d: String) = to.drawPath(path(d), p.deep)
@@ -252,5 +259,23 @@ enum class Thing(private val draw: Cut.() -> Unit) {
     }
 
     @Composable
-    fun Picture(slot: Int, size: Dp = 78.dp) = Canvas(Modifier.size(size)) { val look = looks[slot]; scale(this.size.width / 100f, androidx.compose.ui.geometry.Offset.Zero) { Cut(this, look.palette, look.accent.takeIf { it != look.palette.lit && it != Color.White } ?: look.main.takeIf { it != Color.White && contrast(it, look.palette.deep) > 2 } ?: looks[11].accent).draw() } }
+    fun Picture(slot: Int, size: Dp = 78.dp) = Canvas(Modifier.size(size)) { val look = looks[slot]; scale(this.size.width / 100f, Offset.Zero) { Cut(this, look.palette, look.accent.takeIf { it != look.palette.lit && it != Color.White } ?: look.main.takeIf { it != Color.White && contrast(it, look.palette.deep) > 2 } ?: looks[11].accent).draw() } }
+}
+
+/** A mask that isn't there: what goes out without any data. */
+@Composable
+fun Bare(width: Dp, modifier: Modifier = Modifier, color: Color = LocalPalette.current.soft) = Canvas(modifier.size(width)) {
+    scale(size.width / 24f, Offset.Zero) {
+        drawPath(path("M5 5 Q12 2 19 5 Q20 15 12 21 Q4 15 5 5Z"), color, style = Stroke(2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 4f))))
+    }
+}
+
+/** A picture up to the edges on the top [part] of the screen, what there is to say of it, and what to do always in sight below. */
+@Composable
+fun Split(part: Float, head: @Composable BoxScope.() -> Unit, foot: @Composable ColumnScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalette.current.deep)) {
+    val tall = (maxHeight * part).coerceAtLeast(160.dp)
+    Column {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Box(Modifier.fillMaxWidth().height(tall), content = head); Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), content = body) }
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp).navigationBarsPadding(), content = foot)
+    }
 }

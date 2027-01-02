@@ -53,9 +53,9 @@ class KeepTest {
         val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
         repeat(60) { media.add("a.jpg", app.careta.media.Library.ALBUM, ByteArray(1)) }; val first = media.add("a.jpg", app.careta.media.Library.ALBUM, ByteArray(1)) - 60
         store.update { s -> s.copy(copies = s.copies.map { it.copy(id = it.id + first) }) }
-        val nav = app(Screen.Photos); ui.onNode(hasScrollToIndexAction()).performScrollToIndex(50); ui.onNodeWithText("Safe copies").assertDoesNotExist()
+        val nav = app(Screen.Photos); ui.onNode(hasScrollToIndexAction()).performScrollToIndex(50); ui.onNodeWithText("Select").assertDoesNotExist()
         ui.runOnIdle { nav.open(Screen.Compare(store.now.copies[49])) }; ui.waitForIdle(); ui.runOnIdle { nav.back() }; ui.waitForIdle()
-        ui.onNodeWithText("Safe copies").assertDoesNotExist()
+        ui.onNodeWithText("Select").assertDoesNotExist()
     }
 
     @Test fun `a text is there even after Android closes the app, until it is deleted`() {

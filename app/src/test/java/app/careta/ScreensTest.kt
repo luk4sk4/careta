@@ -184,19 +184,71 @@ class ScreensTest {
         ui.onNodeWithContentDescription("Make 11 new identities").performClick(); ui.onNodeWithText("Make new ones").performClick()
         assertEquals(keep, store.now.today()); assertEquals(12, store.now.identities.map { it.cityKey }.toSet().size)
     }
-    @Test fun photos() {
-        val media = FakeMedia()
+    /** A collection like the phone's, with a file for each copy and its original. Returns the copies. */
+    private fun album(media: FakeMedia = FakeMedia()): FakeMedia {
         org.robolectric.android.controller.ContentProviderController.of(media).create("media")
         org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
-        repeat(20) { media.add("a.jpg", Library.ALBUM, ByteArray(1), if (it == 2) "video/mp4" else "image/jpeg") }
-        store.update { s -> s.copy(copies = s.copies.map { it.copy(id = it.id + 100, video = it.id == 2L) }) }
-        shot("photos") { App(store, Navigator(Screen.Photos)) }
+        store.update { s -> s.copy(copies = s.copies.mapIndexed { i, c ->
+            val video = i == 3; val mime = if (video) "video/mp4" else "image/jpeg"
+            val from = media.add("o$i.jpg", "DCIM/Camera/", byteArrayOf(1), mime); c.copy(id = media.add(c.name, if (video) Library.FILMS else Library.ALBUM, byteArrayOf(i.toByte()), mime, millis = 12_400), sourceId = from, video = video)
+        }) }
+        return media
     }
-    @Test fun compare() { app(Screen.Compare(store.now.copies[0])); save("compare") }
+    private fun sent() = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity
+    private fun android.content.Intent.uris(): List<Uri> = getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java) ?: listOf(getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)!!)
+    private val copyTile = hasContentDescription("Copy, ", substring = true)
+
+    @Test fun photos() {
+        album(); val old = System.currentTimeMillis() - 6 * 86_400_000L; val who = store.now.copies[0]
+        store.update { s -> s.copy(copies = s.copies + (0 until 6).map { s.copies[it % 3].copy(id = s.copies[it % 3].id + 1000 + it, made = old) }) }
+        // Those aren't in the album, and the screen forgets what the person deleted in the gallery.
+        app(Screen.Photos); ui.waitUntil(5_000) { store.now.copies.size == 9 }; until("0:12"); save("photos")
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Yesterday")); save("photos-end")
+        assertEquals(who, store.now.copies[0])
+    }
+    @Test fun `old copies say when they go`() {
+        val media = album(); val old = System.currentTimeMillis() - 6 * 86_400_000L
+        store.update { s -> s.copy(copies = s.copies.map { it.copy(made = old) }, problems = emptyList()) }
+        app(Screen.Photos); until("Deleted tomorrow"); save("photos-old"); store.update { s -> s.copy(copies = s.copies.map { it.copy(kept = true) }) }; ui.onNodeWithText("Deleted tomorrow").assertDoesNotExist(); assertTrue(media.rows.isNotEmpty())
+    }
+    @Test fun noPhotos() { store.update { it.copy(copies = emptyList(), problems = emptyList()) }; app(Screen.Photos); save("photos-none"); ui.onNodeWithText("Take a photo").assertIsDisplayed(); ui.onNodeWithText("Select").assertDoesNotExist() }
+
+    @Test fun `several copies are chosen, shared together and deleted together`() {
+        val media = album(); store.update { it.copy(problems = emptyList()) }; app(Screen.Photos)
+        ui.onNodeWithText("Select").performClick(); ui.onNodeWithText("0 selected").assertExists(); ui.onNodeWithText("Share").assertIsNotEnabled(); ui.onNodeWithText("Identities").assertDoesNotExist()
+        for (i in 0..2) ui.onAllNodes(copyTile)[i].performClick(); ui.onNodeWithText("3 selected").assertExists(); save("photos-choosing"); ui.onAllNodes(copyTile)[1].performClick(); ui.onNodeWithText("2 selected").assertExists()
+        // They are made again from the originals, for whoever gets them.
+        ui.onNodeWithText("Share").performClick(); var out: android.content.Intent? = null; soon { sent()?.also { out = it } != null }
+        assertEquals(listOf(0, 2).map { Library(ui.activity).uri(store.now.copies[it].sourceId) }, out!!.uris()); soon { ui.onAllNodesWithText("2 selected").fetchSemanticsNodes().isEmpty() }
+        // Holding one starts choosing with it.
+        val two = listOf(store.now.copies[0], store.now.copies[1]); ui.onAllNodes(copyTile)[0].performTouchInput { longClick() }; ui.onNodeWithText("1 selected").assertExists(); ui.onAllNodes(copyTile)[1].performClick()
+        ui.onNodeWithText("Delete").performClick(); ui.onNodeWithText("Delete 2 copies?").assertExists(); ui.onAllNodesWithText("Delete").onLast().performClick()
+        soon { store.now.copies.size == 7 }; assertTrue(store.now.copies.none { it in two }); for (c in two) { assertFalse(c.id in media.rows); assertTrue("The original stays", c.sourceId in media.rows) }; ui.onNodeWithText("Identities").assertExists()
+    }
+    @Test fun `leaving with the back button only stops choosing`() {
+        album(); val nav = app(Screen.Photos); ui.onAllNodes(copyTile)[0].performTouchInput { longClick() }; ui.onNodeWithText("1 selected").assertExists()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.onNodeWithText("Select").assertExists(); ui.runOnIdle { assertEquals(Screen.Photos, nav.top) }
+    }
+    @Test fun `copies that were saved go out as they are, covers and all`() {
+        album(); store.update { s -> s.copy(copies = s.copies.mapIndexed { i, c -> c.copy(kept = i == 0) }, problems = emptyList()) }; app(Screen.Photos)
+        ui.onNodeWithText("Select").performClick(); for (i in 0..1) ui.onAllNodes(copyTile)[i].performClick(); ui.onNodeWithText("Share").performClick(); var out: android.content.Intent? = null; soon { sent()?.also { out = it } != null }
+        val inside = out!!.getParcelableExtra(android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java)!!; assertEquals(android.content.Intent.ACTION_SEND_MULTIPLE, inside.action)
+        val dir = java.io.File(ui.activity.cacheDir, "share"); assertEquals(listOf(0, 1), inside.uris().map { u -> java.io.File(dir, u.path!!.removePrefix("/photo/")).readBytes().single().toInt() })
+    }
+    @Test fun `a photo without a copy says why, and can be tried again or forgotten`() {
+        val id = album().add("new.jpg", "DCIM/Camera/", ByteArray(1)); store.update { s -> s.copy(problems = listOf(s.problems[0].copy(sourceId = id))) }
+        app(Screen.Photos); ui.onNodeWithText("No copy").performClick(); ui.onNodeWithText("This photo has no copy").assertExists(); ui.onNodeWithText("The photo couldn’t be read. It may have been moved or deleted.").assertExists()
+        ui.onNodeWithText("Dismiss").performClick(); assertTrue(store.now.problems.isEmpty()); ui.onNodeWithText("Without a copy").assertDoesNotExist()
+    }
+    @Test fun compare() {
+        val c = store.now.copies[0]; val who = store.now.identity(c.slot); app(Screen.Compare(c)); until("39.4621, -0.3744"); save("compare")
+        ui.onNodeWithText("Google Pixel 7").assertExists(); ui.onNodeWithText(who.phone.label).assertExists(); ui.onAllNodesWithText(who.cityName).assertCountEquals(2)
+    }
+    @Test fun `a copy whose original is gone says so`() { val old = loadFacts; loadFacts = { c, u -> if ((u.lastPathSegment ?: "0").toLong() >= 100) null else old(c, u) }; app(Screen.Compare(store.now.copies[0])); until("The original photo isn’t on this phone any more."); save("compare-lost"); ui.onNodeWithText("Redo").assertDoesNotExist() }
     @Test fun compareKept() {
         val kept = store.now.copies[0].copy(id = 50, kept = true); store.update { it.copy(copies = it.copies + kept) }
-        app(Screen.Compare(kept)); save("compare-kept"); ui.onNodeWithText("You saved this copy, so Careta won’t delete it.").assertExists(); ui.onNodeWithText("Redo").assertDoesNotExist()
-        ui.onNodeWithText("Delete copy").performClick(); ui.onNodeWithText("Delete").performClick(); assertTrue(store.now.copies.none { it.id == 50L }); assertEquals(9, store.now.copies.size)
+        app(Screen.Compare(kept)); save("compare-kept"); ui.onNodeWithText("You saved this copy, so it isn’t deleted by itself.").assertExists(); ui.onNodeWithText("Redo").assertDoesNotExist()
+        ui.onNodeWithText("Delete").performScrollTo().performClick(); ui.onAllNodesWithText("Delete").onLast().performClick(); assertTrue(store.now.copies.none { it.id == 50L }); assertEquals(9, store.now.copies.size)
     }
     @Test fun inspector() {
         shot("inspector") { PhotoReport(Uri.parse("content://media/external/images/media/100"), Navigator()) }
@@ -271,9 +323,8 @@ class ScreensTest {
     }
     @Test fun videoUnreadable() { loadFacts = { _, _ -> null }; app(Screen.Video(Uri.parse("content://x/1"))); save("video-unreadable"); ui.onNodeWithText("Share it safely").assertDoesNotExist() }
     @Test fun compareVideo() {
-        val old = loadFacts; loadFacts = { c, u -> if ((u.lastPathSegment ?: "0").toLong() >= 100) filmFacts else old(c, u)!!.copy(seconds = 72.4, name = "20261224_142011.mp4") }
-        store.update { s -> s.copy(copies = s.copies.map { it.copy(video = true) }) }; app(Screen.Compare(store.now.copies[0])); save("compare-video")
-        ui.onAllNodesWithText("1:12.4").assertCountEquals(2); ui.onNodeWithText("Hidden thumbnail").assertDoesNotExist()
+        album(); val c = store.now.copies.first { it.video }; val old = loadFacts; loadFacts = { x, u -> if (u.lastPathSegment == "${c.sourceId}") filmFacts else old(x, u)?.copy(seconds = 72.4) }
+        app(Screen.Compare(c)); until("Samsung SM-S921B"); until("0:12"); save("compare-video"); ui.onNodeWithText("Your video").assertExists()
     }
     @Test fun videosSwitch() {
         app(Screen.Rules); ui.onNodeWithText("Videos too").performScrollTo().performClick(); ui.waitForIdle(); assertFalse("It needs permission first", store.now.settings.videos)

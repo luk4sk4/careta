@@ -53,6 +53,9 @@ class Library(private val context: Context) {
 
     fun exists(id: Long, video: Boolean = false) = resolver.query(uri(id, video), arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } ?: false
 
+    /** How long a video is, in seconds. */
+    fun seconds(id: Long): Int? = runCatching { resolver.query(uri(id, true), arrayOf(MediaStore.MediaColumns.DURATION), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) ((it.getLong(0) + 500) / 1000).toInt() else null } }.getOrNull()
+
     fun save(o: Output): Long {
         val video = o is VideoOutput
         val values = ContentValues().apply {

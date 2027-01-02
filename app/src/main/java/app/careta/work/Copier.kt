@@ -118,9 +118,10 @@ class Copier(context: Context) {
         }
     }
 
-    fun delete(copy: Copy) {
-        library.deleteCopy(copy.id, copy.video)
-        store.update { it.copy(copies = it.copies.filter { c -> c.id != copy.id }) }
+    fun delete(copies: Collection<Copy>) {
+        copies.forEach { library.deleteCopy(it.id, it.video) }
+        val gone = copies.map { it.id }.toSet()
+        store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }) }
     }
 
     /** Removes old copies unless the person asked for them, and forgets ones the person deleted in their gallery. */

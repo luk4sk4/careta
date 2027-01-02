@@ -58,14 +58,14 @@ private const val LONG_AGO = 1_780_000_000L
 
 /** Stands in for Android's collection of photos and videos. Like the real one, it only finds a video under the address of videos. */
 class FakeMedia : ContentProvider() {
-    class Row(val id: Long, var name: String, var path: String, val mime: String, val file: File, var pending: Boolean = false, val added: Long = LONG_AGO)
+    class Row(val id: Long, var name: String, var path: String, val mime: String, val file: File, var pending: Boolean = false, val added: Long = LONG_AGO, val millis: Long? = null)
 
     val rows = sortedMapOf<Long, Row>()
     private var next = 100L
 
-    fun add(name: String, path: String, bytes: ByteArray, mime: String = "image/jpeg", added: Long = LONG_AGO): Long {
+    fun add(name: String, path: String, bytes: ByteArray, mime: String = "image/jpeg", added: Long = LONG_AGO, millis: Long? = null): Long {
         val id = next++
-        rows[id] = Row(id, name, path, mime, File.createTempFile("media", null).apply { writeBytes(bytes) }, added = added)
+        rows[id] = Row(id, name, path, mime, File.createTempFile("media", null).apply { writeBytes(bytes) }, added = added, millis = millis)
         return id
     }
 
@@ -81,7 +81,7 @@ class FakeMedia : ContentProvider() {
         var found = rows.values.filter { !it.pending && it.id > from && it.isIn(uri) && (id(uri) == null || id(uri) == it.id) }
         if (sort?.endsWith("DESC") == true) found = found.reversed()
         return MatrixCursor(cols).apply {
-            for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> r.added; "media_type" -> if (r.mime.startsWith("video/")) 3 else 1; else -> null } })
+            for (r in found) addRow(cols.map { when (it) { "_id" -> r.id; "relative_path" -> r.path; "_display_name" -> r.name; "date_added" -> r.added; "duration" -> r.millis; "media_type" -> if (r.mime.startsWith("video/")) 3 else 1; else -> null } })
         }
     }
 
