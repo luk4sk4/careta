@@ -32,14 +32,16 @@ object Voice {
     private const val WINDOW = 480
     private const val ORDER = 18
     private const val BINS = 256
+    /** How far the new pitch is from the real one, in semitones. */
+    const val APART = 8f
     private const val LOW = 65f; private const val HIGH = 400f
 
     /** A voice that is clearly not the one in [x], and different every time. */
     fun other(x: FloatArray, random: Random): NewVoice {
         val now = middle(pitches(if (x.size > RATE * 60) x.copyOf(RATE * 60) else x))
         fun between(a: Float, b: Float) = a + random.nextFloat() * (b - a)
-        // At least three semitones away, or it would still be them. Nearly everybody fits between these two ends.
-        var pitch: Float; do pitch = between(100f, 215f) while (now > 0 && abs(semitones(pitch, now)) < 3)
+        // Four semitones away, people were still recognised. The two ends are nineteen apart, so there is always room on one side.
+        var pitch: Float; do pitch = between(80f, 240f) while (now > 0 && abs(semitones(pitch, now)) < APART)
         val up = if (now > 0) pitch > now else random.nextBoolean()
         return NewVoice(pitch, between(1.6f, 2.6f), if (up) between(1.10f, 1.20f) else between(0.83f, 0.91f), List(4) { between(0.96f, 1.04f) }, List(6) { between(-3f, 3f) }, between(0.94f, 1.07f))
     }

@@ -34,12 +34,16 @@ class VoiceTest {
     }
 
     @Test fun `the new voice has its own pitch, tune, mouth and pace`() {
-        for (p in listOf(95f, 130f, 210f)) for (seed in 0..5) {
+        for (p in listOf(95f, 138f, 210f)) for (seed in 0..5) {
             val x = vowel(p, listOf(600f, 1200f, 2500f)); val new = Voice.other(x, Random(seed)); val y = Voice.change(x, new)
-            assertTrue(abs(12 * kotlin.math.log2(new.pitch / p)) > 2.4)
+            assertTrue(abs(12 * kotlin.math.log2(new.pitch / p)) > Voice.APART - 0.6)
             assertEquals("$p $new", new.pitch, Voice.middle(Voice.pitches(y)), new.pitch * 0.05f)
             assertEquals(x.size / new.pace, y.size.toFloat(), 200f); assertTrue(y.all { it.isFinite() && abs(it) <= 1f }); assertTrue(y.any { abs(it) > 0.1f })
         }
+    }
+
+    @Test fun `every voice ends up far from its own pitch`() {
+        for (p in listOf(75f, 98f, 120f, 138f, 160f, 200f, 260f, 320f)) { val x = vowel(p, listOf(600f, 1200f, 2500f)); for (seed in 0 until 30) { val new = Voice.other(x, Random(seed)); assertTrue("$p $new", abs(12 * kotlin.math.log2(new.pitch / p)) > Voice.APART - 0.6) } }
     }
 
     @Test fun `the resonances move with the mouth`() {
