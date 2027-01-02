@@ -9,6 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -138,6 +141,10 @@ class ScreensTest {
         // Long enough for the change to take a while.
         ui.onNodeWithContentDescription("Your text").performTextReplacement("Hola, soy Marta y vivo en Madrid. ".repeat(3_000)); ui.mainClock.advanceTimeByFrame(); ui.onNodeWithText("Copy text").assertIsNotEnabled(); ui.onNodeWithText("Share").assertIsNotEnabled()
         ui.mainClock.autoAdvance = true; ui.waitUntil(20_000) { ui.onAllNodes(hasText("Copy text") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Copy text").performClick(); assertFalse("Marta" in copied); assertFalse("Hola" in copied)
+    }
+    @Test fun `touching the paper beside the mask is also to write`() {
+        app(Screen.Text); val field = ui.onNodeWithContentDescription("Your text"); field.assertIsNotFocused()
+        field.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .3f, height + 60f)) }; field.assertIsFocused()
     }
     @Test fun `the AI can be asked to change how it is written`() {
         app(Screen.Text); put("Hola, soy Marta"); ui.onNodeWithText("Paste").performClick(); until("1 change"); ui.onNodeWithText("1 change").performClick(); ui.onNodeWithText("The AI changes it").performScrollTo().performClick(); ui.waitForIdle(); ui.onNodeWithText("Done").performClick(); until("Rewrite this text")

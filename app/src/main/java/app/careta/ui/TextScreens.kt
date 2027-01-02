@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,10 +49,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -135,6 +140,7 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
     val p = LocalPalette.current; val writing = WindowInsets.isImeVisible; val done = if (back) answer?.takeIf { it.marks.isNotEmpty() }?.text else out?.sent
     // While the last change is being worked out, what there is still has what was there before.
     val fresh = back || out?.of == now
+    val field = remember { FocusRequester() }; val keyboard = LocalSoftwareKeyboardController.current
 
     Column(Modifier.fillMaxSize().background(p.deep).imePadding()) {
         // What is above the cloak is the person's, on paper, and what is under it is what goes out.
@@ -149,10 +155,11 @@ fun TextScreen(store: Store, first: String, onReplace: ((String) -> Unit)?, draf
                 val name = if (back) tr("Its answer") else tr("Your text"); val style = TextStyle(fontFamily = Host, fontSize = 18.sp, lineHeight = 1.5.em, color = p.deep)
                 Title(name, 38.sp, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp), p.deep)
                 BasicTextField(
-                    text, ::write, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).semantics { contentDescription = name }, textStyle = style, cursorBrush = SolidColor(p.deep),
+                    text, ::write, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).focusRequester(field).semantics { contentDescription = name }, textStyle = style, cursorBrush = SolidColor(p.deep),
                     decorationBox = { field -> Box { if (text.isEmpty()) Text(if (back) tr("Paste here what it answered") else tr("Write or paste here"), style = style.copy(color = p.deep.copy(alpha = .62f))); field() } },
                 )
-                if (!writing && room) Figure(state.today().slot, Modifier.fillMaxWidth().height(132.dp))
+                // The paper goes on beside the mask, so touching it there is also to write.
+                if (!writing && room) Figure(state.today().slot, Modifier.fillMaxWidth().height(132.dp).pointerInput(Unit) { detectTapGestures { field.requestFocus(); keyboard?.show() } })
             }
         }
         if (!writing) Column(Modifier.weight(1f).fillMaxWidth()) {
