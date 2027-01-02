@@ -1,5 +1,6 @@
 package app.careta.core
 
+import java.util.stream.IntStream
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -58,14 +59,20 @@ object Voice {
     fun change(x: FloatArray, to: NewVoice, step: (Float) -> Unit = {}): FloatArray {
         if (x.size < WINDOW * 2) return FloatArray(x.size)
         val sound = clean(x); val frames = sound.size / HOP + 1; val pitch = pitches(sound); step(0.3f)
-        val old = Array(frames) { FloatArray(ORDER) }; val new = Array(frames) { FloatArray(ORDER) }; val warp = Warp(to)
-        for (f in 0 until frames) {
-            if (f % 400 == 0) step(0.3f + 0.4f * f / frames)
-            predict(near(sound, f * HOP), old[f], null); warp.bend(old[f], new[f])
+        val old = Array(frames) { FloatArray(ORDER) }; val new = Array(frames) { FloatArray(ORDER) }
+        // A while at a time, so that it can be stopped and says how far it is.
+        for (from in 0 until frames step SOME * 32) {
+            step(0.3f + 0.4f * from / frames)
+            together(from, min(frames, from + SOME * 32)) { some -> val warp = Warp(to); for (f in some) { predict(near(sound, f * HOP), old[f], null); warp.bend(old[f], new[f]) } }
         }
         val buzz = residual(sound, old); step(0.75f)
         return loud(speak(beats(buzz, pitch, to), new, to.pace)).also { step(1f) }
     }
+
+    /** Gives pieces of what goes [from] one number [to] another to all the cores. None of them may need what another one finds out. */
+    private fun together(from: Int, to: Int, act: (IntRange) -> Unit) =
+        IntStream.range(0, (to - from + SOME - 1) / SOME).parallel().forEach { p -> act(from + p * SOME until min(to, from + (p + 1) * SOME)) }
+    private const val SOME = 256
 
     /** Without the hum below the voice, and with the high part lifted so that it counts as much. */
     private fun clean(x: FloatArray): FloatArray {
@@ -79,8 +86,8 @@ object Voice {
         // Half the rate is plenty for this, and four times quicker.
         val s = FloatArray(x.size / 2); var low = 0f; for (i in s.indices) { low += ((x[2 * i] + x[2 * i + 1]) / 2 - low) * 0.6f; s[i] = low }
         val rate = RATE / 2f; val first = (rate / HIGH).toInt(); val last = (rate / LOW).toInt(); val n = 240; val count = x.size / HOP + 1; val out = FloatArray(count)
-        val strong = sqrt(s.fold(0.0) { a, v -> a + v * v } / max(1, s.size)).toFloat() * 0.15f; val fit = FloatArray(last + 2)
-        for (f in 0 until count) {
+        val strong = sqrt(s.fold(0.0) { a, v -> a + v * v } / max(1, s.size)).toFloat() * 0.15f
+        together(0, count) { some -> val fit = FloatArray(last + 2); for (f in some) {
             val at = f * HOP / 2 - n / 2; if (at < 0 || at + n + last + 1 >= s.size) continue
             var own = 1e-9f; for (i in at until at + n) own += s[i] * s[i]
             if (sqrt(own / n) < strong) continue
@@ -96,7 +103,7 @@ object Voice {
             val lag = (first..last).first { fit[it] >= best * 0.9f && fit[it] >= fit[it - 1] && fit[it] >= fit[it + 1] || fit[it] == best }
             val a = fit[lag - 1]; val b = fit[lag]; val c = fit[lag + 1]; val bend = a - 2 * b + c
             out[f] = rate / (lag + if (bend < -1e-6f) ((a - c) / (2 * bend)).coerceIn(-0.5f, 0.5f) else 0f)
-        }
+        } }
         // One odd value among its neighbours is a mistake.
         return FloatArray(count) { f -> val around = (f - 2..f + 2).map { out.getOrElse(it) { 0f } }.filter { it > 0 }.sorted(); if (around.size < 3) 0f else around[around.size / 2] }
     }
@@ -125,9 +132,13 @@ object Voice {
     }
 
     /** What is left without the mouth: the buzz of the throat and the noise of the breath. */
-    private fun residual(x: FloatArray, a: Array<FloatArray>) = FloatArray(x.size) { n ->
-        val at = n.toFloat() / HOP; val f = at.toInt(); val g = at - f; val p = a[f]; val q = a[min(f + 1, a.lastIndex)]
-        var s = x[n]; for (i in 0 until ORDER) if (n > i) s += (p[i] * (1 - g) + q[i] * g) * x[n - 1 - i]; s
+    private fun residual(x: FloatArray, a: Array<FloatArray>) = FloatArray(x.size).also { out ->
+        together(0, x.size / HOP + 1) { some ->
+            for (n in some.first * HOP until min(x.size, (some.last + 1) * HOP)) {
+                val at = n.toFloat() / HOP; val f = at.toInt(); val g = at - f; val p = a[f]; val q = a[min(f + 1, a.lastIndex)]
+                var s = x[n]; for (i in 0 until ORDER) if (n > i) s += (p[i] * (1 - g) + q[i] * g) * x[n - 1 - i]; out[n] = s
+            }
+        }
     }
 
     /** Moves the resonances of a mouth to those of another one. */
