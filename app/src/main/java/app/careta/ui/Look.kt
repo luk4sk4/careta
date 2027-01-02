@@ -147,6 +147,8 @@ class Look private constructor(val palette: Palette, private val face: Face, val
     val text get() = palette.on
     /** Seen from the side, so its beak or its nose needs room in front. */
     val profile get() = face == Face.MEDICO || face == Face.ZANNI
+    /** A hat that goes past its shoulders. */
+    val wide get() = face == Face.BAUTA
 
     private fun colour(i: Hue) = when (i) { Hue.MAIN -> main; Hue.HALF -> half; Hue.ACCENT -> accent; Hue.DEEP -> palette.deep; Hue.BACK -> palette.back; Hue.WHITE -> W; Hue.BLUE -> BlueM; Hue.LIT -> palette.lit }
 

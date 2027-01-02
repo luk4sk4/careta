@@ -35,7 +35,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -298,12 +301,12 @@ fun Modifier.bleed(side: Dp) = layout { what, room ->
     val wide = room.maxWidth + 2 * side.roundToPx(); val it = what.measure(room.copy(minWidth = wide, maxWidth = wide)); layout(room.maxWidth, it.height) { it.place(-side.roundToPx(), 0) }
 }
 
-/** A picture up to the edges on the top [part] of the screen, what there is to say of it, and what to do always in sight below. */
+/** A picture up to the edges on the top [part] of the screen, what there is to say of it, and what to do always in sight below. Its top is darker, so that the clock can be read. */
 @Composable
 fun Split(part: Float, head: @Composable BoxScope.() -> Unit, foot: @Composable ColumnScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalette.current.deep)) {
     val tall = (maxHeight * part).coerceAtLeast(160.dp)
     Column {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Box(Modifier.fillMaxWidth().height(tall), content = head); Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), content = body) }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Box(Modifier.fillMaxWidth().height(tall).drawWithCache { val end = 52.dp.toPx(); val shade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = .5f), Color.Transparent), endY = end); onDrawWithContent { drawContent(); drawRect(shade, size = Size(size.width, end)) } }, content = head); Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), content = body) }
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp).navigationBarsPadding(), content = foot)
     }
 }

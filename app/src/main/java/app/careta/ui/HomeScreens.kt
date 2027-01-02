@@ -129,7 +129,7 @@ fun Hero(slot: Int, name: String, tall: Dp, grey: Boolean = false, modifier: Mod
     BoxWithConstraints(modifier.fillMaxWidth().height(tall).background(if (grey) Color(0xFFC3CCD8) else look.back)) {
         Figure(slot, Modifier.fillMaxSize(), grey)
         // As far as the figure, which grows with the height and not with the width.
-        val room = maxWidth - 20.dp - tall * (if (look.profile) 200f else 186f) / 330f
+        val room = maxWidth - 20.dp - tall * (if (look.wide) 215f else if (look.profile) 200f else 186f) / 330f
         Column(Modifier.statusBarsPadding().padding(start = 20.dp, top = top).width(room.coerceIn(120.dp, 320.dp))) { CityName(name, 62.sp, color = ink); under(ink) }
     }
 }
