@@ -21,8 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.runtime.*
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -211,34 +212,64 @@ private fun Line3(label: String, a: String?, b: String?, head: Boolean = false) 
 }
 
 @Composable
-fun Inspector(store: Store, state: AppState, nav: Navigator, chosen: Long? = null) {
+fun Inspector(nav: Navigator) {
     val context = LocalContext.current
     val library = remember { Library(context) }
-    var id by rememberSaveable { mutableStateOf(chosen) }
-    val place = rememberLazyGridState() // here, and not with the photos, so it is still there after looking at one
-    val recent by produceState(emptyList<Long>()) { value = withContext(Dispatchers.IO) { runCatching { library.recent(120) }.getOrDefault(emptyList()) } }
-    val current = id
+    val recent by produceState<List<Long>?>(null) { value = withContext(Dispatchers.IO) { runCatching { library.recent(120) }.getOrDefault(emptyList()) } }
     Column(Modifier.fillMaxSize()) {
-        Bar(tr("Scan a photo"), { if (id != null && chosen == null) id = null else nav.back() })
-        if (current == null) {
-            Note(tr("Pick a photo to see what it gives away."), Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
-            LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), place, contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(recent, key = { it }) { p -> Photo(library.uri(p), Modifier.aspectRatio(1f).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = tr("Inspect")) { id = p }, tr("Photo")) }
+        Bar(tr("Choose a photo"), nav::back)
+        // Not before there are photos, or the place where the person was is lost.
+        recent?.let { all ->
+            LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(all, key = { it }) { p -> Photo(library.uri(p), Modifier.aspectRatio(1f).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = tr("Choose")) { nav.open(Screen.Picked(listOf(library.uri(p)))) }, tr("Photo")) }
             }
-        } else Report(library.uri(current), video = false) { id = null }
+        }
     }
-    androidx.activity.compose.BackHandler(id != null && chosen == null) { id = null }
 }
 
-/** What a video chosen in the Scan tab gives away. */
+/** What can be done with the photos in [uris]. */
+@Composable
+fun Picked(uris: List<Uri>, nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val context = LocalContext.current; val tall = (maxHeight * 0.46f).coerceAtLeast(200.dp)
+    fun go(cover: Boolean = false, mark: Boolean = false) = context.startActivity(shareIntent(context, uris, video = false, cover, mark))
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(tall)) {
+                Row(Modifier.fillMaxSize(), Arrangement.spacedBy(2.dp)) { for (u in uris.take(3)) Photo(u, Modifier.weight(1f).fillMaxHeight(), null, 1024) }
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).background(Ground, RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)))
+                Box(Modifier.statusBarsPadding().padding(12.dp)) { IconButton(Glyph.CLOSE, tr("Close"), Ink, Color.White, onClick = nav::back) }
+            }
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Title(if (uris.size == 1) tr("It’s a photo") else tr("They’re {0} photos", uris.size), 32.sp, Modifier.padding(bottom = 6.dp))
+                Item(tr("Cover faces and text"), tr("You choose what can be seen"), glyph = Glyph.EYE, onClick = { go(cover = true) })
+                Item(tr("It’s an ID or a payslip"), tr("Marked with the name of whoever asks for it"), glyph = Glyph.PERSON, line = uris.size == 1, onClick = { go(mark = true) })
+                if (uris.size == 1) Item(tr("See what it says about you"), tr("Place, time and phone"), glyph = Glyph.INFO, line = false, onClick = { nav.open(Screen.Look(uris[0])) })
+            }
+        }
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            BigButton(tr("Share it safely")) { go() }
+            Note(tr("Your original doesn’t change."), Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+/** What one photo gives away. */
+@Composable
+fun PhotoReport(uri: Uri, nav: Navigator) = Column(Modifier.fillMaxSize()) {
+    Bar(tr("Scan a photo"), nav::back)
+    Report(uri, video = false)
+}
+
+/** What a chosen video gives away. */
 @Composable
 fun VideoReport(uri: Uri, nav: Navigator) = Column(Modifier.fillMaxSize()) {
+    val other = rememberLauncherForActivityResult(OpenDocument()) { new -> if (new != null) { nav.back(); nav.open(Screen.Video(new)) } }
     Bar(tr("Scan a video"), nav::back)
-    Report(uri, video = true, onOther = nav::back)
+    Report(uri, video = true) { Away.leaving(); other.launch(arrayOf("video/*")) }
 }
 
 @Composable
-private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
+private fun Report(uri: Uri, video: Boolean, onOther: (() -> Unit)? = null) {
     val what = things(1, if (video) 1 else 0)
     val context = LocalContext.current
     val result by produceState<Result<Facts>?>(null, uri) {
@@ -262,7 +293,7 @@ private fun Report(uri: Uri, video: Boolean, onOther: () -> Unit) {
                             else -> tr("This {0} gives away {1} things", what, count)
                         }, 28.sp,
                     )
-                    TextButton(tr("Choose another {0}", what), onOther)
+                    if (onOther != null) TextButton(tr("Choose another {0}", what), onOther)
                 }
             }
             Spacer(Modifier.height(12.dp))

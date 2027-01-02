@@ -37,7 +37,7 @@ class KeepTest {
     private fun until(what: String) = ui.waitUntil(5_000) { ui.onAllNodes(hasText(what, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun `a text is still there after leaving the screen`() {
-        val nav = app(Screen.Scan); ui.runOnIdle { nav.open(Screen.Text) }
+        val nav = app(Screen.Home); ui.runOnIdle { nav.open(Screen.Text) }
         ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What changes")
         ui.runOnIdle { nav.back() }; ui.waitForIdle(); ui.runOnIdle { nav.open(Screen.Text) }
         ui.onNodeWithContentDescription("Your text").assertTextContains("Soy Marta García")
@@ -60,7 +60,7 @@ class KeepTest {
 
     @Test fun `a text is there even after Android closes the app, until it is deleted`() {
         val saved = StateRestorationTester(ui); saved.setContent { CaretaTheme { Gate(store, true) {} } }
-        ui.onNodeWithText("Scan").performClick(); ui.onNodeWithText("Write or paste").performScrollTo().performClick()
+        ui.onNodeWithText("Text for an AI").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Your text").performTextInput("Soy Marta García"); until("What changes")
         val fake = Drafts(ui.activity).let { d -> saved.emulateSavedInstanceStateRestore(); until("What changes"); d.read(7).swaps.first { it.real == "Marta" }.fake }
         // The same screen, the same words and the same made-up name.
@@ -71,7 +71,7 @@ class KeepTest {
 
     @Test fun `unlocking goes back to where the person was`() {
         val open = mutableStateOf(true); ui.setContent { CaretaTheme { Gate(store, open.value) {} } }
-        ui.onNodeWithText("Scan").performClick(); ui.onNodeWithText("Write or paste").performScrollTo().performClick(); ui.onNodeWithContentDescription("Your text").performTextInput("Hola")
+        ui.onNodeWithText("Text for an AI").performScrollTo().performClick(); ui.onNodeWithContentDescription("Your text").performTextInput("Hola")
         ui.runOnIdle { open.value = false }; ui.onNodeWithText("Careta is locked").assertExists(); ui.onNodeWithContentDescription("Your text").assertDoesNotExist()
         ui.runOnIdle { open.value = true }; ui.onNodeWithContentDescription("Your text").assertTextContains("Hola")
     }
@@ -105,8 +105,8 @@ class KeepTest {
     @Test fun `a new voice asks before it is lost`() {
         val file = java.io.File.createTempFile("audio", ".ogg").apply { writeText("sound") }
         openVoice = { _, _ -> object : app.careta.media.VoiceWork { override fun read(step: (Float) -> Unit) = step(1f); override fun make(step: (Float) -> Unit) = file; override fun close() {} } }
-        val nav = app(Screen.Scan); ui.runOnIdle { nav.open(Screen.Voice(Uri.parse("content://x/1"))) }; until("Listen to it first"); ui.onNodeWithContentDescription("Back").performClick()
-        ui.onNodeWithText("Leave without this voice?").assertExists(); shot("leave-voice"); ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(Screen.Scan, nav.top) }
+        val nav = app(Screen.Home); ui.runOnIdle { nav.open(Screen.Voice(Uri.parse("content://x/1"))) }; until("Listen to it first"); ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Leave without this voice?").assertExists(); shot("leave-voice"); ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(Screen.Home, nav.top) }
     }
 
     @Test fun `what was covered asks before it is lost`() {
@@ -123,7 +123,7 @@ class KeepTest {
     }
 
     @Test fun `every screen can be opened again from what is saved`() {
-        val u = Uri.parse("content://media/a b/1?x=y"); val all = Screen.tabs + listOf(Screen.Doc(u), Screen.Video(u), Screen.Voice(u), Screen.Edit(7), Screen.Compare(store.now.copies[3]), Screen.Inspector, Screen.Text, Screen.Rules, Screen.Settings)
+        val u = Uri.parse("content://media/a b/1?x=y"); val all = Screen.tabs + listOf(Screen.Doc(u), Screen.Video(u), Screen.Voice(u), Screen.Edit(7), Screen.Compare(store.now.copies[3]), Screen.Inspector, Screen.Text, Screen.Rules, Screen.Look(u), Screen.Picked(listOf(u, Uri.parse("content://x/2"))))
         assertEquals(all, all.map { Screen.of(it.key) }); assertEquals(all.size, all.map { it.key }.toSet().size); assertNull(Screen.of("Gone"))
     }
 

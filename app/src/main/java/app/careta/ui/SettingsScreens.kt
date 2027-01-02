@@ -263,8 +263,8 @@ fun SettingsScreen(store: Store, state: AppState, nav: Navigator) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar(tr("Settings"), nav::back)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+        Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Title(tr("Settings"), 34.sp, Modifier.padding(bottom = 12.dp))
             if (limited) Card(Yellow, Modifier.padding(bottom = 16.dp)) {
                 Text(tr("Your phone may stop Careta"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(tr("Battery saving can close it, and new photos would be copied late."), fontSize = 15.sp, lineHeight = 20.sp)

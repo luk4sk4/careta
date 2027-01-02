@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -178,7 +179,7 @@ enum class Glyph(d: String) {
     UNDO("M9 5 L4.5 9.5 L9 14 M5 9.5h9a5 5 0 0 1 0 10h-4"), REDO("M15 5 L19.5 9.5 L15 14 M19 9.5h-9a5 5 0 0 0 0 10h4"),
     BOX("M4 6h16v12H4z"), OVAL("M12 5.5c5 0 8.5 3 8.5 6.5s-3.5 6.5-8.5 6.5s-8.5-3-8.5-6.5s3.5-6.5 8.5-6.5z"),
     BRUSH("M3.5 17 C7 4 10.5 6 11 11 S14 20 20.5 7"), BLUR("M12 3.5 C16.5 9 18.5 12 18.5 14.5 a6.5 6.5 0 0 1-13 0 C5.5 12 7.5 9 12 3.5Z"),
-    PERSON("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4.5 20.5 Q5 15 12 15 Q19 15 19.5 20.5"), INFO("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 11v5 M12 8v.5");
+    PERSON("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4.5 20.5 Q5 15 12 15 Q19 15 19.5 20.5"), PLUS("M12 5v14 M5 12h14"), INFO("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 11v5 M12 8v.5");
 
     val path by lazy { path(d) }
 }
@@ -190,9 +191,12 @@ fun Icon(glyph: Glyph, size: Dp = 24.dp, color: Color = LocalContentColor.curren
     }
 }
 
+/** With [least], it stays on one line and gets smaller to fit, down to that size. */
 @Composable
-fun Title(text: String, size: TextUnit, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.ExtraBold, color: Color = LocalContentColor.current) =
-    Text(text, modifier.semantics { heading() }, fontFamily = Gabarito, fontSize = size, lineHeight = size * 1.05f, fontWeight = weight, color = color)
+fun Title(text: String, size: TextUnit, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.ExtraBold, color: Color = LocalContentColor.current, least: TextUnit? = null) = Text(
+    text, modifier.semantics { heading() }, fontFamily = Gabarito, fontSize = size, lineHeight = size * 1.05f, fontWeight = weight, color = color,
+    autoSize = least?.let { TextAutoSize.StepBased(it, size, 1.sp) }, maxLines = if (least == null) Int.MAX_VALUE else 1,
+)
 
 @Composable
 fun Section(text: String, modifier: Modifier = Modifier) = Title(text, 20.sp, modifier, FontWeight.Bold)
@@ -243,25 +247,26 @@ fun TextButton(text: String, color: Color, onClick: () -> Unit) = Box(
 ) { Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
 
 @Composable
-fun Switch(on: Boolean) {
+fun Switch(on: Boolean, back: Color = Green, knob: Color = Color.White) {
     val x by animateDpAsState(if (on) 30.dp else 4.dp, label = "switch")
-    Box(Modifier.size(60.dp, 34.dp).clip(CircleShape).background(if (on) Green else Off)) {
-        Box(Modifier.offset(x, 4.dp).size(26.dp).background(Color.White, CircleShape))
+    Box(Modifier.size(60.dp, 34.dp).clip(CircleShape).background(if (on) back else Off)) {
+        Box(Modifier.offset(x, 4.dp).size(26.dp).background(if (on) knob else Color.White, CircleShape))
     }
 }
 
-/** A row with a title and note. Pass [onToggle] for a switch, [onClick] for a link, or [end] for anything else. */
+/** A row with a title and note, and a [glyph] before them. Pass [onToggle] for a switch, [onClick] for a link, or [end] for anything else. */
 @Composable
 fun Item(
     title: String, note: String, modifier: Modifier = Modifier, checked: Boolean? = null, onToggle: (Boolean) -> Unit = {},
-    onClick: (() -> Unit)? = null, line: Boolean = true, end: @Composable (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null, line: Boolean = true, glyph: Glyph? = null, end: @Composable (() -> Unit)? = null,
 ) = Column(modifier) {
     val action = when {
         checked != null -> Modifier.toggleable(checked, role = Role.Switch, onValueChange = onToggle)
         onClick != null -> Modifier.clickable(role = Role.Button, onClick = onClick)
         else -> Modifier
     }
-    Row(action.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(action.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 10.dp), Arrangement.spacedBy(if (glyph == null) 12.dp else 16.dp), Alignment.CenterVertically) {
+        if (glyph != null) Icon(glyph, 26.dp)
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(note, fontSize = 14.sp, lineHeight = 19.sp, color = Muted)

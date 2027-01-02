@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.careta.core.Generator
+import app.careta.core.Kind
 import app.careta.data.*
 import app.careta.docs.*
 import app.careta.media.*
@@ -73,7 +74,7 @@ class ScreensTest {
         ui.onNodeWithText("Try another voice").performClick(); soon { made == 2 }; until("Listen to it first")
         ui.onNodeWithText("Share").performClick(); soon { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java)!!; assertEquals("audio/ogg", sent.type)
-        ui.runOnIdle { nav.tab(Screen.Scan) }; soon { closed }
+        ui.runOnIdle { nav.tab(Screen.Home) }; soon { closed }
     }
 
     @Test fun `a recording that can't be opened says why`() {
@@ -171,7 +172,7 @@ class ScreensTest {
         ui.onNodeWithText("Delete copy").performClick(); ui.onNodeWithText("Delete").performClick(); assertTrue(store.now.copies.none { it.id == 50L }); assertEquals(9, store.now.copies.size)
     }
     @Test fun inspector() {
-        shot("inspector") { Inspector(store, store.now, Navigator(), 100) }
+        shot("inspector") { PhotoReport(Uri.parse("content://media/external/images/media/100"), Navigator()) }
         ui.onNodeWithText("Cover sensitive parts").performClick()
         assertTrue(org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity.getBooleanExtra(app.careta.share.COVER, false))
     }
@@ -268,7 +269,16 @@ class ScreensTest {
         Finding(Level.WHO, "Who wrote it", "Ana López"), Finding(Level.WHO, "When it was made", "Created 3 September 2026, 18:22\nTime zone UTC+02:00"), Finding(Level.MINOR, "Which program made it", "Microsoft® Word para Microsoft 365"))
     private val comments = Ask("This PDF has comments", "Take them out", "Notes go. Highlights and drawings become part of the page.", "Keep them", "They get the made-up name and dates.")
 
-    @Test fun scan() { app(Screen.Home); ui.onNodeWithText("Scan").performClick(); save("scan"); ui.onNodeWithText("Choose a video").performScrollTo(); save("scan-end"); ui.onNodeWithText("Choose a photo").performScrollTo().performClick(); ui.onNodeWithText("Scan a photo").assertExists() }
+    @Test fun `each kind of file opens its own screen`() {
+        fun goes(vararg kinds: Kind?): Pair<Screen, String?> { val nav = Navigator(); val said = open(ui.activity, nav, kinds.indices.map { Uri.parse("content://x/$it") }, kinds.toList()); return nav.top to said }
+        fun uri(i: Int) = Uri.parse("content://x/$i")
+        assertEquals(Screen.Picked(listOf(uri(0))) to null, goes(Kind.PHOTO)); assertEquals(Screen.Picked(listOf(uri(0), uri(1))) to null, goes(Kind.PHOTO, Kind.PHOTO))
+        assertEquals(Screen.Video(uri(0)) to null, goes(Kind.VIDEO)); assertEquals(Screen.Voice(uri(0)) to null, goes(Kind.VOICE)); assertEquals(Screen.Doc(uri(0)) to null, goes(Kind.DOCUMENT))
+        for (bad in listOf(goes(null), goes(Kind.PHOTO, Kind.DOCUMENT), goes(Kind.VOICE, Kind.VOICE))) { assertEquals(Screen.Home, bad.first); assertNotNull(bad.second) }
+        // A photo and a video go together to the screen that shares both.
+        assertEquals(Screen.Home to null, goes(Kind.PHOTO, Kind.VIDEO)); val sent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_SEND_MULTIPLE, sent.action); assertEquals(2, sent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)!!.size)
+    }
     @Test fun documentCopy() {
         val media = FakeMedia(); org.robolectric.android.controller.ContentProviderController.of(media).create("media"); org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", media)
         val makes = mutableListOf<String>(); doc(found, comments, signed = true, makes = makes)

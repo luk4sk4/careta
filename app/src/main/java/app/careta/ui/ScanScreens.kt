@@ -8,9 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -47,61 +44,6 @@ import app.careta.share.AppChoice
 import app.careta.share.WhoCard
 import kotlinx.coroutines.*
 import java.io.IOException
-
-@Composable
-fun Scan(state: AppState, nav: Navigator) {
-    val pick = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Doc(uri)) }
-    val film = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Video(uri)) }
-    val sound = rememberLauncherForActivityResult(OpenDocument()) { uri -> if (uri != null) nav.open(Screen.Voice(uri)) }
-    val context = LocalContext.current
-    val card = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) context.startActivity(shareIntent(context, uris, video = false, mark = true)) }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Title(tr("Scan a file"), 34.sp)
-        Note(tr("See what it gives away about you before you share it."), Modifier.padding(top = 6.dp, bottom = 20.dp))
-        Card(Color.White) {
-            Icon(Glyph.FILE, 40.dp)
-            Section(tr("Documents"), Modifier.padding(top = 12.dp))
-            Text(tr("PDF, Word, Excel and PowerPoint. Careta finds covered text, comments, names and dates, then makes a clean or a fake copy."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
-            BigButton(tr("Choose a document")) { Away.leaving(); pick.launch(Documents.types.toTypedArray()) }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(Color.White) {
-            Icon(Glyph.PHOTOS, 40.dp)
-            Section(tr("Photos"), Modifier.padding(top = 12.dp))
-            Text(tr("New photos already get a safe copy. Look inside any photo to see what the original says, and cover what nobody should see."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
-            BigButton(tr("Choose a photo"), light = true, back = Ground) { nav.open(Screen.Inspector) }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(Color.White) {
-            Icon(Glyph.PERSON, 40.dp)
-            Section(tr("ID cards"), Modifier.padding(top = 12.dp))
-            Text(tr("When someone asks for a photo of your ID, send a copy marked for them: their name goes across it and only what they need stays in sight."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
-            BigButton(tr("Choose both sides"), light = true, back = Ground) { Away.leaving(); card.launch(arrayOf("image/*")) }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(Color.White) {
-            Icon(Glyph.PEN, 40.dp)
-            Section(tr("Text for an AI"), Modifier.padding(top = 12.dp))
-            Text(tr("Changes names, IDs, accounts and addresses for made-up ones before you paste it, and puts yours back in the answer."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
-            BigButton(tr("Write or paste"), light = true, back = Ground) { nav.open(Screen.Text) }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(Color.White) {
-            Icon(Glyph.PLAY, 40.dp)
-            Section(tr("Videos"), Modifier.padding(top = 12.dp))
-            Text(tr("They carry the place, the time and your phone too, and sometimes the part you trimmed off."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
-            BigButton(tr("Choose a video"), light = true, back = Ground) { Away.leaving(); film.launch(arrayOf("video/*")) }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(Color.White) {
-            Icon(Glyph.MIC, 40.dp)
-            Section(tr("Voice notes"), Modifier.padding(top = 12.dp))
-            Text(tr("Says the same with another voice, for when you don’t want to be recognised."), Modifier.padding(top = 6.dp, bottom = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
-            BigButton(tr("Choose a recording"), light = true, back = Ground) { Away.leaving(); sound.launch(arrayOf("audio/*", "application/ogg")) }
-        }
-        Note(tr("You can also share a video, a recording or a document to Careta from another app. Your original is never changed."), Modifier.padding(vertical = 18.dp))
-    }
-}
 
 /** What a document screen works with, so tests can use their own. */
 interface DocWork {
@@ -186,7 +128,7 @@ fun DocScreen(state: AppState, uri: Uri, sending: Boolean, onClose: () -> Unit) 
     val back = { if (stage == Stage.Sending) { stage = Stage.Found; problem = null } else onClose() }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize().background(Ground)) {
-        Bar(when (stage) { is Stage.Done -> tr("Copy ready"); Stage.Sending -> tr("Where is it going?"); else -> tr("Scan") }, back)
+        Bar(when (stage) { is Stage.Done -> tr("Copy ready"); Stage.Sending -> tr("Where is it going?"); else -> tr("Document") }, back)
         when (val s = stage) {
             Stage.Reading -> Waiting(doc?.name, tr("Looking inside…"), progress)
             is Stage.Failed -> Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
