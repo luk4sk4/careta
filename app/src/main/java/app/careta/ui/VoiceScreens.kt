@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +72,10 @@ fun VoiceScreen(uri: Uri, onClose: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var problem by remember { mutableStateOf<String?>(null) }
     var kept by remember { mutableStateOf<String?>(null) }
+    var shared by remember { mutableStateOf(false) }; var leaving by remember { mutableStateOf(false) }
+    val unsaved = made != null && kept == null && !shared
+    val leave = { if (unsaved) leaving = true else onClose() }
+    BackHandler(unsaved, leave)
 
     // Thousands of steps, but only a hundred drawings.
     fun show(p: Float) { if (p - progress >= 0.01f) progress = p }
@@ -77,7 +83,7 @@ fun VoiceScreen(uri: Uri, onClose: () -> Unit) {
     DisposableEffect(Unit) { onDispose { player.stop() } }
     LaunchedEffect(Unit) { try { kotlinx.coroutines.awaitCancellation() } finally { withContext(NonCancellable + Dispatchers.IO) { work.close() } } }
     LaunchedEffect(turn) {
-        player.stop(); made = null; kept = null; progress = 0f
+        player.stop(); made = null; kept = null; shared = false; progress = 0f
         try {
             made = withContext(Dispatchers.Default) {
                 if (!ready) { work.read { ensureActive(); show(it * 0.55f) }; ready = true }
@@ -86,8 +92,13 @@ fun VoiceScreen(uri: Uri, onClose: () -> Unit) {
         } catch (e: CancellationException) { throw e } catch (e: NotSafe) { problem = e.message } catch (_: Exception) { problem = if (ready) tr("The new voice couldn’t be saved") else tr("Can’t open the recording") }
     }
 
+    suspend fun keep(file: File) { kept = withContext(Dispatchers.IO) { runCatching { tr("Saved in Download/Safe as {0}", Library(context).keep(file, Audios.MIME).second) }.getOrElse { tr("The new voice couldn’t be saved") } } }
+    if (leaving) Leave(tr("Leave without this voice?"), tr("It was made only for this note. Next time it will be another one."), { leaving = false }, onClose, tr("Keep a copy")) {
+        leaving = false; made?.let { scope.launch { keep(it); Toast.makeText(context, kept, Toast.LENGTH_LONG).show(); onClose() } }
+    }
+
     Column(Modifier.fillMaxSize().background(Ground)) {
-        Bar(tr("Another voice"), onClose)
+        Bar(tr("Another voice"), leave)
         val file = made
         when {
             problem != null -> Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -110,13 +121,11 @@ fun VoiceScreen(uri: Uri, onClose: () -> Unit) {
                 kept?.let { Note(it, Modifier.padding(top = 10.dp)) }
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-                    BigButton(tr("Keep a copy"), Modifier.weight(1f), light = true) {
-                        scope.launch { kept = withContext(Dispatchers.IO) { runCatching { tr("Saved in Download/Safe as {0}", Library(context).keep(file, Audios.MIME).second) }.getOrElse { tr("The new voice couldn’t be saved") } } }
-                    }
+                    BigButton(tr("Keep a copy"), Modifier.weight(1f), light = true) { scope.launch { keep(file) } }
                     BigButton(tr("Share"), Modifier.weight(1f)) {
                         player.stop(); scope.launch {
-                            val shared = withContext(Dispatchers.IO) { Library(context).shareable(file) }; Away.leaving()
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(Audios.MIME).putExtra(Intent.EXTRA_STREAM, shared).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, shared) }, null)
+                            val out = withContext(Dispatchers.IO) { Library(context).shareable(file) }; Away.leaving(); shared = true
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(Audios.MIME).putExtra(Intent.EXTRA_STREAM, out).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, out) }, null)
                                 .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, ShareActivity::class.java))))
                         }
                     }

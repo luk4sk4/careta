@@ -235,9 +235,12 @@ fun SmallButton(text: String, modifier: Modifier = Modifier, glyph: Glyph? = nul
 }
 
 @Composable
-fun TextButton(text: String, onClick: () -> Unit) = Box(
+fun TextButton(text: String, onClick: () -> Unit) = TextButton(text, Blue, onClick)
+
+@Composable
+fun TextButton(text: String, color: Color, onClick: () -> Unit) = Box(
     Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp), Alignment.Center,
-) { Text(text, color = Blue, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+) { Text(text, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
 
 @Composable
 fun Switch(on: Boolean) {

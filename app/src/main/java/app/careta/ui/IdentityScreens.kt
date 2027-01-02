@@ -16,7 +16,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +45,7 @@ import app.careta.core.Identity
 import app.careta.core.Rotation
 import app.careta.data.AppState
 import app.careta.data.Store
+import app.careta.data.json
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle as MonthStyle
@@ -96,6 +100,19 @@ fun Identities(store: Store, state: AppState, nav: Navigator) {
     }
 }
 
+/** Before leaving something that would be lost. [save] is what keeps it, when it can be kept, and touching outside stays. */
+@Composable
+fun Leave(title: String, text: String, onStay: () -> Unit, onLeave: () -> Unit, save: String? = null, onSave: () -> Unit = {}) = AlertDialog(
+    onDismissRequest = onStay, containerColor = Color.White, title = { Title(title, 24.sp) }, text = { Text(text) },
+    confirmButton = {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            if (save != null) BigButton(save, onClick = onSave)
+            BigButton(tr("Stay here"), light = save != null, back = if (save != null) Ground else Ink, onClick = onStay)
+            TextButton(tr("Leave and lose it"), Danger, onLeave)
+        }
+    },
+)
+
 @Composable
 fun Ask(title: String, text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss, containerColor = Color.White,
@@ -117,7 +134,16 @@ fun <T> Pick(title: String, options: List<T>, onDismiss: () -> Unit, onPick: (T)
 
 @Composable
 fun EditIdentity(store: Store, state: AppState, slot: Int, nav: Navigator) {
-    var draft by remember(slot) { mutableStateOf(state.identity(slot)) }
+    val saved = state.identity(slot)
+    var draft by rememberSaveable(slot, stateSaver = Saver({ json.encodeToString(Identity.serializer(), it) }, { json.decodeFromString(Identity.serializer(), it) })) { mutableStateOf(saved) }
+    var leaving by remember { mutableStateOf(false) }
+    val leave = { if (draft == saved) nav.back() else leaving = true }
+    BackHandler(draft != saved, leave)
+    val save = {
+        val done = draft.copy(name = draft.name.trim().ifEmpty { if (draft.cityKey == saved.cityKey) saved.name else Catalog.name(draft.city, Random(Store.newSeed())) })
+        store.update { s -> s.copy(identities = s.identities.map { if (it.slot == slot) done else it }) }
+        nav.back()
+    }
     var picking by remember { mutableStateOf("") }
     val look = looks[slot]
     val today = LocalDate.now()
@@ -129,7 +155,7 @@ fun EditIdentity(store: Store, state: AppState, slot: Int, nav: Navigator) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)).background(look.back).statusBarsPadding().padding(bottom = 22.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = tr("Back") }, Alignment.Center) { Icon(Glyph.BACK, color = look.text) }
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = leave).semantics { contentDescription = tr("Back") }, Alignment.Center) { Icon(Glyph.BACK, color = look.text) }
                 Text(tr("{0} to {1}", from.format(dayMonth), until.format(dayMonth)), Modifier.weight(1f), color = look.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
             }
             Row(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
@@ -154,14 +180,11 @@ fun EditIdentity(store: Store, state: AppState, slot: Int, nav: Navigator) {
             Text(tr("Author name in photos"), Modifier.padding(top = 20.dp, bottom = 8.dp), fontWeight = FontWeight.Bold)
             Field(draft.author, tr("Author name in photos"), tr("Leave empty for no author")) { draft = draft.copy(author = it.take(60)) }
             Spacer(Modifier.height(20.dp))
-            BigButton(tr("Save {0}", draft.cityName)) {
-                val done = draft.copy(name = draft.name.trim().ifEmpty { if (draft.cityKey == state.identity(slot).cityKey) state.identity(slot).name else Catalog.name(draft.city, Random(Store.newSeed())) })
-                store.update { s -> s.copy(identities = s.identities.map { if (it.slot == slot) done else it }) }
-                nav.back()
-            }
+            BigButton(tr("Save {0}", draft.cityName), onClick = save)
             Note(tr("Copies you’ve already made don’t change."), Modifier.fillMaxWidth().padding(vertical = 12.dp), TextAlign.Center)
         }
     }
+    if (leaving) Leave(tr("Save the changes?"), tr("You’ve changed this identity but haven’t saved it."), { leaving = false }, nav::back, tr("Save {0}", draft.cityName), save)
     when (picking) {
         "phone" -> Pick(tr("Phone"), Catalog.phones.filter { it.model != Build.MODEL }, { picking = "" }, { draft = draft.copy(phoneKey = it.key); picking = "" }) { Text(it.label, fontWeight = FontWeight.SemiBold) }
         "city" -> Pick(

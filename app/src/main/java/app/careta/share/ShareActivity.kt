@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
@@ -194,6 +195,11 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
     var covering by remember { mutableStateOf(cover || mark) }
     val maskSlot = (who ?: state.today()).slot
     if (covering) { sights[pages.currentPage]?.let { CoverScreen(it, maskSlot, faces, onFaces, mark && stamp == null, { new -> sights.forEach { s -> s?.mark(new) } }) { covering = false } }; return }
+    var leaving by remember { mutableStateOf(false) }
+    val hidden = sights.sumOf { it?.covered?.size ?: 0 }
+    val leave = { if (hidden > 0 || stamp != null) leaving = true else onClose() }
+    BackHandler(hidden > 0 || stamp != null, leave)
+    if (leaving) Leave(tr("Leave without sending?"), if (hidden == 1) tr("You’ve covered 1 part. If you leave, you’ll have to do it again.") else if (hidden > 0) tr("You’ve covered {0} parts. If you leave, you’ll have to do it again.", hidden) else tr("You’ll have to say again who it’s for."), { leaving = false }, onClose)
     fun go(nothing: Boolean) {
         working = true; problem = null
         scope.launch { problem = onSend(app, nothing); working = false }
@@ -210,7 +216,7 @@ fun ShareSheet(state: AppState, photos: List<Uri>, days: List<LocalDate>?, apps:
                 }
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                IconButton(Glyph.CLOSE, tr("Close"), Color.White, onClick = onClose)
+                IconButton(Glyph.CLOSE, tr("Close"), Color.White, onClick = leave)
                 if (photos.size > 1) Text("${pages.currentPage + 1} / ${photos.size}", Modifier.clip(CircleShape).background(Ink.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
             }
             sights[pages.currentPage]?.let { CoverPill(it, Modifier.align(Alignment.BottomStart).padding(16.dp)) { covering = true } }

@@ -93,6 +93,30 @@ class KeepTest {
         ui.onNodeWithContentDescription("Your text").assertTextContains("Hola\ny adiós")
     }
 
+    @Test fun `an identity half changed asks before it is lost`() {
+        val nav = app(Screen.Identities); fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
+        fun edit() { ui.runOnIdle { nav.open(Screen.Edit(3)) }; ui.onNodeWithContentDescription("Author name in photos").performScrollTo().performTextInput("Robin") }
+        ui.runOnIdle { nav.open(Screen.Edit(3)) }; ui.waitForIdle(); back(); ui.runOnIdle { assertEquals(Screen.Identities, nav.top) } // nothing changed, nothing asked
+        edit(); back(); ui.onNodeWithText("Save the changes?").assertExists(); shot("leave-identity"); ui.onNodeWithText("Stay here").performClick(); ui.onNodeWithContentDescription("Author name in photos").assertTextContains("Robin")
+        ui.onNodeWithContentDescription("Back").performScrollTo().performClick(); ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(Screen.Identities, nav.top); assertEquals("", store.now.identity(3).author) }
+        edit(); back(); ui.onAllNodesWithText("Save ${store.now.identity(3).cityName}").onLast().performClick(); ui.runOnIdle { assertEquals(Screen.Identities, nav.top); assertEquals("Robin", store.now.identity(3).author) }
+    }
+
+    @Test fun `a new voice asks before it is lost`() {
+        val file = java.io.File.createTempFile("audio", ".ogg").apply { writeText("sound") }
+        openVoice = { _, _ -> object : app.careta.media.VoiceWork { override fun read(step: (Float) -> Unit) = step(1f); override fun make(step: (Float) -> Unit) = file; override fun close() {} } }
+        val nav = app(Screen.Scan); ui.runOnIdle { nav.open(Screen.Voice(Uri.parse("content://x/1"))) }; until("Listen to it first"); ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Leave without this voice?").assertExists(); shot("leave-voice"); ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(Screen.Scan, nav.top) }
+    }
+
+    @Test fun `what was covered asks before it is lost`() {
+        val s = Sights().apply { picture = scene(300, 300, 1); looking = false }; var closed = 0; val today = java.time.LocalDate.now()
+        ui.setContent { CaretaTheme { ShareSheet(store.now, listOf(Uri.parse("content://x/1")), listOf(today), emptyList(), { closed++ }, sights = listOf(s)) { _, _ -> null } } }
+        ui.onNodeWithContentDescription("Close").performClick(); ui.runOnIdle { assertEquals(1, closed); s.cover(listOf(Cover.Found(app.careta.core.Spot(app.careta.core.Sight.FACE, 0.1f, 0.1f, 0.3f, 0.3f)))) }
+        ui.onNodeWithContentDescription("Close").performClick(); ui.onNodeWithText("You’ve covered 1 part. If you leave, you’ll have to do it again.").assertExists(); shot("leave-share"); ui.onNodeWithText("Stay here").performClick(); ui.runOnIdle { assertEquals(1, closed) }
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.onNodeWithText("Leave and lose it").performClick(); ui.runOnIdle { assertEquals(2, closed) }
+    }
+
     @Test fun `every screen can be opened again from what is saved`() {
         val u = Uri.parse("content://media/a b/1?x=y"); val all = Screen.tabs + listOf(Screen.Doc(u), Screen.Video(u), Screen.Voice(u), Screen.Edit(7), Screen.Compare(store.now.copies[3]), Screen.Inspector, Screen.Text, Screen.Rules, Screen.Settings)
         assertEquals(all, all.map { Screen.of(it.key) }); assertEquals(all.size, all.map { it.key }.toSet().size); assertNull(Screen.of("Gone"))
