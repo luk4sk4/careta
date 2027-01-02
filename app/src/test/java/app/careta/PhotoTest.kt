@@ -296,6 +296,11 @@ class PhotoTest {
         assertTrue("${media.asked} times", media.asked <= 6)
     }
 
+    @Test fun `a voice left behind when Android closed its screen is deleted after a day`() = runBlocking {
+        readyStore(); val left = File(app.cacheDir, "voice/one/audio.ogg").apply { parentFile!!.mkdirs(); writeText("x") }; val now = System.currentTimeMillis()
+        Copier(app).tidy(now + 3_600_000L); assertTrue("It may be open", left.exists()); Copier(app).tidy(now + 25 * 3_600_000L); assertFalse(left.exists())
+    }
+
     @Test fun `state survives a restart and a backup opens only with its password`() {
         val store = readyStore()
         store.update { it.copy(rules = mapOf("x.y" to 4)) }

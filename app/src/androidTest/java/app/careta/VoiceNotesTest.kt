@@ -20,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -37,7 +38,8 @@ class VoiceNotesTest {
     private val app = test.targetContext
     private val note = File(app.cacheDir, "recording.m4a")
     private val folder = File(app.cacheDir, "voice")
-    @After fun clean() { note.delete(); folder.deleteRecursively() }
+    // Somebody may have left a note open on this phone.
+    @Before @After fun clean() { note.delete(); folder.deleteRecursively() }
 
     /** Something like a voice of [hz], in syllables, as a phone records it: stereo, 44,100 a second, with the place where it was. */
     private fun record(seconds: Int, hz: Float) {

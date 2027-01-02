@@ -12,6 +12,7 @@ import app.careta.data.Problem
 import app.careta.data.Store
 import app.careta.data.Swaps
 import app.careta.data.UNKNOWN
+import app.careta.media.Audios
 import app.careta.media.Access
 import app.careta.media.Library
 import app.careta.media.NotSafe
@@ -30,7 +31,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** Makes copies for the Safe album and keeps the list of them honest. */
-class Copier(context: Context) {
+class Copier(private val context: Context) {
     private val store = Store.get(context)
     private val drafts = Drafts(context); private val swaps = Swaps(context)
     private val library = Library(context)
@@ -132,7 +133,7 @@ class Copier(context: Context) {
         val gone = (old + library.gone(kept, { it.id }, { it.video })).map { it.id }.toSet()
         val over = library.gone(store.now.problems, { it.sourceId }, { it.video }).toSet()
         store.update { it.copy(copies = it.copies.filter { c -> c.id !in gone }, problems = it.problems - over) }
-        library.clearShared(now - 86_400_000L)
+        library.clearShared(now - 86_400_000L); Audios.clean(context, now)
         // Reading them deletes what is too old.
         store.now.settings.keepDays.let { drafts.read(it); swaps.all(it) }
     }

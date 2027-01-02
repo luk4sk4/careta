@@ -39,10 +39,7 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
     internal var sound = FloatArray(0)
         private set
     /** Each screen has its own, as another app can open a second one. Those of screens that Android closed are deleted after a day. */
-    private val folder = File(context.cacheDir, "voice").let { all ->
-        all.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000L }?.forEach(File::deleteRecursively)
-        File(all, UUID.randomUUID().toString()).apply { mkdirs() }
-    }
+    private val folder = clean(context).let { File(all(context), UUID.randomUUID().toString()).apply { mkdirs() } }
     private val random = SecureRandom().asKotlinRandom()
 
     /** Waits for what is being done, which stops at its next step: otherwise it would leave a file behind. */
@@ -149,6 +146,9 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
 
     companion object {
         const val MIME = "audio/ogg"
+        private fun all(context: Context) = File(context.cacheDir, "voice")
+        /** Deletes the voices that screens left when Android closed them, if they are more than a day old. */
+        fun clean(context: Context, now: Long = System.currentTimeMillis()) { all(context).listFiles()?.filter { it.lastModified() < now - 86_400_000L }?.forEach(File::deleteRecursively) }
         private const val BARS = 27
         private const val NAME = "audio.ogg"
         private const val LONGEST = 600
