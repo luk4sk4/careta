@@ -36,6 +36,8 @@ android {
     buildTypes {
         release { signingConfig = signingConfigs.findByName("release") }
     }
+    // To try the build people get on a phone: -PtestBuildType=release.
+    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

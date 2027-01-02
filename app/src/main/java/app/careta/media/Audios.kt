@@ -32,7 +32,8 @@ interface VoiceWork {
  * apps (Opus in Ogg, 16,000 samples a second), without the name, date or phone of the first one.
  */
 class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
-    private var sound = FloatArray(0)
+    internal var sound = FloatArray(0)
+        private set
     private val folder = File(context.cacheDir, "voice").apply { deleteRecursively(); mkdirs() }
     private val random = SecureRandom().asKotlinRandom()
 
@@ -90,14 +91,14 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
     @Synchronized override fun make(step: (Float) -> Unit): File = try { another(step) } catch (e: OutOfMemoryError) { throw NotSafe(tr("This recording is too long for your phone’s free memory."), e) }
 
     private fun another(step: (Float) -> Unit): File {
-        val voice: NewVoice = Voice.other(sound, random); val new = Voice.change(sound, voice) { step(it * 0.8f) }
+        val voice: NewVoice = Voice.other(sound, random); val new = Voice.change(sound, voice) { step(it * SAVING) }
         // Each one has its own place, because the last one may still be playing.
         val file = File(File(folder, "${System.nanoTime()}").apply { mkdirs() }, NAME)
-        encode(new, file); step(0.95f); check(file, new.size / Voice.RATE.toFloat()); step(1f)
+        encode(new, file) { step(SAVING + it * (0.99f - SAVING)) }; check(file, new.size / Voice.RATE.toFloat()); step(1f)
         return file
     }
 
-    private fun encode(x: FloatArray, file: File) {
+    private fun encode(x: FloatArray, file: File, step: (Float) -> Unit) {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, Voice.RATE, 1).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, 32_000); setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT); setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
@@ -107,10 +108,12 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); codec.start()
             val info = MediaCodec.BufferInfo(); var at = 0; var sent = false; var idle = 0
             while (true) {
-                if (!sent) codec.dequeueInputBuffer(WAIT).takeIf { it >= 0 }?.let { i ->
+                // Without waiting here: what is ready to be written comes out meanwhile, and there is a piece every fiftieth of a second.
+                while (!sent) {
+                    val i = codec.dequeueInputBuffer(0); if (i < 0) break
                     val b = codec.getInputBuffer(i)!!.order(ByteOrder.nativeOrder()); b.clear(); val count = minOf(b.capacity() / 2, x.size - at); val time = at * 1_000_000L / Voice.RATE
                     repeat(count) { b.putShort((x[at++].coerceIn(-1f, 1f) * 32767).toInt().toShort()) }
-                    sent = at >= x.size; codec.queueInputBuffer(i, 0, count * 2, time, if (sent) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                    sent = at >= x.size; step(at / x.size.toFloat()); codec.queueInputBuffer(i, 0, count * 2, time, if (sent) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
                 }
                 val o = codec.dequeueOutputBuffer(info, WAIT)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = to.addTrack(codec.outputFormat); to.start() }
@@ -140,5 +143,7 @@ class Audios(private val context: Context, private val uri: Uri) : VoiceWork {
         private const val NAME = "audio.ogg"
         private const val LONGEST = 600
         private const val WAIT = 10_000L
+        /** Saving starts here: on a phone it takes four times as long as the change itself. */
+        private const val SAVING = 0.2f
     }
 }

@@ -161,6 +161,7 @@ the phone.
 
 **What was measured.** In 18 notes made from two voices of Windows, in English, a speech recogniser misheard 3.1% of the words, and 1.7% before
 the change. How often a program still recognises the person was not measured, nor were real people or other languages. `tools/voices.py` has the first test.
+On a TCL 50 Pro NXTPAPER, a note of one minute takes 18 seconds and one of five, a minute and a half.
 
 ## Limits
 
@@ -232,7 +233,7 @@ What it measures, what it leaves out and how it checks itself is in [lab/LABORAT
 `python tools/lab.py collect` sums up the photos of `tools/fetch_samples.py` again in `lab/real.json` and `lab/sources.tsv`. Those two hold numbers about how
 photos are written, without pictures, names, places or exact times.
 
-Opening HEIC, wide colours and HDR only work on a real Android, so those tests need a phone or an emulator:
+Opening HEIC, wide colours and HDR, and reading and saving recordings, only work on a real Android, so those tests need a phone or an emulator:
 
     ./gradlew :app:connectedDebugAndroidTest
 

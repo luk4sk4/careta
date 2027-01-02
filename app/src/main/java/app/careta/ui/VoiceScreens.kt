@@ -80,8 +80,8 @@ fun VoiceScreen(uri: Uri, onClose: () -> Unit) {
         player.stop(); made = null; kept = null; progress = 0f
         try {
             made = withContext(Dispatchers.Default) {
-                if (!ready) { work.read { ensureActive(); show(it * 0.3f) }; ready = true }
-                work.make { ensureActive(); show(0.3f + it * 0.7f) }
+                if (!ready) { work.read { ensureActive(); show(it * 0.55f) }; ready = true }
+                work.make { ensureActive(); show(0.55f + it * 0.45f) }
             }
         } catch (e: CancellationException) { throw e } catch (e: NotSafe) { problem = e.message } catch (_: Exception) { problem = if (ready) tr("The new voice couldn’t be saved") else tr("Can’t open the recording") }
     }
